@@ -866,9 +866,29 @@
         return !!defaultPermsForRole(currentUser.role)[permKey];
       }
 
+      function isGlobalScopeUser() {
+        if (!currentUser) return false;
+        if (currentUser.role === 'general_manager') return true;
+        if (currentUser.role === 'supervisor' && !currentUser.centerId) return true;
+        return false;
+      }
+
+      function getScopedCenters() {
+        if (isGlobalScopeUser()) return db.centers;
+        if (currentUser && currentUser.centerId) return db.centers.filter((c) => c.id === currentUser.centerId);
+        return [];
+      }
+
       function getScopedStudents() {
         if (!currentUser) return [];
-        if (currentUser.role === 'general_manager' || currentUser.role === 'supervisor') return db.students;
+        if (currentUser.role === 'general_manager') return db.students;
+        if (currentUser.role === 'supervisor') {
+          if (!currentUser.centerId) return db.students;
+          return db.students.filter((s) =>
+            s.centerId === currentUser.centerId &&
+            (!currentUser.circleName || s.circleName === currentUser.circleName)
+          );
+        }
         if (currentUser.role === 'center_manager') return db.students.filter((s) => s.centerId === currentUser.centerId);
         if (currentUser.role === 'teacher') {
           return db.students.filter((s) =>
@@ -1600,6 +1620,13 @@
       // =========================================================================
       function renderTasks(el) {
         const canManage = hasPerm('manage_tasks');
+        const visibleTasks = isGlobalScopeUser()
+          ? db.tasks
+          : db.tasks.filter((t) =>
+              (!t.centerId || t.centerId === currentUser.centerId) ||
+              t.assignedTo === currentUser.fullName ||
+              t.createdBy === currentUser.fullName
+            );
         el.innerHTML = `
           ${canManage ? `
             <div class="card no-print">
@@ -1633,14 +1660,14 @@
           ` : ''}
 
           <div class="card">
-            <div class="card-header"><div class="card-title">قائمة المهام (${db.tasks.length})</div></div>
+            <div class="card-header"><div class="card-title">قائمة المهام (${visibleTasks.length})</div></div>
             <div class="table-responsive">
               <table>
                 <thead>
                   <tr><th>المهمة</th><th>المكلّف</th><th>الأولوية</th><th>الاستحقاق</th><th>الحالة</th>${canManage ? '<th class="no-print">إجراء</th>' : ''}</tr>
                 </thead>
                 <tbody>
-                  ${db.tasks.length ? db.tasks.slice().reverse().map((t) => `
+                  ${visibleTasks.length ? visibleTasks.slice().reverse().map((t) => `
                     <tr>
                       <td><strong>${escapeHtml(t.title)}</strong></td>
                       <td>${escapeHtml(t.assignedTo)}</td>
@@ -1817,11 +1844,12 @@
       // =========================================================================
       function renderCircles(el) {
         const canManage = hasPerm('manage_circles');
-        const visibleCenters = (currentUser.role === 'center_manager' && currentUser.centerId)
-          ? db.centers.filter((c) => c.id === currentUser.centerId)
-          : db.centers;
+        const visibleCenters = getScopedCenters();
         const centerIds = new Set(visibleCenters.map((c) => c.id));
-        const circles = db.circleDetails.filter((cir) => centerIds.has(cir.centerId));
+        const circles = db.circleDetails.filter((cir) =>
+          centerIds.has(cir.centerId) &&
+          (!(currentUser.role === 'teacher' && currentUser.circleName) || cir.name === currentUser.circleName)
+        );
 
         el.innerHTML = `
           ${canManage ? `
@@ -1936,8 +1964,12 @@
       // =========================================================================
       function renderRegistration(el) {
         if (!hasPerm('manage_registration')) return;
-        const centerOptions = db.centers.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
-        const regs = db.registrations.slice().reverse();
+        const scopedCenters = getScopedCenters();
+        const centerOptions = scopedCenters.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+        const regs = (isGlobalScopeUser()
+          ? db.registrations
+          : db.registrations.filter((r) => r.centerId === currentUser.centerId)
+        ).slice().reverse();
 
         el.innerHTML = `
           <div class="card no-print">
@@ -2171,7 +2203,7 @@
         if (canAdd) {
           const centerSel = document.getElementById('stu-center');
           const circleSel = document.getElementById('stu-circle');
-          if (currentUser.role === 'center_manager' && currentUser.centerId) {
+          if (!isGlobalScopeUser() && currentUser.centerId) {
             centerSel.value = currentUser.centerId;
             centerSel.disabled = true;
           }
@@ -2618,11 +2650,30 @@
       }
 
       function renderReports(el) {
+        const isGlobal = isGlobalScopeUser();
+        const scopedCenters = getScopedCenters();
+        const isTeacherWithCircle = (currentUser.role === 'teacher' && !!currentUser.circleName);
         const students = getScopedStudents();
         const newMems = getScopedList(db.newMemorization);
         const revSards = getScopedList(db.reviewSard);
         const atts = getScopedList(db.attendance);
         const grades = getScopedList(db.grades);
+
+        const scopeOptionsHtml = isGlobal
+          ? `<option value="all">تقرير شامل (جميع المراكز والحلقات)</option>
+             <option value="center">تقرير مركز محدد</option>
+             <option value="circle">تقرير حلقة محددة</option>
+             <option value="student">تقرير طالب محدد</option>`
+          : (isTeacherWithCircle
+              ? `<option value="circle">تقرير حلقتي (${escapeHtml(currentUser.circleName)})</option>
+                 <option value="student">تقرير طالب محدد</option>`
+              : `<option value="center">تقرير مركزي (${escapeHtml(getCenterName(currentUser.centerId))})</option>
+                 <option value="circle">تقرير حلقة محددة</option>
+                 <option value="student">تقرير طالب محدد</option>`);
+
+        const centerSelectOptionsHtml = isGlobal
+          ? `<option value="all">جميع المراكز المتاحة</option>${scopedCenters.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}`
+          : scopedCenters.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
 
         el.innerHTML = `
           <div class="card no-print">
@@ -2631,10 +2682,7 @@
               <div class="form-group">
                 <label class="form-label">نطاق التقرير</label>
                 <select id="rep-scope" class="form-control">
-                  <option value="all">تقرير شامل (جميع المراكز والحلقات)</option>
-                  <option value="center">تقرير مركز محدد</option>
-                  <option value="circle">تقرير حلقة محددة</option>
-                  <option value="student">تقرير طالب محدد</option>
+                  ${scopeOptionsHtml}
                 </select>
               </div>
               <div class="form-group">
@@ -2663,9 +2711,8 @@
             <div class="grid-4" style="align-items:end;">
               <div class="form-group" id="rep-center-wrap" style="display:none;">
                 <label class="form-label">اختر المركز</label>
-                <select id="rep-center" class="form-control">
-                  <option value="all">جميع المراكز المتاحة</option>
-                  ${db.centers.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+                <select id="rep-center" class="form-control" ${!isGlobal && scopedCenters.length <= 1 ? 'disabled' : ''}>
+                  ${centerSelectOptionsHtml}
                 </select>
               </div>
               <div class="form-group" id="rep-circle-wrap" style="display:none;">
@@ -2708,14 +2755,16 @@
 
           const circleSelect = document.getElementById('rep-circle');
           const prevCircle = circleSelect.value;
-          const circleNames = Array.from(new Set([
-            ...(db.circleDetails || []).filter((c) => centerVal === 'all' || c.centerId === centerVal).map((c) => c.name),
-            ...(db.centers || []).filter((c) => centerVal === 'all' || c.id === centerVal).flatMap((c) => c.circles || []),
+          let circleNames = Array.from(new Set([
+            ...(db.circleDetails || []).filter((c) => (isGlobal || scopedCenters.some((sc) => sc.id === c.centerId)) && (centerVal === 'all' || c.centerId === centerVal)).map((c) => c.name),
+            ...scopedCenters.filter((c) => centerVal === 'all' || c.id === centerVal).flatMap((c) => c.circles || []),
             ...students.filter((s) => centerVal === 'all' || s.centerId === centerVal).map((s) => s.circleName)
           ].filter(Boolean)));
+          if (isTeacherWithCircle) circleNames = [currentUser.circleName];
           circleSelect.innerHTML = circleNames.length
             ? circleNames.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('')
             : '<option value="">لا توجد حلقات</option>';
+          circleSelect.disabled = isTeacherWithCircle;
           if (prevCircle && circleNames.includes(prevCircle)) circleSelect.value = prevCircle;
 
           const stuSelect = document.getElementById('rep-student');
