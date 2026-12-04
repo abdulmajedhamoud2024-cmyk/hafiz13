@@ -609,6 +609,93 @@
         return effMap;
       })();
 
+      const SURAH_OFFSETS = (() => {
+        const start = {}, end = {};
+        let acc = 0;
+        SURAHS.forEach((s) => {
+          start[s[0]] = acc;
+          acc += (SURAH_EFF_PAGES[s[0]] || 1);
+          end[s[0]] = acc;
+        });
+        return { start, end };
+      })();
+
+      function getRecordMushafIntervals(r) {
+        const fs = Number(r.fromSurahId || r.surahId);
+        const ts = Number(r.toSurahId || r.surahId);
+        const sFrom = getSurahById(fs);
+        const sTo = getSurahById(ts);
+        if (!sFrom || !sTo) return null;
+        let aFrom = Math.max(1, Math.min(sFrom[2], Number(r.fromAyah) || 1));
+        let aTo = Math.max(1, Math.min(sTo[2], Number(r.toAyah) || sTo[2]));
+
+        if (fs === ts) {
+          if (aTo < aFrom) { const tmp = aFrom; aFrom = aTo; aTo = tmp; }
+          const eff = SURAH_EFF_PAGES[fs] || 1;
+          return [[
+            SURAH_OFFSETS.start[fs] + ((aFrom - 1) / sFrom[2]) * eff,
+            SURAH_OFFSETS.start[fs] + (aTo / sFrom[2]) * eff
+          ]];
+        } else if (fs < ts) {
+          const effF = SURAH_EFF_PAGES[fs] || 1;
+          const effT = SURAH_EFF_PAGES[ts] || 1;
+          return [[
+            SURAH_OFFSETS.start[fs] + ((aFrom - 1) / sFrom[2]) * effF,
+            SURAH_OFFSETS.start[ts] + (aTo / sTo[2]) * effT
+          ]];
+        } else {
+          const ivs = [];
+          const effF = SURAH_EFF_PAGES[fs] || 1;
+          const effT = SURAH_EFF_PAGES[ts] || 1;
+          ivs.push([
+            SURAH_OFFSETS.start[fs] + ((aFrom - 1) / sFrom[2]) * effF,
+            SURAH_OFFSETS.end[fs]
+          ]);
+          if (ts + 1 < fs) {
+            ivs.push([SURAH_OFFSETS.end[ts], SURAH_OFFSETS.start[fs]]);
+          }
+          ivs.push([
+            SURAH_OFFSETS.start[ts],
+            SURAH_OFFSETS.start[ts] + (aTo / sTo[2]) * effT
+          ]);
+          return ivs;
+        }
+      }
+
+      function calculateUniqueCoveredPages(records) {
+        const ivs = [];
+        let fallbackPages = 0;
+        (records || []).forEach((r) => {
+          const recIvs = getRecordMushafIntervals(r);
+          if (recIvs && recIvs.length) {
+            recIvs.forEach((iv) => ivs.push([iv[0], iv[1]]));
+          } else {
+            fallbackPages += Number(r.pages || 0);
+          }
+        });
+        ivs.sort((a, b) => a[0] - b[0]);
+        const merged = [];
+        ivs.forEach(([s, e]) => {
+          if (!merged.length || s > merged[merged.length - 1][1] + 1e-6) {
+            merged.push([s, e]);
+          } else {
+            merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], e);
+          }
+        });
+        const unique = merged.reduce((sum, [s, e]) => sum + (e - s), 0) + fallbackPages;
+        return Number(unique.toFixed(2));
+      }
+
+      function sumUniquePagesByStudent(records) {
+        const byStu = {};
+        (records || []).forEach((r) => {
+          const k = r.studentId || 'unknown';
+          if (!byStu[k]) byStu[k] = [];
+          byStu[k].push(r);
+        });
+        return Number(Object.values(byStu).reduce((sum, list) => sum + calculateUniqueCoveredPages(list), 0).toFixed(2));
+      }
+
       function calculateExactMushafPages(fromSurahId, fromAyah, toSurahId, toAyah) {
         const sFrom = getSurahById(fromSurahId);
         const sTo = getSurahById(toSurahId);
@@ -1319,8 +1406,11 @@
         const revSards = getScopedList(db.reviewSard);
         const atts = getScopedList(db.attendance);
 
-        const newPages = newMems.reduce((s, m) => s + Number(m.pages || 0), 0);
-        const revPages = revSards.reduce((s, m) => s + Number(m.pages || 0), 0);
+        const newPages = sumUniquePagesByStudent(newMems);
+        const revPages = Number((
+          sumUniquePagesByStudent(revSards.filter((m) => !m.kind || m.kind === 'مراجعة')) +
+          sumUniquePagesByStudent(revSards.filter((m) => m.kind && m.kind !== 'مراجعة'))
+        ).toFixed(2));
         const totalSessions = newMems.length + revSards.length;
         const pct = Math.min(100, ((newPages / Math.max(1, students.length * 604)) * 100)).toFixed(1);
 
@@ -1401,8 +1491,11 @@
           const atts = db.attendance.filter((a) => a.studentId === stu.id);
           const gr = db.grades.filter((g) => g.studentId === stu.id);
 
-          const nmPages = nm.reduce((a, b) => a + Number(b.pages || 0), 0);
-          const rsPages = rs.reduce((a, b) => a + Number(b.pages || 0), 0);
+          const nmPages = calculateUniqueCoveredPages(nm);
+          const rsPages = Number((
+            calculateUniqueCoveredPages(rs.filter((m) => !m.kind || m.kind === 'مراجعة')) +
+            calculateUniqueCoveredPages(rs.filter((m) => m.kind && m.kind !== 'مراجعة'))
+          ).toFixed(2));
           const juzCount = (nmPages / 20).toFixed(2);
           const absences = atts.filter((a) => a.status !== 'حاضر');
 
@@ -2393,7 +2486,7 @@
           <div class="card">
             <div class="card-header">
               <div class="card-title">سجل الحفظ الجديد المزمن (${records.length})</div>
-              <span class="badge badge-gold">إجمالي الصفحات: ${Number(records.reduce((s, r) => s + Number(r.pages || 0), 0).toFixed(2))}</span>
+              <span class="badge badge-gold">الصفحات الصافية (دون تكرار): ${sumUniquePagesByStudent(records)} ص</span>
             </div>
             <div class="table-responsive">
               <table>
@@ -2488,7 +2581,7 @@
           <div class="card">
             <div class="card-header">
               <div class="card-title">سجل المراجعة (${records.length})</div>
-              <span class="badge badge-gold">إجمالي الصفحات: ${Number(records.reduce((s, r) => s + Number(r.pages || 0), 0).toFixed(2))}</span>
+              <span class="badge badge-gold">الصفحات الصافية (دون تكرار): ${sumUniquePagesByStudent(records)} ص</span>
             </div>
             <div class="table-responsive">
               <table>
@@ -2585,7 +2678,7 @@
           <div class="card">
             <div class="card-header">
               <div class="card-title">سجل التثبيت والسرد (${records.length})</div>
-              <span class="badge badge-gold">إجمالي الصفحات: ${Number(records.reduce((s, r) => s + Number(r.pages || 0), 0).toFixed(2))}</span>
+              <span class="badge badge-gold">الصفحات الصافية (دون تكرار): ${sumUniquePagesByStudent(records)} ص</span>
             </div>
             <div class="table-responsive">
               <table>
@@ -2904,7 +2997,7 @@
               const sa = pAtt.filter((x) => x.studentId === s.id);
               const sg = pGr.filter((x) => x.studentId === s.id);
 
-              const totalPages = Number(sm.reduce((a, b) => a + Number(b.pages || 0), 0).toFixed(2));
+              const totalPages = calculateUniqueCoveredPages(sm);
               const juzCount = (totalPages / 20).toFixed(2);
               const surahList = sm.map((m) => getSurahById(m.surahId)).filter(Boolean);
               const surahRange = surahList.length
@@ -2928,7 +3021,7 @@
                 surahRange,
                 juzCount + ' جزء',
                 totalPages + ' صفحة',
-                Number(sr.reduce((a, b) => a + Number(b.pages || 0), 0).toFixed(2)) + ' صفحة',
+                Number((calculateUniqueCoveredPages(sr.filter((x) => !x.kind || x.kind === 'مراجعة')) + calculateUniqueCoveredPages(sr.filter((x) => x.kind && x.kind !== 'مراجعة'))).toFixed(2)) + ' صفحة',
                 absBreakdown,
                 gm ? gm.mem : '-',
                 gm ? gm.rev : '-',
