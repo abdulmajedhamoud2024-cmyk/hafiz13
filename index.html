@@ -1499,10 +1499,7 @@
           const juzCount = (nmPages / 20).toFixed(2);
           const absences = atts.filter((a) => a.status !== 'حاضر');
 
-          const surahNames = nm.map((m) => getSurahById(m.surahId)).filter(Boolean);
-          const rangeText = surahNames.length
-            ? ('من سورة ' + surahNames[0][1] + ' إلى سورة ' + surahNames[surahNames.length - 1][1])
-            : 'لم يبدأ التسجيل بعد';
+          const rangeText = getStudentOverallSurahRange(nm, 'لم يبدأ التسجيل بعد');
 
           return `
             <div class="card">
@@ -2442,6 +2439,19 @@
       // =========================================================================
       // 10. INDEPENDENT NEW MEMORIZATION MODULE (حفظ جديد مستقل ومزمن بتاريخ)
       // =========================================================================
+      function getStudentOverallSurahRange(records, emptyText) {
+        if (!records || !records.length) return emptyText || 'لا يوجد';
+        const sorted = records.slice().sort((a, b) => ((a.date || '') + ' ' + (a.time || '')).localeCompare((b.date || '') + ' ' + (b.time || '')));
+        const firstRec = sorted[0];
+        const lastRec = sorted[sorted.length - 1];
+        const firstSurah = getSurahById(firstRec.fromSurahId || firstRec.surahId);
+        const lastSurah = getSurahById(lastRec.toSurahId || lastRec.surahId);
+        if (!firstSurah && !lastSurah) return emptyText || 'لا يوجد';
+        const fName = firstSurah ? firstSurah[1] : '';
+        const lName = lastSurah ? lastSurah[1] : fName;
+        return 'من سورة ' + fName + ' إلى سورة ' + lName;
+      }
+
       function formatSurahRangeText(r) {
         const fromId = r.fromSurahId || r.surahId;
         const toId = r.toSurahId || r.surahId;
@@ -2457,7 +2467,7 @@
         const students = getScopedStudents();
         const records = getScopedList(db.newMemorization).slice().sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
         const stuOpts = students.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${s.id})</option>`).join('');
-        const surahOpts = REVERSE_SURAHS.map((s) => `<option value="${s[0]}">${s[0]}. سورة ${s[1]}</option>`).join('');
+        const surahOpts = REVERSE_SURAHS.map((s) => `<option value="${s[0]}">${s[0]}. سورة ${s[1]} (${s[2]} آية)</option>`).join('');
 
         el.innerHTML = `
           ${canRecord ? `
@@ -2552,7 +2562,7 @@
           .slice()
           .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
         const stuOpts = students.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${s.id})</option>`).join('');
-        const surahOpts = REVERSE_SURAHS.map((s) => `<option value="${s[0]}">${s[0]}. سورة ${s[1]}</option>`).join('');
+        const surahOpts = REVERSE_SURAHS.map((s) => `<option value="${s[0]}">${s[0]}. سورة ${s[1]} (${s[2]} آية)</option>`).join('');
 
         el.innerHTML = `
           ${canRecord ? `
@@ -2648,7 +2658,7 @@
           .slice()
           .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
         const stuOpts = students.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${s.id})</option>`).join('');
-        const surahOpts = REVERSE_SURAHS.map((s) => `<option value="${s[0]}">${s[0]}. سورة ${s[1]}</option>`).join('');
+        const surahOpts = REVERSE_SURAHS.map((s) => `<option value="${s[0]}">${s[0]}. سورة ${s[1]} (${s[2]} آية)</option>`).join('');
 
         el.innerHTML = `
           ${canRecord ? `
@@ -2999,10 +3009,7 @@
 
               const totalPages = calculateUniqueCoveredPages(sm);
               const juzCount = (totalPages / 20).toFixed(2);
-              const surahList = sm.map((m) => getSurahById(m.surahId)).filter(Boolean);
-              const surahRange = surahList.length
-                ? ('من سورة ' + surahList[0][1] + ' إلى سورة ' + surahList[surahList.length - 1][1])
-                : 'لا يوجد';
+              const surahRange = getStudentOverallSurahRange(sm, 'لا يوجد');
 
               const absList = sa.filter((a) => a.status !== 'حاضر');
               const absBreakdown = absList.length
