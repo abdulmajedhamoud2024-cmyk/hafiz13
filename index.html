@@ -799,7 +799,13 @@
         { key: 'manage_grades', label: 'رصد الدرجات والتقييم' },
         { key: 'manage_tasks', label: 'إدارة وتعيين المهام' },
         { key: 'manage_trash', label: 'إدارة سلة المهملات' },
-        { key: 'manage_centers', label: 'إدارة المراكز' }
+        { key: 'manage_centers', label: 'إدارة المراكز' },
+        { key: 'manage_supervision', label: 'إدارة الإشراف والتوجيه' },
+        { key: 'manage_circulars', label: 'نشر وإدارة التعاميم والإعلانات' },
+        { key: 'receive_suggestions', label: 'استقبال ومراجعة المقترحات' },
+        { key: 'view_public_messages', label: 'عرض الرسائل العامة' },
+        { key: 'send_public_messages', label: 'إرسال الرسائل العامة' },
+        { key: 'use_private_messages', label: 'الرسائل الخاصة بين المستخدمين' }
       ];
 
       function defaultPermsForRole(role) {
@@ -807,15 +813,15 @@
           return PERMISSION_DEFS.reduce((acc, p) => { acc[p.key] = true; return acc; }, {});
         }
         if (role === 'center_manager') {
-          return { add_students: true, delete_students: false, manage_circles: true, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false };
+          return { add_students: true, delete_students: false, manage_circles: true, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true };
         }
         if (role === 'supervisor') {
-          return { add_students: true, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false };
+          return { add_students: true, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true };
         }
         if (role === 'teacher') {
-          return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: true, record_review_sard: true, record_attendance: true, view_reports: true, manage_grades: true, manage_tasks: false, manage_trash: false, manage_centers: false };
+          return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: true, record_review_sard: true, record_attendance: true, view_reports: true, manage_grades: true, manage_tasks: false, manage_trash: false, manage_centers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true };
         }
-        return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: false, manage_grades: false, manage_tasks: false, manage_trash: false, manage_centers: false };
+        return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: false, manage_grades: false, manage_tasks: false, manage_trash: false, manage_centers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: false, send_public_messages: false, use_private_messages: false };
       }
 
       const ATTENDANCE_STATUSES = ['حاضر', 'غائب', 'غائب بعذر', 'متأخر', 'مستأذن'];
@@ -844,6 +850,11 @@
           registrations: [],
           grades: [],
           trash: [],
+          supervisionRecords: [],
+          circulars: [],
+          suggestions: [],
+          publicMessages: [],
+          privateMessages: [],
           // ONLY the General Manager account exists initially. No default demo user passwords.
           users: [
             {
@@ -899,6 +910,11 @@
           if (!parsed.registrations) parsed.registrations = [];
           if (!parsed.grades) parsed.grades = [];
           if (!parsed.trash) parsed.trash = [];
+          if (!parsed.supervisionRecords) parsed.supervisionRecords = [];
+          if (!parsed.circulars) parsed.circulars = [];
+          if (!parsed.suggestions) parsed.suggestions = [];
+          if (!parsed.publicMessages) parsed.publicMessages = [];
+          if (!parsed.privateMessages) parsed.privateMessages = [];
           if (!parsed.circleDetails) {
             parsed.circleDetails = [];
             (parsed.centers || []).forEach((c) => {
@@ -948,6 +964,11 @@
             if (!remote.registrations) remote.registrations = [];
             if (!remote.grades) remote.grades = [];
             if (!remote.trash) remote.trash = [];
+            if (!remote.supervisionRecords) remote.supervisionRecords = [];
+            if (!remote.circulars) remote.circulars = [];
+            if (!remote.suggestions) remote.suggestions = [];
+            if (!remote.publicMessages) remote.publicMessages = [];
+            if (!remote.privateMessages) remote.privateMessages = [];
             if (!remote.circleDetails) remote.circleDetails = [];
 
             const changed = JSON.stringify(remote) !== JSON.stringify(db);
@@ -1312,6 +1333,11 @@
           { id: 'grades', label: 'الدرجات والتقييم', show: true },
           { id: 'reports', label: 'التقارير الدورية', show: hasPerm('view_reports') },
           { id: 'trash', label: 'سلة المهملات', show: hasPerm('manage_trash') },
+          { id: 'supervision', label: 'إدارة الإشراف والتوجيه', show: hasPerm('manage_supervision') },
+          { id: 'circulars', label: 'التعاميم والإعلانات', show: true },
+          { id: 'suggestions', label: 'المقترحات', show: true },
+          { id: 'public_messages', label: 'الرسائل العامة', show: hasPerm('view_public_messages') || hasPerm('send_public_messages') },
+          { id: 'private_messages', label: 'الرسائل الخاصة', show: hasPerm('use_private_messages') },
           { id: 'audit', label: 'سجل العمليات', show: hasPerm('gm_only') },
           { id: 'settings', label: 'الإعدادات والحساب', show: true }
         ];
@@ -1367,6 +1393,11 @@
           tathbit_sard: 'التثبيت والسرد (خانة مستقلة ومزمنة)',
           attendance: 'الحضور والغياب',
           reports: 'التقارير الدورية (أسبوعية ← سنوية)',
+          supervision: 'إدارة الإشراف والتوجيه',
+          circulars: 'التعاميم والإعلانات المؤسسية',
+          suggestions: 'صندوق المقترحات والتطوير',
+          public_messages: 'الرسائل العامة',
+          private_messages: 'الرسائل الخاصة بين المستخدمين',
           audit: 'سجل العمليات والرقابة (للمدير العام)',
           settings: 'الإعدادات والصلاحيات والحساب'
         };
@@ -1393,6 +1424,11 @@
         else if (activeTab === 'tathbit_sard') renderTathbitSard(el);
         else if (activeTab === 'attendance') renderAttendance(el);
         else if (activeTab === 'reports') renderReports(el);
+        else if (activeTab === 'supervision') renderSupervision(el);
+        else if (activeTab === 'circulars') renderCirculars(el);
+        else if (activeTab === 'suggestions') renderSuggestions(el);
+        else if (activeTab === 'public_messages') renderPublicMessages(el);
+        else if (activeTab === 'private_messages') renderPrivateMessages(el);
         else if (activeTab === 'audit') renderAuditLog(el);
         else if (activeTab === 'settings') renderSettings(el);
       }
@@ -3122,6 +3158,422 @@
       }
 
       // =========================================================================
+      // 13B. SUPERVISION & GUIDANCE MODULE (إدارة الإشراف والتوجيه)
+      // =========================================================================
+      function renderSupervision(el) {
+        if (!hasPerm('manage_supervision')) return;
+        const scopedCenters = getScopedCenters();
+        const isGlobal = isGlobalScopeUser();
+        const records = (isGlobal
+          ? db.supervisionRecords
+          : db.supervisionRecords.filter((r) => !r.centerId || r.centerId === currentUser.centerId)
+        ).slice().reverse();
+
+        el.innerHTML = `
+          <div class="card no-print">
+            <div class="card-header"><div class="card-title">تسجيل زيارة / تقييم إشرافي وتوجيهي</div></div>
+            <form id="sup-form">
+              <div class="grid-4">
+                <div class="form-group">
+                  <label class="form-label">المركز</label>
+                  <select id="sup-center" class="form-control" required>
+                    ${scopedCenters.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-group"><label class="form-label">الحلقة</label><input type="text" id="sup-circle" class="form-control" placeholder="اسم الحلقة أو عام" required /></div>
+                <div class="form-group"><label class="form-label">اسم الموجه</label><input type="text" id="sup-name" class="form-control" value="${escapeHtml(currentUser.fullName)}" required /></div>
+                <div class="form-group">
+                  <label class="form-label">تقييم الأداء</label>
+                  <select id="sup-eval" class="form-control">
+                    <option value="ممتاز">ممتاز</option>
+                    <option value="جيد جداً">جيد جداً</option>
+                    <option value="جيد">جيد</option>
+                    <option value="يحتاج متابعة">يحتاج متابعة</option>
+                  </select>
+                </div>
+                <div class="form-group"><label class="form-label">تاريخ الزيارة</label><input type="date" id="sup-date" class="form-control" value="${new Date().toISOString().split('T')[0]}" required /></div>
+                <div class="form-group" style="grid-column: span 3;"><label class="form-label">التوصيات والملاحظات التوجيهية</label><input type="text" id="sup-notes" class="form-control" required /></div>
+              </div>
+              <button type="submit" class="btn btn-primary">حفظ تقرير الإشراف</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">سجل تقارير الإشراف والتوجيه (${records.length})</div></div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>التاريخ</th><th>المركز</th><th>الحلقة</th><th>الموجه</th><th>التقييم</th><th>التوصيات</th>${hasPerm('gm_only') ? '<th class="no-print">إجراء</th>' : ''}</tr></thead>
+                <tbody>
+                  ${records.length ? records.map((r) => `
+                    <tr>
+                      <td>${escapeHtml(r.date)}</td>
+                      <td>${escapeHtml(getCenterName(r.centerId))}</td>
+                      <td>${escapeHtml(r.circleName)}</td>
+                      <td><strong>${escapeHtml(r.supervisorName)}</strong></td>
+                      <td><span class="badge badge-gold">${escapeHtml(r.evaluation)}</span></td>
+                      <td>${escapeHtml(r.notes)}</td>
+                      ${hasPerm('gm_only') ? `<td class="no-print"><button type="button" class="btn btn-danger btn-sm btn-del-sup" data-id="${r.id}">حذف</button></td>` : ''}
+                    </tr>
+                  `).join('') : `<tr><td colspan="${hasPerm('gm_only') ? 7 : 6}" style="text-align:center;">لا توجد تقارير إشرافية مسجلة</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('sup-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          const centerId = document.getElementById('sup-center').value;
+          const circleName = document.getElementById('sup-circle').value.trim();
+          db.supervisionRecords.push({
+            id: 'sup_' + Date.now(),
+            centerId,
+            circleName,
+            supervisorName: document.getElementById('sup-name').value.trim(),
+            evaluation: document.getElementById('sup-eval').value,
+            date: document.getElementById('sup-date').value,
+            notes: document.getElementById('sup-notes').value.trim(),
+            recordedBy: currentUser.fullName
+          });
+          saveDB();
+          logOperation('تسجيل تقرير إشرافي', getCenterName(centerId) + ' — ' + circleName);
+          showToast('تم حفظ التقرير الإشرافي بنجاح');
+          renderSupervision(el);
+        });
+
+        el.querySelectorAll('.btn-del-sup').forEach((b) => b.addEventListener('click', function () {
+          const id = this.getAttribute('data-id');
+          db.supervisionRecords = db.supervisionRecords.filter((x) => x.id !== id);
+          saveDB();
+          renderSupervision(el);
+        }));
+      }
+
+      // =========================================================================
+      // 13C. CIRCULARS & ANNOUNCEMENTS (التعاميم والإعلانات)
+      // =========================================================================
+      function renderCirculars(el) {
+        const canManage = hasPerm('manage_circulars');
+        const isGlobal = isGlobalScopeUser();
+        const visible = db.circulars.filter((c) => isGlobal || !c.targetCenterId || c.targetCenterId === 'all' || c.targetCenterId === currentUser.centerId).slice().reverse();
+
+        el.innerHTML = `
+          ${canManage ? `
+            <div class="card no-print">
+              <div class="card-header"><div class="card-title">نشر تعميم أو إعلان جديد</div></div>
+              <form id="cir-pub-form">
+                <div class="grid-3">
+                  <div class="form-group"><label class="form-label">عنوان التعميم / الإعلان</label><input type="text" id="circ-title" class="form-control" required /></div>
+                  <div class="form-group">
+                    <label class="form-label">الجهة المستهدفة</label>
+                    <select id="circ-target" class="form-control">
+                      <option value="all">جميع المراكز والمستخدمين</option>
+                      ${db.centers.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">درجة الأهمية</label>
+                    <select id="circ-priority" class="form-control"><option value="مهم">مهم</option><option value="عاجل">عاجل</option><option value="عادي">عادي</option></select>
+                  </div>
+                </div>
+                <div class="form-group"><label class="form-label">نص التعميم / الإعلان</label><textarea id="circ-body" class="form-control" rows="3" required></textarea></div>
+                <button type="submit" class="btn btn-primary">نشر التعميم</button>
+              </form>
+            </div>
+          ` : ''}
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">التعاميم والإعلانات (${visible.length})</div></div>
+            ${visible.length ? visible.map((c) => `
+              <div style="border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:10px; background:var(--cream);">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                  <strong style="color:var(--emerald); font-size:1rem;">${escapeHtml(c.title)}</strong>
+                  <div style="display:flex; gap:6px; align-items:center;">
+                    <span class="badge ${c.priority === 'عاجل' ? 'badge-danger' : 'badge-gold'}">${escapeHtml(c.priority)}</span>
+                    <span class="badge badge-emerald">${c.targetCenterId === 'all' ? 'للجميع' : escapeHtml(getCenterName(c.targetCenterId))}</span>
+                    ${canManage ? `<button type="button" class="btn btn-danger btn-sm btn-del-circ" data-id="${c.id}">حذف</button>` : ''}
+                  </div>
+                </div>
+                <p style="margin-bottom:6px; white-space:pre-line;">${escapeHtml(c.body)}</p>
+                <small style="color:var(--text-muted);">الناشر: ${escapeHtml(c.publishedBy)} — ${escapeHtml(c.date)}</small>
+              </div>
+            `).join('') : '<p style="text-align:center; color:var(--text-muted);">لا توجد تعاميم أو إعلانات حالياً</p>'}
+          </div>
+        `;
+
+        if (canManage) {
+          document.getElementById('cir-pub-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const title = document.getElementById('circ-title').value.trim();
+            db.circulars.push({
+              id: 'circ_' + Date.now(),
+              title,
+              targetCenterId: document.getElementById('circ-target').value,
+              priority: document.getElementById('circ-priority').value,
+              body: document.getElementById('circ-body').value.trim(),
+              date: new Date().toISOString().split('T')[0],
+              publishedBy: currentUser.fullName
+            });
+            saveDB();
+            logOperation('نشر تعميم', title);
+            showToast('تم نشر التعميم بنجاح');
+            renderCirculars(el);
+          });
+
+          el.querySelectorAll('.btn-del-circ').forEach((b) => b.addEventListener('click', function () {
+            const id = this.getAttribute('data-id');
+            db.circulars = db.circulars.filter((x) => x.id !== id);
+            saveDB();
+            renderCirculars(el);
+          }));
+        }
+      }
+
+      // =========================================================================
+      // 13D. SUGGESTIONS MODULE (المقترحات)
+      // =========================================================================
+      function renderSuggestions(el) {
+        const canReceive = hasPerm('receive_suggestions');
+        const list = canReceive
+          ? db.suggestions.slice().reverse()
+          : db.suggestions.filter((s) => s.senderId === currentUser.id).slice().reverse();
+
+        el.innerHTML = `
+          <div class="card no-print">
+            <div class="card-header"><div class="card-title">إرسال مقترح جديد</div></div>
+            <form id="sug-form">
+              <div class="grid-2">
+                <div class="form-group"><label class="form-label">عنوان المقترح</label><input type="text" id="sug-title" class="form-control" required /></div>
+                <div class="form-group">
+                  <label class="form-label">المركز المرتبط (اختياري)</label>
+                  <select id="sug-center" class="form-control">
+                    <option value="">عام للنظام</option>
+                    ${db.centers.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+              <div class="form-group"><label class="form-label">تفاصيل المقترح</label><textarea id="sug-body" class="form-control" rows="3" required></textarea></div>
+              <button type="submit" class="btn btn-primary">إرسال المقترح</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">${canReceive ? 'المقترحات الواردة (' + list.length + ')' : 'مقترحاتي المرسلة (' + list.length + ')'}</div></div>
+            ${list.length ? list.map((s) => `
+              <div style="border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:10px; background:var(--cream);">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                  <strong style="color:var(--emerald);">${escapeHtml(s.title)}</strong>
+                  <span class="badge badge-gold">${escapeHtml(s.status || 'جديد')}</span>
+                </div>
+                <p style="margin-bottom:6px; white-space:pre-line;">${escapeHtml(s.body)}</p>
+                <small style="color:var(--text-muted);">المرسل: ${escapeHtml(s.senderName)} (${escapeHtml(s.date)}) ${s.centerId ? '— ' + escapeHtml(getCenterName(s.centerId)) : ''}</small>
+                ${s.reply ? `<div style="margin-top:8px; padding:8px 10px; background:#fff; border-right:3px solid var(--emerald); border-radius:6px;"><strong>الرد:</strong> ${escapeHtml(s.reply)}</div>` : ''}
+                ${canReceive ? `
+                  <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; align-items:center;">
+                    <select class="form-control sug-status-sel" data-id="${s.id}" style="max-width:160px;">
+                      <option value="جديد" ${s.status === 'جديد' ? 'selected' : ''}>جديد</option>
+                      <option value="قيد الدراسة" ${s.status === 'قيد الدراسة' ? 'selected' : ''}>قيد الدراسة</option>
+                      <option value="تم التنفيذ" ${s.status === 'تم التنفيذ' ? 'selected' : ''}>تم التنفيذ</option>
+                      <option value="معتذر عنه" ${s.status === 'معتذر عنه' ? 'selected' : ''}>معتذر عنه</option>
+                    </select>
+                    <input type="text" class="form-control sug-reply-inp" data-id="${s.id}" placeholder="اكتب رداً على المقترح..." value="${escapeHtml(s.reply || '')}" style="flex:1; min-width:180px;" />
+                    <button type="button" class="btn btn-primary btn-sm btn-save-sug" data-id="${s.id}">حفظ الرد</button>
+                  </div>
+                ` : ''}
+              </div>
+            `).join('') : '<p style="text-align:center; color:var(--text-muted);">لا توجد مقترحات مسجلة</p>'}
+          </div>
+        `;
+
+        document.getElementById('sug-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          const title = document.getElementById('sug-title').value.trim();
+          db.suggestions.push({
+            id: 'sug_' + Date.now(),
+            title,
+            centerId: document.getElementById('sug-center').value,
+            body: document.getElementById('sug-body').value.trim(),
+            senderId: currentUser.id,
+            senderName: currentUser.fullName,
+            date: new Date().toISOString().split('T')[0],
+            status: 'جديد',
+            reply: ''
+          });
+          saveDB();
+          logOperation('إرسال مقترح', title);
+          showToast('تم إرسال المقترح بنجاح');
+          renderSuggestions(el);
+        });
+
+        if (canReceive) {
+          el.querySelectorAll('.btn-save-sug').forEach((b) => b.addEventListener('click', function () {
+            const id = this.getAttribute('data-id');
+            const target = db.suggestions.find((x) => x.id === id);
+            if (!target) return;
+            const stEl = el.querySelector(`.sug-status-sel[data-id="${id}"]`);
+            const rpEl = el.querySelector(`.sug-reply-inp[data-id="${id}"]`);
+            target.status = stEl ? stEl.value : target.status;
+            target.reply = rpEl ? rpEl.value.trim() : target.reply;
+            saveDB();
+            showToast('تم تحديث حالة المقترح والرد');
+            renderSuggestions(el);
+          }));
+        }
+      }
+
+      // =========================================================================
+      // 13E. PUBLIC MESSAGES MODULE (الرسائل العامة)
+      // =========================================================================
+      function renderPublicMessages(el) {
+        const canSend = hasPerm('send_public_messages');
+        const canView = hasPerm('view_public_messages') || canSend;
+        if (!canView) return;
+        const isGlobal = isGlobalScopeUser();
+        const msgs = db.publicMessages.filter((m) => isGlobal || !m.centerId || m.centerId === 'all' || m.centerId === currentUser.centerId).slice().reverse();
+
+        el.innerHTML = `
+          ${canSend ? `
+            <div class="card no-print">
+              <div class="card-header"><div class="card-title">إرسال رسالة عامة</div></div>
+              <form id="pubmsg-form">
+                <div class="grid-3">
+                  <div class="form-group">
+                    <label class="form-label">نطاق الرسالة</label>
+                    <select id="pubmsg-center" class="form-control">
+                      <option value="all">عام للجميع</option>
+                      ${getScopedCenters().map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="form-group" style="grid-column: span 2;"><label class="form-label">نص الرسالة العامة</label><input type="text" id="pubmsg-body" class="form-control" required /></div>
+                </div>
+                <button type="submit" class="btn btn-primary">إرسال الرسالة العامة</button>
+              </form>
+            </div>
+          ` : ''}
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">سجل الرسائل العامة (${msgs.length})</div></div>
+            ${msgs.length ? msgs.map((m) => `
+              <div style="border:1px solid var(--border); border-radius:10px; padding:10px 14px; margin-bottom:8px; background:var(--cream); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                <div>
+                  <div><strong>${escapeHtml(m.senderName)}</strong> <span class="badge badge-gold">${m.centerId === 'all' ? 'عام' : escapeHtml(getCenterName(m.centerId))}</span></div>
+                  <div style="margin-top:4px;">${escapeHtml(m.body)}</div>
+                  <small style="color:var(--text-muted);">${escapeHtml(m.date)} ${escapeHtml(m.time || '')}</small>
+                </div>
+                ${(hasPerm('gm_only') || m.senderId === currentUser.id) ? `<button type="button" class="btn btn-danger btn-sm btn-del-pubmsg no-print" data-id="${m.id}">حذف</button>` : ''}
+              </div>
+            `).join('') : '<p style="text-align:center; color:var(--text-muted);">لا توجد رسائل عامة حالياً</p>'}
+          </div>
+        `;
+
+        if (canSend) {
+          document.getElementById('pubmsg-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const now = new Date();
+            db.publicMessages.push({
+              id: 'pm_' + Date.now(),
+              centerId: document.getElementById('pubmsg-center').value,
+              body: document.getElementById('pubmsg-body').value.trim(),
+              senderId: currentUser.id,
+              senderName: currentUser.fullName,
+              date: now.toISOString().split('T')[0],
+              time: now.toTimeString().slice(0, 5)
+            });
+            saveDB();
+            showToast('تم إرسال الرسالة العامة');
+            renderPublicMessages(el);
+          });
+        }
+
+        el.querySelectorAll('.btn-del-pubmsg').forEach((b) => b.addEventListener('click', function () {
+          const id = this.getAttribute('data-id');
+          db.publicMessages = db.publicMessages.filter((x) => x.id !== id);
+          saveDB();
+          renderPublicMessages(el);
+        }));
+      }
+
+      // =========================================================================
+      // 13F. PRIVATE MESSAGES MODULE (الرسائل الخاصة بين المستخدمين)
+      // =========================================================================
+      function renderPrivateMessages(el) {
+        if (!hasPerm('use_private_messages')) return;
+        const otherUsers = db.users.filter((u) => u.id !== currentUser.id && u.active !== false);
+        const myMsgs = db.privateMessages.filter((m) => m.toUserId === currentUser.id || m.fromUserId === currentUser.id).slice().reverse();
+
+        el.innerHTML = `
+          <div class="card no-print">
+            <div class="card-header"><div class="card-title">إرسال رسالة خاصة</div></div>
+            <form id="privmsg-form">
+              <div class="grid-2">
+                <div class="form-group">
+                  <label class="form-label">إلى المستخدم</label>
+                  <select id="priv-to" class="form-control" required>
+                    ${otherUsers.map((u) => `<option value="${u.id}">${escapeHtml(u.fullName)} (${escapeHtml(ROLE_LABELS[u.role] || u.role)})</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-group"><label class="form-label">الموضوع</label><input type="text" id="priv-subject" class="form-control" required /></div>
+              </div>
+              <div class="form-group"><label class="form-label">نص الرسالة الخاصة</label><textarea id="priv-body" class="form-control" rows="2" required></textarea></div>
+              <button type="submit" class="btn btn-primary" ${otherUsers.length ? '' : 'disabled'}>إرسال الرسالة الخاصة</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">الرسائل الخاصة الواردة والصادرة (${myMsgs.length})</div></div>
+            ${myMsgs.length ? myMsgs.map((m) => {
+              const isIncoming = m.toUserId === currentUser.id;
+              return `
+                <div style="border:1px solid var(--border); border-radius:10px; padding:10px 14px; margin-bottom:8px; background:${isIncoming ? '#fff' : 'var(--cream)'};">
+                  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                    <strong>${escapeHtml(m.subject)}</strong>
+                    <span class="badge ${isIncoming ? 'badge-emerald' : 'badge-gold'}">${isIncoming ? 'واردة من: ' + escapeHtml(m.fromName) : 'صادرة إلى: ' + escapeHtml(m.toName)}</span>
+                  </div>
+                  <p style="margin:6px 0; white-space:pre-line;">${escapeHtml(m.body)}</p>
+                  <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <small style="color:var(--text-muted);">${escapeHtml(m.date)} ${escapeHtml(m.time || '')}</small>
+                    ${isIncoming ? `<button type="button" class="btn btn-outline btn-sm btn-reply-priv no-print" data-uid="${m.fromUserId}" data-subj="${escapeHtml(m.subject)}">رد مباشر</button>` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('') : '<p style="text-align:center; color:var(--text-muted);">لا توجد رسائل خاصة</p>'}
+          </div>
+        `;
+
+        document.getElementById('privmsg-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          const toId = document.getElementById('priv-to').value;
+          const toUser = db.users.find((u) => u.id === toId);
+          if (!toUser) return;
+          const now = new Date();
+          db.privateMessages.push({
+            id: 'pmv_' + Date.now(),
+            fromUserId: currentUser.id,
+            fromName: currentUser.fullName,
+            toUserId: toUser.id,
+            toName: toUser.fullName,
+            subject: document.getElementById('priv-subject').value.trim(),
+            body: document.getElementById('priv-body').value.trim(),
+            date: now.toISOString().split('T')[0],
+            time: now.toTimeString().slice(0, 5)
+          });
+          saveDB();
+          showToast('تم إرسال الرسالة الخاصة');
+          renderPrivateMessages(el);
+        });
+
+        el.querySelectorAll('.btn-reply-priv').forEach((b) => b.addEventListener('click', function () {
+          const uid = this.getAttribute('data-uid');
+          const subj = this.getAttribute('data-subj');
+          const toSel = document.getElementById('priv-to');
+          const subjInp = document.getElementById('priv-subject');
+          const bodyInp = document.getElementById('priv-body');
+          if (toSel) toSel.value = uid;
+          if (subjInp) subjInp.value = 'رد: ' + subj;
+          if (bodyInp) bodyInp.focus();
+        }));
+      }
+
       // 14. AUDIT LOG (سجل العمليات - للمدير العام فقط)
       // =========================================================================
       function renderAuditLog(el) {
@@ -3262,7 +3714,7 @@
                     <label class="form-label">المركز (اختياري)</label>
                     <select id="nu-center" class="form-control"><option value="">الكل</option>${db.centers.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}</select>
                   </div>
-                  <div class="form-group"><label class="form-label">رقم الطالب (لطالب / ولي أمر)</label><input type="text" id="nu-stuid" class="form-control" /></div>
+                  <div class="form-group"><label id="nu-stuid-label" class="form-label">رقم مدير المركز</label><input type="text" id="nu-stuid" class="form-control" placeholder="مثال: CM-101" /></div>
                 </div>
                 <button type="submit" class="btn btn-primary">إنشاء الحساب</button>
               </form>
@@ -3412,12 +3864,36 @@
             renderSettings(el);
           });
 
+          const nuRoleEl = document.getElementById('nu-role');
+          const nuCodeLbl = document.getElementById('nu-stuid-label');
+          const nuCodeInp = document.getElementById('nu-stuid');
+          function syncRoleCodeLabel() {
+            const r = nuRoleEl.value;
+            const meta = {
+              center_manager: ['رقم مدير المركز', 'مثال: CM-101'],
+              supervisor: ['رقم الموجه', 'مثال: SUP-101'],
+              teacher: ['رقم المعلم', 'مثال: TCH-101'],
+              parent: ['رقم الطالب التابع لولي الأمر', 'مثال: TZ-1001'],
+              student: ['رقم الطالب', 'مثال: TZ-1001'],
+              general_manager: ['الرقم الوظيفي للمدير العام', 'مثال: GM-01']
+            };
+            const pair = meta[r] || ['الرقم التعريفي', ''];
+            if (nuCodeLbl) nuCodeLbl.textContent = pair[0];
+            if (nuCodeInp) nuCodeInp.placeholder = pair[1];
+          }
+          if (nuRoleEl) {
+            nuRoleEl.addEventListener('change', syncRoleCodeLabel);
+            syncRoleCodeLabel();
+          }
+
           document.getElementById('add-user-form').addEventListener('submit', function (e) {
             e.preventDefault();
             const username = document.getElementById('nu-username').value.trim();
             if (db.users.some((u) => u.username === username)) return showToast('اسم المستخدم موجود مسبقاً', true);
             const role = document.getElementById('nu-role').value;
             const fullName = document.getElementById('nu-fullname').value.trim();
+            const codeVal = document.getElementById('nu-stuid').value.trim();
+            const isStudentOrParent = (role === 'student' || role === 'parent');
             db.users.push({
               id: 'u_' + Date.now(),
               fullName,
@@ -3426,7 +3902,8 @@
               role,
               centerId: document.getElementById('nu-center').value,
               circleName: '',
-              studentId: document.getElementById('nu-stuid').value.trim(),
+              studentId: isStudentOrParent ? codeVal : '',
+              staffCode: isStudentOrParent ? '' : codeVal,
               permissions: defaultPermsForRole(role),
               active: true
             });
