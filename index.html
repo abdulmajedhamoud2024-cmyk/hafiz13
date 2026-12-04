@@ -621,15 +621,13 @@
           if (aTo < aFrom) { const tmp = aFrom; aFrom = aTo; aTo = tmp; }
           pages = ((aTo - aFrom + 1) / sFrom[2]) * (SURAH_EFF_PAGES[sFrom[0]] || 1);
         } else {
-          let startS = sFrom, startA = aFrom, endS = sTo, endA = aTo;
-          if (sFrom[0] > sTo[0]) {
-            startS = sTo; startA = aTo; endS = sFrom; endA = aFrom;
-          }
-          pages += ((startS[2] - startA + 1) / startS[2]) * (SURAH_EFF_PAGES[startS[0]] || 1);
-          for (let sid = startS[0] + 1; sid < endS[0]; sid++) {
+          pages += ((sFrom[2] - aFrom + 1) / sFrom[2]) * (SURAH_EFF_PAGES[sFrom[0]] || 1);
+          const lowId = Math.min(sFrom[0], sTo[0]);
+          const highId = Math.max(sFrom[0], sTo[0]);
+          for (let sid = lowId + 1; sid < highId; sid++) {
             pages += (SURAH_EFF_PAGES[sid] || 1);
           }
-          pages += (endA / endS[2]) * (SURAH_EFF_PAGES[endS[0]] || 1);
+          pages += (aTo / sTo[2]) * (SURAH_EFF_PAGES[sTo[0]] || 1);
         }
         return Math.max(0.1, Math.round(pages * 100) / 100);
       }
