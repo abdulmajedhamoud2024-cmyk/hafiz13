@@ -800,6 +800,7 @@
         { key: 'manage_tasks', label: 'إدارة وتعيين المهام' },
         { key: 'manage_trash', label: 'إدارة سلة المهملات' },
         { key: 'manage_centers', label: 'إدارة المراكز' },
+        { key: 'manage_teachers', label: 'إدارة المعلمين' },
         { key: 'manage_supervision', label: 'إدارة الإشراف والتوجيه' },
         { key: 'manage_circulars', label: 'نشر وإدارة التعاميم والإعلانات' },
         { key: 'receive_suggestions', label: 'استقبال ومراجعة المقترحات' },
@@ -813,15 +814,15 @@
           return PERMISSION_DEFS.reduce((acc, p) => { acc[p.key] = true; return acc; }, {});
         }
         if (role === 'center_manager') {
-          return { add_students: true, delete_students: false, manage_circles: true, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true };
+          return { add_students: true, delete_students: false, manage_circles: true, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: true, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true };
         }
         if (role === 'supervisor') {
-          return { add_students: true, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true };
+          return { add_students: true, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: false, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true };
         }
         if (role === 'teacher') {
-          return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: true, record_review_sard: true, record_attendance: true, view_reports: true, manage_grades: true, manage_tasks: false, manage_trash: false, manage_centers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true };
+          return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: true, record_review_sard: true, record_attendance: true, view_reports: true, manage_grades: true, manage_tasks: false, manage_trash: false, manage_centers: false, manage_teachers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true };
         }
-        return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: false, manage_grades: false, manage_tasks: false, manage_trash: false, manage_centers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: false, send_public_messages: false, use_private_messages: false };
+        return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: false, manage_grades: false, manage_tasks: false, manage_trash: false, manage_centers: false, manage_teachers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: false, send_public_messages: false, use_private_messages: false };
       }
 
       const ATTENDANCE_STATUSES = ['حاضر', 'غائب', 'غائب بعذر', 'متأخر', 'مستأذن'];
@@ -850,6 +851,7 @@
           registrations: [],
           grades: [],
           trash: [],
+          teachers: [],
           supervisionRecords: [],
           circulars: [],
           suggestions: [],
@@ -910,6 +912,7 @@
           if (!parsed.registrations) parsed.registrations = [];
           if (!parsed.grades) parsed.grades = [];
           if (!parsed.trash) parsed.trash = [];
+          if (!parsed.teachers) parsed.teachers = [];
           if (!parsed.supervisionRecords) parsed.supervisionRecords = [];
           if (!parsed.circulars) parsed.circulars = [];
           if (!parsed.suggestions) parsed.suggestions = [];
@@ -964,6 +967,7 @@
             if (!remote.registrations) remote.registrations = [];
             if (!remote.grades) remote.grades = [];
             if (!remote.trash) remote.trash = [];
+            if (!remote.teachers) remote.teachers = [];
             if (!remote.supervisionRecords) remote.supervisionRecords = [];
             if (!remote.circulars) remote.circulars = [];
             if (!remote.suggestions) remote.suggestions = [];
@@ -1323,6 +1327,7 @@
           { id: 'parent_portal', label: 'متابعة ولي الأمر', show: currentUser.role === 'parent' || hasPerm('gm_only') },
           { id: 'tasks', label: 'قائمة المهام', show: true },
           { id: 'centers', label: 'إدارة المراكز', show: hasPerm('manage_centers') },
+          { id: 'teachers', label: 'إدارة المعلمين', show: hasPerm('manage_teachers') },
           { id: 'circles', label: 'الحلقات القرآنية', show: hasPerm('manage_circles') || (currentUser.role !== 'student' && currentUser.role !== 'parent') },
           { id: 'registration', label: 'شؤون التسجيل', show: hasPerm('manage_registration') },
           { id: 'students', label: 'الطلاب', show: currentUser.role !== 'student' && currentUser.role !== 'parent' },
@@ -1383,6 +1388,7 @@
           parent_portal: 'بوابة ولي الأمر لمتابعة الطالب',
           tasks: 'قائمة المهام والمتابعة',
           centers: 'إدارة المراكز القرآنية',
+          teachers: 'إدارة المعلمين والهيئة التعليمية',
           grades: 'الدرجات الشهرية والربعية',
           trash: 'سلة المهملات والاستعادة',
           circles: 'إدارة الحلقات القرآنية',
@@ -1416,6 +1422,7 @@
         else if (activeTab === 'trash') renderTrash(el);
         else if (activeTab === 'tasks') renderTasks(el);
         else if (activeTab === 'centers') renderCenters(el);
+        else if (activeTab === 'teachers') renderTeachers(el);
         else if (activeTab === 'circles') renderCircles(el);
         else if (activeTab === 'registration') renderRegistration(el);
         else if (activeTab === 'students') renderStudents(el);
@@ -1747,7 +1754,7 @@
       function renderTrash(el) {
         if (!hasPerm('manage_trash')) return;
         const items = db.trash.slice().reverse();
-        const typeNames = { center: 'مركز قرآني', student: 'طالب', user: 'مستخدم', task: 'مهمة', circle: 'حلقة قرآنية', registration: 'ملف تسجيل', grade: 'درجة تقييم' };
+        const typeNames = { center: 'مركز قرآني', student: 'طالب', user: 'مستخدم', task: 'مهمة', circle: 'حلقة قرآنية', registration: 'ملف تسجيل', grade: 'درجة تقييم', teacher: 'معلم' };
 
         el.innerHTML = `
           <div class="card">
@@ -1797,6 +1804,7 @@
           else if (item.itemType === 'task') db.tasks.push(item.data);
           else if (item.itemType === 'registration') db.registrations.push(item.data);
           else if (item.itemType === 'grade') db.grades.push(item.data);
+          else if (item.itemType === 'teacher') db.teachers.push(item.data);
           else if (item.itemType === 'circle') {
             db.circleDetails.push(item.data);
             const c = db.centers.find((x) => x.id === item.data.centerId);
@@ -2043,6 +2051,111 @@
       }
 
       // =========================================================================
+      // 8A2. TEACHERS MANAGEMENT MODULE (إدارة المعلمين)
+      // =========================================================================
+      function renderTeachers(el) {
+        if (!hasPerm('manage_teachers')) return;
+        const scopedCenters = getScopedCenters();
+        const centerIds = new Set(scopedCenters.map((c) => c.id));
+        const teachers = (db.teachers || []).filter((t) => centerIds.has(t.centerId));
+
+        el.innerHTML = `
+          <div class="card no-print">
+            <div class="card-header"><div class="card-title">إضافة معلم جديد</div></div>
+            <form id="add-teacher-form">
+              <div class="grid-3">
+                <div class="form-group"><label class="form-label">اسم المعلم</label><input type="text" id="tch-name" class="form-control" placeholder="الاسم الكامل للمعلم" required /></div>
+                <div class="form-group">
+                  <label class="form-label">المركز</label>
+                  <select id="tch-center" class="form-control" required ${scopedCenters.length <= 1 && !isGlobalScopeUser() ? 'disabled' : ''}>
+                    ${scopedCenters.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">الحلقة المسندة</label>
+                  <select id="tch-circle" class="form-control"></select>
+                </div>
+                <div class="form-group"><label class="form-label">رقم الهاتف</label><input type="tel" id="tch-phone" class="form-control" placeholder="7XXXXXXXX" /></div>
+                <div class="form-group"><label class="form-label">المؤهل / الإجازة</label><input type="text" id="tch-qual" class="form-control" placeholder="مثال: مجاز بالقرآن الكريم" /></div>
+                <div class="form-group">
+                  <label class="form-label">الحالة</label>
+                  <select id="tch-status" class="form-control">
+                    <option value="نشط">نشط</option>
+                    <option value="متفرغ">متفرغ</option>
+                    <option value="إجازة">إجازة</option>
+                    <option value="غير نشط">غير نشط</option>
+                  </select>
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary" ${scopedCenters.length ? '' : 'disabled'}>إضافة المعلم</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">قائمة المعلمين (${teachers.length})</div></div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>الاسم</th><th>المركز</th><th>الحلقة</th><th>الهاتف</th><th>المؤهل</th><th>الحالة</th><th class="no-print">إجراء</th></tr></thead>
+                <tbody>
+                  ${teachers.length ? teachers.map((t) => `
+                    <tr>
+                      <td><strong>${escapeHtml(t.fullName)}</strong></td>
+                      <td>${escapeHtml(getCenterName(t.centerId))}</td>
+                      <td>${escapeHtml(t.circleName || '-')}</td>
+                      <td>${escapeHtml(t.phone || '-')}</td>
+                      <td>${escapeHtml(t.qualification || '-')}</td>
+                      <td><span class="badge ${t.status === 'نشط' || t.status === 'متفرغ' ? 'badge-success' : 'badge-warning'}">${escapeHtml(t.status || 'نشط')}</span></td>
+                      <td class="no-print"><button type="button" class="btn btn-danger btn-sm btn-del-tch" data-tid="${t.id}">حذف</button></td>
+                    </tr>
+                  `).join('') : '<tr><td colspan="7" style="text-align:center;">لا يوجد معلمون مسجلون بعد</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        const cSel = document.getElementById('tch-center');
+        const cirSel = document.getElementById('tch-circle');
+        function syncTchCircles() {
+          const c = db.centers.find((x) => x.id === cSel.value);
+          const list = c ? (c.circles || []) : [];
+          cirSel.innerHTML = '<option value="">عام بالمركز</option>' + list.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+        }
+        cSel.addEventListener('change', syncTchCircles);
+        syncTchCircles();
+
+        document.getElementById('add-teacher-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          const fullName = document.getElementById('tch-name').value.trim();
+          const centerId = cSel.value;
+          db.teachers.push({
+            id: 'tch_' + Date.now(),
+            fullName,
+            centerId,
+            circleName: cirSel.value,
+            phone: document.getElementById('tch-phone').value.trim(),
+            qualification: document.getElementById('tch-qual').value.trim(),
+            status: document.getElementById('tch-status').value,
+            createdAt: new Date().toISOString().split('T')[0]
+          });
+          saveDB();
+          logOperation('إضافة معلم', fullName + ' — ' + getCenterName(centerId));
+          showToast('تمت إضافة المعلم بنجاح');
+          renderTeachers(el);
+        });
+
+        el.querySelectorAll('.btn-del-tch').forEach((b) => b.addEventListener('click', function () {
+          const tid = this.getAttribute('data-tid');
+          const target = db.teachers.find((x) => x.id === tid);
+          if (target) moveToTrash('teacher', target.fullName, target);
+          db.teachers = db.teachers.filter((x) => x.id !== tid);
+          saveDB();
+          logOperation('نقل معلم لسلة المهملات', target ? target.fullName : tid);
+          showToast('تم نقل المعلم إلى سلة المهملات');
+          renderTeachers(el);
+        }));
+      }
+
       // 8B. QURANIC CIRCLES MODULE (الحلقات القرآنية - للمدير العام ومدير المركز ومن يفتح له)
       // =========================================================================
       function renderCircles(el) {
@@ -3278,27 +3391,53 @@
         const tSel = document.getElementById(teacherSelId);
         if (!cSel || !tWrap || !tSel) return;
 
-        function syncTeachers() {
+        function syncMembers() {
           const cid = cSel.value;
           if (!cid || cid === 'all') {
             tWrap.style.display = 'none';
-            tSel.innerHTML = '<option value="all">جميع المعلمين</option>';
+            tSel.innerHTML = '<option value="all">جميع منسوبي المراكز</option>';
             tSel.value = 'all';
             return;
           }
-          const teachers = db.users.filter((u) => u.role === 'teacher' && u.active !== false && (!u.centerId || u.centerId === cid));
+          const centerUsers = db.users.filter((u) => u.active !== false && (!u.centerId || u.centerId === cid));
+          const extraTeachers = (db.teachers || []).filter((t) => t.centerId === cid && !centerUsers.some((u) => u.fullName === t.fullName));
           tWrap.style.display = '';
-          tSel.innerHTML = '<option value="all">جميع معلمي المركز</option>' +
-            teachers.map((t) => `<option value="${t.id}">${escapeHtml(t.fullName)}</option>`).join('');
+          tSel.innerHTML =
+            '<option value="all">جميع منسوبي المركز (الكل)</option>' +
+            '<option value="role:teacher">جميع المعلمين بالمركز</option>' +
+            '<option value="role:supervisor">جميع الموجهين بالمركز</option>' +
+            '<option value="role:center_manager">مدير المركز</option>' +
+            '<option value="role:parent">جميع أولياء الأمور بالمركز</option>' +
+            '<option value="role:student">جميع الطلاب بالمركز</option>' +
+            centerUsers.map((u) => `<option value="${u.id}">${escapeHtml(u.fullName)} (${escapeHtml(ROLE_LABELS[u.role] || u.role)})</option>`).join('') +
+            extraTeachers.map((t) => `<option value="tch:${escapeHtml(t.fullName)}">${escapeHtml(t.fullName)} (معلم)</option>`).join('');
         }
-        cSel.addEventListener('change', syncTeachers);
-        syncTeachers();
+        cSel.addEventListener('change', syncMembers);
+        syncMembers();
+      }
+
+      function matchesCenterMemberTarget(tid) {
+        if (!tid || tid === 'all') return true;
+        if (tid.startsWith('role:')) return currentUser.role === tid.slice(5);
+        if (tid.startsWith('tch:')) return currentUser.fullName === tid.slice(4);
+        return currentUser.id === tid;
       }
 
       function getTeacherTargetName(tid) {
         if (!tid || tid === 'all') return '';
+        if (tid.startsWith('role:')) {
+          const map = {
+            teacher: 'جميع المعلمين',
+            supervisor: 'جميع الموجهين',
+            center_manager: 'مدير المركز',
+            parent: 'جميع أولياء الأمور',
+            student: 'جميع الطلاب'
+          };
+          return map[tid.slice(5)] || tid;
+        }
+        if (tid.startsWith('tch:')) return tid.slice(4) + ' (معلم)';
         const u = db.users.find((x) => x.id === tid);
-        return u ? u.fullName : '';
+        return u ? (u.fullName + ' (' + (ROLE_LABELS[u.role] || u.role) + ')') : '';
       }
 
       function renderCirculars(el) {
@@ -3307,7 +3446,7 @@
         const visible = db.circulars.filter((c) => {
           if (hasPerm('gm_only') || c.publishedBy === currentUser.fullName) return true;
           const centerOk = isGlobal || !c.targetCenterId || c.targetCenterId === 'all' || c.targetCenterId === currentUser.centerId;
-          const teacherOk = !c.targetTeacherId || c.targetTeacherId === 'all' || c.targetTeacherId === currentUser.id;
+          const teacherOk = matchesCenterMemberTarget(c.targetTeacherId);
           const roleOk = matchesRoleTarget(c.targetRoles);
           return centerOk && teacherOk && roleOk;
         }).slice().reverse();
@@ -3327,7 +3466,7 @@
                     </select>
                   </div>
                   <div class="form-group" id="circ-teacher-wrap" style="display:none;">
-                    <label class="form-label">المعلم المستهدف</label>
+                    <label class="form-label">المعني بالمركز (معلم / موجه / ...)</label>
                     <select id="circ-teacher" class="form-control"><option value="all">جميع معلمي المركز</option></select>
                   </div>
                   <div class="form-group">
@@ -3356,7 +3495,7 @@
                   <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                     <span class="badge ${c.priority === 'عاجل' ? 'badge-danger' : 'badge-gold'}">${escapeHtml(c.priority)}</span>
                     <span class="badge badge-emerald">${c.targetCenterId === 'all' ? 'جميع المراكز' : escapeHtml(getCenterName(c.targetCenterId))}</span>
-                    ${tName ? `<span class="badge badge-emerald">المعلم: ${escapeHtml(tName)}</span>` : ''}
+                    ${tName ? `<span class="badge badge-emerald">المستهدف: ${escapeHtml(tName)}</span>` : ''}
                     <span class="badge badge-gold">الفئة: ${escapeHtml(formatTargetRolesBadge(c.targetRoles))}</span>
                     ${canManage ? `<button type="button" class="btn btn-danger btn-sm btn-del-circ" data-id="${c.id}">حذف</button>` : ''}
                   </div>
@@ -3506,7 +3645,7 @@
         const msgs = db.publicMessages.filter((m) => {
           if (hasPerm('gm_only') || m.senderId === currentUser.id) return true;
           const centerOk = isGlobal || !m.centerId || m.centerId === 'all' || m.centerId === currentUser.centerId;
-          const teacherOk = !m.targetTeacherId || m.targetTeacherId === 'all' || m.targetTeacherId === currentUser.id;
+          const teacherOk = matchesCenterMemberTarget(m.targetTeacherId);
           const roleOk = matchesRoleTarget(m.targetRoles);
           return centerOk && teacherOk && roleOk;
         }).slice().reverse();
@@ -3525,7 +3664,7 @@
                     </select>
                   </div>
                   <div class="form-group" id="pubmsg-teacher-wrap" style="display:none;">
-                    <label class="form-label">المعلم المستهدف</label>
+                    <label class="form-label">المعني بالمركز (معلم / موجه / ...)</label>
                     <select id="pubmsg-teacher" class="form-control"><option value="all">جميع معلمي المركز</option></select>
                   </div>
                   <div class="form-group" style="grid-column: span 2;"><label class="form-label">نص الرسالة العامة</label><input type="text" id="pubmsg-body" class="form-control" required /></div>
@@ -3549,7 +3688,7 @@
                   <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                     <strong>${escapeHtml(m.senderName)}</strong>
                     <span class="badge badge-gold">${m.centerId === 'all' ? 'جميع المراكز' : escapeHtml(getCenterName(m.centerId))}</span>
-                    ${tName ? `<span class="badge badge-emerald">المعلم: ${escapeHtml(tName)}</span>` : ''}
+                    ${tName ? `<span class="badge badge-emerald">المستهدف: ${escapeHtml(tName)}</span>` : ''}
                     <span class="badge badge-emerald">الفئة: ${escapeHtml(formatTargetRolesBadge(m.targetRoles))}</span>
                   </div>
                   <div style="margin-top:4px;">${escapeHtml(m.body)}</div>
