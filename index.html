@@ -1,0 +1,3344 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <title>رفيق الحافظ V4 — النظام المؤسسي لإدارة مراكز تحفيظ القرآن الكريم</title>
+  <meta name="theme-color" content="#0B3D2E" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="النظام المؤسسي لإدارة مراكز وحلقات تحفيظ القرآن الكريم — تعز، اليمن" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <style>
+    :root {
+      --emerald: #0B3D2E;
+      --emerald-dark: #072A1F;
+      --emerald-light: #135943;
+      --gold: #D4AF6A;
+      --gold-light: #E8CC8C;
+      --gold-dark: #B08A42;
+      --ivory: #F8F6F0;
+      --surface: #FFFFFF;
+      --border: #E2DDD0;
+      --text: #1A2421;
+      --text-muted: #5A6B65;
+      --danger: #B91C1C;
+      --danger-bg: #FEE2E2;
+      --success: #0F766E;
+      --success-bg: #CCFBF1;
+      --warning: #B45309;
+      --warning-bg: #FEF3C7;
+      --info: #1D4ED8;
+      --info-bg: #DBEAFE;
+      --shadow: 0 8px 28px rgba(11, 61, 46, 0.08);
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+    }
+
+    body {
+      font-family: 'Amiri', 'Tajawal', 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
+      background-color: var(--ivory);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+
+    .islamic-pattern {
+      background-color: var(--emerald);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cg fill='none' stroke='%23D4AF6A' stroke-opacity='0.14' stroke-width='1'%3E%3Cpolygon points='40,5 50,30 75,40 50,50 40,75 30,50 5,40 30,30'/%3E%3Crect x='18' y='18' width='44' height='44' transform='rotate(45 40 40)'/%3E%3Ccircle cx='40' cy='40' r='12'/%3E%3C/g%3E%3C/svg%3E");
+    }
+
+    .hidden { display: none !important; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      min-height: 42px;
+      text-decoration: none;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--emerald), var(--emerald-light));
+      color: var(--gold-light);
+      border-color: var(--gold-dark);
+    }
+    .btn-primary:hover { background: linear-gradient(135deg, var(--emerald-dark), var(--emerald)); transform: translateY(-1px); }
+    .btn-gold { background: linear-gradient(135deg, var(--gold), var(--gold-dark)); color: var(--emerald-dark); }
+    .btn-gold:hover { filter: brightness(1.06); transform: translateY(-1px); }
+    .btn-outline { background: var(--surface); color: var(--emerald); border-color: var(--border); }
+    .btn-outline:hover { border-color: var(--gold); background: #FAF8F2; }
+    .btn-danger { background: var(--danger-bg); color: var(--danger); border-color: #FCA5A5; }
+    .btn-danger:hover { background: #FECACA; }
+    .btn-sm { padding: 6px 12px; font-size: 0.85rem; min-height: 34px; }
+
+    .form-group { margin-bottom: 14px; }
+    .form-label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 6px; color: var(--emerald-dark); }
+    .form-control {
+      width: 100%;
+      padding: 10px 14px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      background: var(--surface);
+      color: var(--text);
+      transition: border-color 0.2s;
+      min-height: 42px;
+    }
+    .form-control:focus { outline: none; border-color: var(--gold-dark); box-shadow: 0 0 0 3px rgba(212, 175, 106, 0.2); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 18px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+      border-bottom: 1.5px solid var(--ivory);
+    }
+    .card-title { font-size: 1.15rem; font-weight: 700; color: var(--emerald); display: flex; align-items: center; gap: 8px; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-emerald { background: rgba(11, 61, 46, 0.12); color: var(--emerald); }
+    .badge-gold { background: rgba(212, 175, 106, 0.25); color: #7C5B1B; }
+    .badge-success { background: var(--success-bg); color: var(--success); }
+    .badge-danger { background: var(--danger-bg); color: var(--danger); }
+    .badge-warning { background: var(--warning-bg); color: var(--warning); }
+    .badge-info { background: var(--info-bg); color: var(--info); }
+
+    /* Cover Banner */
+    .cover-banner {
+      position: relative;
+      height: 150px;
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 18px;
+      border: 2px solid var(--gold);
+      display: flex;
+      align-items: flex-end;
+      padding: 18px 22px;
+      color: var(--ivory);
+      background-size: cover;
+      background-position: center;
+    }
+    .cover-banner::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to top, rgba(7, 42, 31, 0.88), rgba(11, 61, 46, 0.35));
+    }
+    .cover-banner-content { position: relative; z-index: 2; }
+
+    /* Login Screen */
+    #login-screen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border-radius: 20px;
+      border: 2px solid var(--gold);
+      padding: 32px 28px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+      text-align: center;
+    }
+    .login-logo {
+      width: 84px;
+      height: 84px;
+      border-radius: 20px;
+      margin: 0 auto 14px;
+      background: var(--emerald);
+      border: 2px solid var(--gold);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .login-logo img { width: 100%; height: 100%; object-fit: cover; }
+    .login-title { font-size: 1.65rem; color: var(--emerald); font-weight: 800; }
+    .login-subtitle { font-size: 0.92rem; color: var(--text-muted); margin-bottom: 20px; }
+
+    /* App Layout */
+    #app-shell { display: flex; min-height: 100vh; }
+    .sidebar {
+      width: 275px;
+      background: var(--emerald-dark);
+      color: var(--ivory);
+      display: flex;
+      flex-direction: column;
+      border-left: 2px solid var(--gold-dark);
+      flex-shrink: 0;
+      transition: transform 0.25s ease;
+      z-index: 40;
+    }
+    .sidebar-brand {
+      padding: 20px 18px;
+      border-bottom: 1px solid rgba(212, 175, 106, 0.25);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-logo {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: var(--emerald);
+      border: 1.5px solid var(--gold);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .brand-logo img { width: 100%; height: 100%; object-fit: cover; }
+    .brand-name { font-size: 1.15rem; font-weight: 800; color: var(--gold-light); line-height: 1.25; }
+    .brand-sub { font-size: 0.78rem; color: rgba(248, 246, 240, 0.75); }
+
+    .nav-list {
+      flex: 1;
+      padding: 14px 10px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      color: rgba(248, 246, 240, 0.88);
+      background: transparent;
+      border: none;
+      font-family: inherit;
+      font-size: 0.94rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: right;
+      width: 100%;
+      transition: all 0.18s;
+    }
+    .nav-item:hover { background: rgba(212, 175, 106, 0.14); color: var(--gold-light); }
+    .nav-item.active {
+      background: linear-gradient(135deg, var(--gold), var(--gold-dark));
+      color: var(--emerald-dark);
+      font-weight: 700;
+    }
+    .sidebar-footer {
+      padding: 14px 16px;
+      border-top: 1px solid rgba(212, 175, 106, 0.25);
+      font-size: 0.8rem;
+      color: rgba(248, 246, 240, 0.75);
+    }
+
+    .main-area { flex: 1; display: flex; flex-direction: column; min-width: 0; width: 100%; max-width: 100%; overflow-x: hidden; }
+    .topbar {
+      background: var(--surface);
+      border-bottom: 2px solid var(--gold);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      box-shadow: 0 2px 10px rgba(11, 61, 46, 0.06);
+    }
+    .topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+    .topbar-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 42, 31, 0.55);
+      z-index: 35;
+    }
+    .sidebar-backdrop.open { display: block; }
+    .menu-toggle {
+      display: none;
+      background: var(--emerald);
+      color: var(--gold-light);
+      border: none;
+      border-radius: 8px;
+      padding: 8px 10px;
+      cursor: pointer;
+    }
+    .content-wrap { padding: 22px 24px 40px; max-width: 1280px; width: 100%; margin: 0 auto; }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--gold);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+    }
+    .kpi-label { font-size: 0.88rem; color: var(--text-muted); font-weight: 600; }
+    .kpi-value { font-size: 1.85rem; font-weight: 800; color: var(--emerald); margin: 4px 0; }
+    .kpi-sub { font-size: 0.8rem; color: var(--gold-dark); font-weight: 600; }
+
+    .table-responsive { width: 100%; overflow-x: auto; border-radius: 10px; border: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.92rem; background: var(--surface); }
+    th { background: var(--emerald); color: var(--gold-light); font-weight: 700; padding: 11px 14px; text-align: right; white-space: nowrap; }
+    td { padding: 10px 14px; border-bottom: 1px solid var(--ivory); vertical-align: middle; }
+    tr:hover td { background: #FAF8F2; }
+
+    .progress-bar-bg { width: 100%; height: 12px; background: #E5E0D3; border-radius: 999px; overflow: hidden; }
+    .progress-bar-fill { height: 100%; background: linear-gradient(90deg, var(--emerald), var(--gold)); border-radius: 999px; transition: width 0.4s ease; }
+
+    .perm-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      background: var(--ivory);
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .perm-item { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
+
+    #toast-container { position: fixed; bottom: 24px; left: 24px; z-index: 100; display: flex; flex-direction: column; gap: 10px; }
+    .toast {
+      background: var(--emerald-dark);
+      color: var(--gold-light);
+      border: 1.5px solid var(--gold);
+      padding: 12px 18px;
+      border-radius: 10px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+      font-weight: 600;
+      font-size: 0.92rem;
+      max-width: 340px;
+    }
+    .toast.error { background: #7F1D1D; color: #FEE2E2; border-color: #FCA5A5; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 42, 31, 0.68);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 90;
+    }
+    .modal-box {
+      background: var(--surface);
+      border: 2px solid var(--gold);
+      border-radius: 16px;
+      padding: 24px;
+      width: 100%;
+      max-width: 540px;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+
+    .activity-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--ivory); }
+    .activity-item:last-child { border-bottom: none; }
+
+    .print-only-header { display: none; }
+
+    @media (max-width: 900px) {
+      .grid-4 { grid-template-columns: repeat(2, 1fr); }
+      .grid-3 { grid-template-columns: repeat(2, 1fr); }
+      .sidebar {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: 270px;
+        max-width: 82vw;
+        transform: translateX(110%);
+        visibility: hidden;
+        pointer-events: none;
+        box-shadow: -8px 0 30px rgba(0, 0, 0, 0.35);
+      }
+      .sidebar.open {
+        transform: translateX(0);
+        visibility: visible;
+        pointer-events: auto;
+      }
+      .menu-toggle { display: inline-flex; }
+    }
+    @media (max-width: 600px) {
+      .grid-4, .grid-3, .grid-2, .perm-grid { grid-template-columns: 1fr; }
+      .content-wrap { padding: 12px; }
+      .topbar { padding: 10px 12px; gap: 8px; }
+      .topbar-right { width: 100%; justify-content: space-between; }
+      .topbar-left { width: 100%; justify-content: flex-start; gap: 6px; }
+      .topbar .btn-sm { padding: 5px 10px; font-size: 0.8rem; min-height: 32px; }
+      .badge { white-space: normal; text-align: center; }
+      .card { padding: 14px; }
+    }
+
+    @media print {
+      @page { size: A4 landscape; margin: 10mm; }
+      html, body { background: #fff !important; color: #000 !important; width: 100% !important; max-width: 100% !important; overflow: visible !important; }
+      .sidebar, .sidebar-backdrop, .topbar, .no-print, .btn, #toast-container { display: none !important; }
+      #app-shell { display: block !important; }
+      .main-area, .content-wrap { margin: 0 !important; padding: 0 !important; width: 100% !important; max-width: 100% !important; overflow: visible !important; }
+      .card { box-shadow: none !important; border: none !important; padding: 0 !important; margin-bottom: 10px !important; overflow: visible !important; }
+      .card-header { padding-bottom: 6px !important; margin-bottom: 8px !important; }
+      .table-responsive { overflow: visible !important; border: none !important; width: 100% !important; }
+      table { width: 100% !important; table-layout: auto !important; border-collapse: collapse !important; font-size: 0.66rem !important; }
+      th, td {
+        white-space: normal !important;
+        word-break: break-word !important;
+        padding: 4px 5px !important;
+        border: 1px solid #C8C2B4 !important;
+        text-align: right !important;
+      }
+      tr { break-inside: avoid; page-break-inside: avoid; }
+      .badge { border: 1px solid #D4AF6A !important; padding: 2px 6px !important; font-size: 0.74rem !important; }
+      .print-only-header {
+        display: flex !important;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 2px solid #0B3D2E;
+        padding-bottom: 10px;
+        margin-bottom: 14px;
+      }
+      th { background: #0B3D2E !important; color: #E8CC8C !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Login Screen (No password hints, no default credentials displayed) -->
+  <section id="login-screen" class="islamic-pattern">
+    <div class="login-card">
+      <div class="login-logo" id="login-logo-box"></div>
+      <h1 class="login-title" id="login-app-name">رفيق الحافظ V4</h1>
+      <p class="login-subtitle" id="login-app-header">النظام المؤسسي لإدارة مراكز وحلقات تحفيظ القرآن الكريم — تعز، اليمن</p>
+
+      <form id="login-form" style="text-align: right;" autocomplete="off">
+        <div class="form-group">
+          <label class="form-label" for="login-username">اسم المستخدم</label>
+          <input type="text" id="login-username" class="form-control" placeholder="أدخل اسم المستخدم" required autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="login-password">كلمة المرور</label>
+          <input type="password" id="login-password" class="form-control" placeholder="أدخل كلمة المرور" required autocomplete="off" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 6px;">
+          تسجيل الدخول
+        </button>
+      </form>
+
+      <div style="margin-top: 12px;">
+        <button type="button" id="btn-webauthn-login" class="btn btn-gold" style="width: 100%;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 008 11a4 4 0 118 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0015.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 008 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/></svg>
+          الدخول ببصمة الإصبع
+        </button>
+      </div>
+
+      <p id="login-error" style="color: var(--danger); font-size: 0.88rem; font-weight: 700; margin-top: 12px;" class="hidden"></p>
+
+      <div style="margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 0.8rem; color: var(--text-muted);">
+        الدخول مقتصر على الحسابات المعتمدة من الإدارة العامة<br/>
+        تصميم <strong>م.عبدالماجد حمود الشرعبي</strong> — 782352422
+      </div>
+    </div>
+  </section>
+
+  <!-- Main App Shell -->
+  <div id="app-shell" class="hidden">
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-logo" id="sidebar-logo-box"></div>
+        <div>
+          <div class="brand-name" id="sidebar-app-name">رفيق الحافظ V4</div>
+          <div class="brand-sub" id="sidebar-app-header">مراكز تحفيظ القرآن - تعز</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="sidebar-nav"></nav>
+
+      <div class="sidebar-footer">
+        <div>تصميم م.عبدالماجد حمود الشرعبي</div>
+        <div>هاتف: 782352422 | تعز - اليمن</div>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-right">
+          <button type="button" class="menu-toggle" id="btn-menu-toggle" aria-label="القائمة">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <h2 id="page-title" style="font-size: 1.15rem; color: var(--emerald); font-weight: 800;">لوحة التحكم</h2>
+          <button type="button" id="btn-back-home" class="btn btn-outline btn-sm hidden">الرئيسية</button>
+        </div>
+
+        <div class="topbar-left">
+          <button type="button" id="btn-sync-cloud" class="btn btn-outline btn-sm">مزامنة السحابة</button>
+          <button type="button" id="btn-install-pwa" class="btn btn-gold btn-sm">تثبيت على الهاتف</button>
+          <span class="badge badge-emerald" id="current-user-badge"></span>
+          <button type="button" id="btn-logout" class="btn btn-outline btn-sm">خروج</button>
+        </div>
+      </header>
+
+      <main class="content-wrap">
+        <div class="print-only-header" id="print-header">
+          <div>
+            <h1 id="print-app-name" style="color: #0B3D2E; font-size: 1.4rem;">رفيق الحافظ V4</h1>
+            <p id="print-app-sub" style="font-size: 0.9rem; color: #555;">النظام المؤسسي لإدارة مراكز وحلقات تحفيظ القرآن الكريم — تعز، اليمن</p>
+          </div>
+          <div style="text-align: left; font-size: 0.85rem;">
+            <div>تاريخ الطباعة: <span id="print-date"></span></div>
+            <div>تصميم م.عبدالماجد حمود الشرعبي - 782352422</div>
+          </div>
+        </div>
+
+        <div id="view-container"></div>
+      </main>
+    </div>
+  </div>
+
+  <div id="modal-root" class="modal-backdrop hidden"></div>
+  <div id="toast-container"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. SURAHS REFERENCE FOR RECORDING (114 SURAHS, REVERSE ORDER AVAILABLE)
+      // =========================================================================
+      const SURAHS = [
+        [1,'الفاتحة',7,1,1],[2,'البقرة',286,2,49],[3,'آل عمران',200,50,76],[4,'النساء',176,77,106],
+        [5,'المائدة',120,106,127],[6,'الأنعام',165,128,150],[7,'الأعراف',206,151,176],[8,'الأنفال',75,177,186],
+        [9,'التوبة',129,187,207],[10,'يونس',109,208,221],[11,'هود',123,221,235],[12,'يوسف',111,235,248],
+        [13,'الرعد',43,249,255],[14,'إبراهيم',52,255,261],[15,'الحجر',99,262,267],[16,'النحل',128,267,281],
+        [17,'الإسراء',111,282,293],[18,'الكهف',110,293,304],[19,'مريم',98,305,312],[20,'طه',135,312,321],
+        [21,'الأنبياء',112,322,331],[22,'الحج',78,332,341],[23,'المؤمنون',118,342,349],[24,'النور',64,350,359],
+        [25,'الفرقان',77,359,366],[26,'الشعراء',227,367,376],[27,'النمل',93,377,385],[28,'القصص',88,385,396],
+        [29,'العنكبوت',69,396,404],[30,'الروم',60,404,410],[31,'لقمان',34,411,414],[32,'السجدة',30,415,417],
+        [33,'الأحزاب',73,418,427],[34,'سبأ',54,428,434],[35,'فاطر',45,434,440],[36,'يس',83,440,445],
+        [37,'الصافات',182,446,452],[38,'ص',88,453,458],[39,'الزمر',75,458,467],[40,'غافر',85,467,476],
+        [41,'فصلت',54,477,482],[42,'الشورى',53,483,489],[43,'الزخرف',89,489,495],[44,'الدخان',59,496,498],
+        [45,'الجاثية',37,499,502],[46,'الأحقاف',35,502,506],[47,'محمد',38,507,510],[48,'الفتح',29,511,515],
+        [49,'الحجرات',18,515,517],[50,'ق',45,518,520],[51,'الذاريات',60,520,523],[52,'الطور',49,523,525],
+        [53,'النجم',62,526,528],[54,'القمر',55,528,531],[55,'الرحمن',78,531,534],[56,'الواقعة',96,534,537],
+        [57,'الحديد',29,537,541],[58,'المجادلة',22,542,545],[59,'الحشر',24,545,548],[60,'الممتحنة',13,549,551],
+        [61,'الصف',14,551,552],[62,'الجمعة',11,553,554],[63,'المنافقون',11,554,555],[64,'التغابن',18,556,557],
+        [65,'الطلاق',12,558,559],[66,'التحريم',12,560,561],[67,'الملك',30,562,564],[68,'القلم',52,564,566],
+        [69,'الحاقة',52,566,568],[70,'المعارج',44,568,570],[71,'نوح',28,570,571],[72,'الجن',28,572,573],
+        [73,'المزمل',20,574,575],[74,'المدثر',56,575,577],[75,'القيامة',40,577,578],[76,'الإنسان',31,578,580],
+        [77,'المرسلات',50,580,581],[78,'النبأ',40,582,583],[79,'النازعات',46,583,584],[80,'عبس',42,585,585],
+        [81,'التكوير',29,586,586],[82,'الانفطار',19,587,587],[83,'المطففين',36,587,589],[84,'الانشقاق',25,589,589],
+        [85,'البروج',22,590,590],[86,'الطارق',17,591,591],[87,'الأعلى',19,591,592],[88,'الغاشية',26,592,592],
+        [89,'الفجر',30,593,594],[90,'البلد',20,594,594],[91,'الشمس',15,595,595],[92,'الليل',21,595,596],
+        [93,'الضحى',11,596,596],[94,'الشرح',8,596,596],[95,'التين',8,597,597],[96,'العلق',19,597,597],
+        [97,'القدر',5,598,598],[98,'البينة',8,598,599],[99,'الزلزلة',8,599,599],[100,'العاديات',11,599,600],
+        [101,'القارعة',11,600,600],[102,'التكاثر',8,600,600],[103,'العصر',3,601,601],[104,'الهمزة',9,601,601],
+        [105,'الفيل',5,601,601],[106,'قريش',4,602,602],[107,'الماعون',7,602,602],[108,'الكوثر',3,602,602],
+        [109,'الكافرون',6,603,603],[110,'النصر',3,603,603],[111,'المسد',5,603,603],[112,'الإخلاص',4,604,604],
+        [113,'الفلق',5,604,604],[114,'الناس',6,604,604]
+      ];
+      const REVERSE_SURAHS = [...SURAHS].reverse();
+      function getSurahById(id) { return SURAHS[Number(id) - 1] || null; }
+
+      // =========================================================================
+      // 2. STORAGE, SESSION PERSISTENCE & INSTITUTIONAL PERMISSIONS
+      // =========================================================================
+      // =========================================================================
+      // إعداد رابط قاعدة بيانات Firebase Realtime Database (ضعه هنا ليعمل عند الجميع)
+      // مثال: 'https://your-project-default-rtdb.firebaseio.com'
+      // =========================================================================
+      const DEFAULT_FIREBASE_URL = 'https://hafiz4-cb215-default-rtdb.firebaseio.com';
+
+      const STORAGE_KEY = 'rafiq_al_hafiz_v4_inst_db';
+      const FIREBASE_URL_KEY = 'rafiq_al_hafiz_v4_fb_url';
+      const SESSION_KEY = 'rafiq_al_hafiz_v4_session';
+      const WEBAUTHN_KEY = 'rafiq_al_hafiz_v4_webauthn';
+
+      function getFirebaseUrl() {
+        try {
+          const saved = localStorage.getItem(FIREBASE_URL_KEY);
+          const raw = (saved || DEFAULT_FIREBASE_URL || '').trim().replace(/\/+$/, '');
+          return raw;
+        } catch (e) {
+          return (DEFAULT_FIREBASE_URL || '').trim().replace(/\/+$/, '');
+        }
+      }
+
+      const ROLE_LABELS = {
+        general_manager: 'المدير العام',
+        center_manager: 'مدير مركز',
+        supervisor: 'موجه',
+        teacher: 'معلم',
+        parent: 'ولي أمر',
+        student: 'طالب'
+      };
+
+      const APP_VERSION = '4.2.0';
+      const PERMISSION_DEFS = [
+        { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
+        { key: 'delete_students', label: 'حذف الطلاب' },
+        { key: 'manage_circles', label: 'إدارة الحلقات القرآنية' },
+        { key: 'manage_registration', label: 'إدارة شؤون التسجيل' },
+        { key: 'record_new_mem', label: 'تسجيل الحفظ الجديد' },
+        { key: 'record_review_sard', label: 'تسجيل المراجعة والتثبيت' },
+        { key: 'record_attendance', label: 'تسجيل الحضور والغياب' },
+        { key: 'view_reports', label: 'عرض وتصدير التقارير' },
+        { key: 'manage_grades', label: 'رصد الدرجات والتقييم' },
+        { key: 'manage_tasks', label: 'إدارة وتعيين المهام' },
+        { key: 'manage_trash', label: 'إدارة سلة المهملات' },
+        { key: 'manage_centers', label: 'إدارة المراكز' }
+      ];
+
+      function defaultPermsForRole(role) {
+        if (role === 'general_manager') {
+          return PERMISSION_DEFS.reduce((acc, p) => { acc[p.key] = true; return acc; }, {});
+        }
+        if (role === 'center_manager') {
+          return { add_students: true, delete_students: false, manage_circles: true, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false };
+        }
+        if (role === 'supervisor') {
+          return { add_students: true, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false };
+        }
+        if (role === 'teacher') {
+          return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: true, record_review_sard: true, record_attendance: true, view_reports: true, manage_grades: true, manage_tasks: false, manage_trash: false, manage_centers: false };
+        }
+        return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: false, manage_grades: false, manage_tasks: false, manage_trash: false, manage_centers: false };
+      }
+
+      const ATTENDANCE_STATUSES = ['حاضر', 'غائب', 'غائب بعذر', 'متأخر', 'مستأذن'];
+
+      function defaultDB() {
+        const today = new Date().toISOString().split('T')[0];
+        const nowTime = new Date().toTimeString().slice(0, 5);
+        return {
+          settings: {
+            appName: 'رفيق الحافظ V4',
+            appHeader: 'النظام المؤسسي لإدارة مراكز وحلقات تحفيظ القرآن الكريم — تعز، اليمن',
+            logoDataUrl: '',
+            coverDataUrl: ''
+          },
+          schemaVersion: 2,
+          centers: [
+            { id: 'c1', name: 'مركز النور لتحفيظ القرآن - تعز', circles: ['حلقة أبي بكر الصديق', 'حلقة عمر بن الخطاب'] },
+            { id: 'c2', name: 'مركز الفرقان لتحفيظ القرآن - تعز', circles: ['حلقة عثمان بن عفان', 'حلقة علي بن أبي طالب'] }
+          ],
+          circleDetails: [
+            { id: 'cir1', centerId: 'c1', name: 'حلقة أبي بكر الصديق', teacherName: 'عبدالله علي الشرعبي', period: 'العصر', capacity: 20, notes: 'حلقة الحفظ المتقن' },
+            { id: 'cir2', centerId: 'c1', name: 'حلقة عمر بن الخطاب', teacherName: 'غير محدد', period: 'المغرب', capacity: 20, notes: '' },
+            { id: 'cir3', centerId: 'c2', name: 'حلقة عثمان بن عفان', teacherName: 'غير محدد', period: 'العصر', capacity: 25, notes: '' },
+            { id: 'cir4', centerId: 'c2', name: 'حلقة علي بن أبي طالب', teacherName: 'غير محدد', period: 'الفجر', capacity: 20, notes: '' }
+          ],
+          registrations: [],
+          grades: [],
+          trash: [],
+          // ONLY the General Manager account exists initially. No default demo user passwords.
+          users: [
+            {
+              id: 'u_gm_1',
+              username: 'almajed_gm',
+              password: 'RM#782352422',
+              fullName: 'عبد الماجد حمود الشرعبي',
+              role: 'general_manager',
+              centerId: '',
+              circleName: '',
+              studentId: '',
+              permissions: defaultPermsForRole('general_manager'),
+              active: true
+            }
+          ],
+          students: [
+            { id: 'TZ-1001', fullName: 'محمد عبدالرحمن أحمد علي', centerId: 'c1', circleName: 'حلقة أبي بكر الصديق', createdAt: today },
+            { id: 'TZ-1002', fullName: 'يوسف صالح قاسم ناجي', centerId: 'c1', circleName: 'حلقة أبي بكر الصديق', createdAt: today }
+          ],
+          newMemorization: [
+            { id: 'nm1', studentId: 'TZ-1001', surahId: 78, fromAyah: 1, toAyah: 40, pages: 2, grade: 'ممتاز', date: today, time: nowTime, notes: 'حفظ متقن', recordedBy: 'عبد الماجد حمود الشرعبي' }
+          ],
+          reviewSard: [
+            { id: 'rs1', kind: 'مراجعة', studentId: 'TZ-1001', surahId: 114, fromAyah: 1, toAyah: 6, pages: 1, grade: 'ممتاز', date: today, time: nowTime, notes: 'مراجعة يومية', recordedBy: 'عبد الماجد حمود الشرعبي' },
+            { id: 'rs2', kind: 'تثبيت - سرد', studentId: 'TZ-1002', surahId: 89, fromAyah: 1, toAyah: 30, pages: 2, grade: 'جيد جداً', date: today, time: nowTime, notes: 'سرد متصل', recordedBy: 'عبد الماجد حمود الشرعبي' }
+          ],
+          attendance: [
+            { id: 'a1', studentId: 'TZ-1001', status: 'حاضر', reason: '', date: today, time: nowTime, recordedBy: 'عبد الماجد حمود الشرعبي' }
+          ],
+          tasks: [
+            { id: 't1', title: 'مراجعة خطة التسميع الأسبوعية لحلقات مركز النور', assignedTo: 'المدير العام', centerId: 'c1', priority: 'عالية', dueDate: today, status: 'قيد التنفيذ', createdBy: 'عبد الماجد حمود الشرعبي' }
+          ],
+          auditLog: [
+            { id: 'log1', timestamp: today + ' ' + nowTime, actor: 'النظام', role: 'النظام', action: 'تهيئة النظام', details: 'تأسيس النظام المؤسسي رفيق الحافظ V4' }
+          ],
+          nextStudentSeq: 1003
+        };
+      }
+
+      function loadDB() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            const init = defaultDB();
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(init));
+            return init;
+          }
+          const parsed = JSON.parse(raw);
+          if (!parsed.auditLog) parsed.auditLog = [];
+          if (!parsed.tasks) parsed.tasks = [];
+          if (!parsed.newMemorization) parsed.newMemorization = [];
+          if (!parsed.reviewSard) parsed.reviewSard = [];
+          if (!parsed.registrations) parsed.registrations = [];
+          if (!parsed.grades) parsed.grades = [];
+          if (!parsed.trash) parsed.trash = [];
+          if (!parsed.circleDetails) {
+            parsed.circleDetails = [];
+            (parsed.centers || []).forEach((c) => {
+              (c.circles || []).forEach((cname, idx) => {
+                parsed.circleDetails.push({ id: 'cir_' + c.id + '_' + idx, centerId: c.id, name: cname, teacherName: 'غير محدد', period: 'العصر', capacity: 20, notes: '' });
+              });
+            });
+          }
+          parsed.schemaVersion = 2;
+          return parsed;
+        } catch (e) {
+          return defaultDB();
+        }
+      }
+
+      let db = loadDB();
+      let isSyncing = false;
+
+      async function pushToFirebase() {
+        const baseUrl = getFirebaseUrl();
+        if (!baseUrl) return false;
+        try {
+          const res = await fetch(baseUrl + '/rafiq_db.json', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(db)
+          });
+          return res.ok;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      async function pullFromFirebase(silent) {
+        const baseUrl = getFirebaseUrl();
+        if (!baseUrl || isSyncing) return false;
+        isSyncing = true;
+        try {
+          const res = await fetch(baseUrl + '/rafiq_db.json', { cache: 'no-store' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const remote = await res.json();
+          if (remote && Array.isArray(remote.users) && remote.users.length > 0) {
+            if (!remote.auditLog) remote.auditLog = [];
+            if (!remote.tasks) remote.tasks = [];
+            if (!remote.newMemorization) remote.newMemorization = [];
+            if (!remote.reviewSard) remote.reviewSard = [];
+            if (!remote.registrations) remote.registrations = [];
+            if (!remote.grades) remote.grades = [];
+            if (!remote.trash) remote.trash = [];
+            if (!remote.circleDetails) remote.circleDetails = [];
+
+            const changed = JSON.stringify(remote) !== JSON.stringify(db);
+            if (!changed) {
+              if (!silent) showToast('البيانات محدثة بالفعل');
+              return true;
+            }
+
+            db = remote;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+            renderBranding();
+            if (currentUser) {
+              const updatedUser = db.users.find((u) => u.id === currentUser.id);
+              if (updatedUser && updatedUser.active !== false) {
+                currentUser = updatedUser;
+                const modalOpen = !document.getElementById('modal-root').classList.contains('hidden');
+                const activeTag = document.activeElement ? document.activeElement.tagName : '';
+                const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag);
+                if (!silent || (!modalOpen && !isTyping && activeTab !== 'settings')) {
+                  renderNav();
+                  renderActiveView();
+                }
+              }
+            }
+            if (!silent) showToast('تمت المزامنة مع السحابة (Firebase) بنجاح');
+            return true;
+          } else if (remote === null) {
+            // First time empty Firebase DB: seed it with current local DB
+            await pushToFirebase();
+            if (!silent) showToast('تم رفع قاعدة البيانات الأولية إلى Firebase');
+            return true;
+          }
+          return false;
+        } catch (e) {
+          if (!silent) showToast('تعذر الاتصال بـ Firebase (يعمل التطبيق حالياً بالذاكرة المحلية)', true);
+          return false;
+        } finally {
+          isSyncing = false;
+        }
+      }
+
+      function saveDB() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+        } catch (e) {
+          showToast('تعذر حفظ البيانات في الذاكرة المحلية', true);
+        }
+        pushToFirebase();
+      }
+
+      function logOperation(action, details) {
+        const now = new Date();
+        const ts = now.toISOString().split('T')[0] + ' ' + now.toTimeString().slice(0, 8);
+        db.auditLog.push({
+          id: 'log_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+          timestamp: ts,
+          actor: currentUser ? currentUser.fullName : 'زائر',
+          role: currentUser ? (ROLE_LABELS[currentUser.role] || currentUser.role) : '-',
+          action,
+          details
+        });
+        if (db.auditLog.length > 500) db.auditLog = db.auditLog.slice(-500);
+        saveDB();
+      }
+
+      let currentUser = null;
+      let activeTab = 'dashboard';
+
+      // =========================================================================
+      // 3. PERMISSIONS ENGINE (ROLE + CUSTOM GM OVERRIDES)
+      // =========================================================================
+      function hasPerm(permKey) {
+        if (!currentUser) return false;
+        if (currentUser.role === 'general_manager') return true;
+        if (permKey === 'gm_only') return false;
+        if (permKey === 'change_own_password') return true;
+        if (currentUser.permissions && typeof currentUser.permissions[permKey] === 'boolean') {
+          return currentUser.permissions[permKey];
+        }
+        return !!defaultPermsForRole(currentUser.role)[permKey];
+      }
+
+      function getScopedStudents() {
+        if (!currentUser) return [];
+        if (currentUser.role === 'general_manager' || currentUser.role === 'supervisor') return db.students;
+        if (currentUser.role === 'center_manager') return db.students.filter((s) => s.centerId === currentUser.centerId);
+        if (currentUser.role === 'teacher') {
+          return db.students.filter((s) =>
+            (!currentUser.centerId || s.centerId === currentUser.centerId) &&
+            (!currentUser.circleName || s.circleName === currentUser.circleName)
+          );
+        }
+        if (currentUser.role === 'student' || currentUser.role === 'parent') return db.students.filter((s) => s.id === currentUser.studentId);
+        return [];
+      }
+
+      function getScopedList(list) {
+        const ids = new Set(getScopedStudents().map((s) => s.id));
+        return list.filter((item) => ids.has(item.studentId));
+      }
+
+      // =========================================================================
+      // 4. UI HELPERS
+      // =========================================================================
+      function defaultLogoSvg() {
+        return '<svg width="36" height="36" viewBox="0 0 64 64" fill="none"><polygon points="32,6 40,24 58,32 40,40 32,58 24,40 6,32 24,24" stroke="#D4AF6A" stroke-width="3" fill="#072A1F"/><circle cx="32" cy="32" r="9" fill="#D4AF6A"/></svg>';
+      }
+
+      function renderBranding() {
+        const name = db.settings.appName || 'رفيق الحافظ V4';
+        const header = db.settings.appHeader || 'النظام المؤسسي لإدارة مراكز تحفيظ القرآن — تعز، اليمن';
+        const logoHtml = db.settings.logoDataUrl ? '<img src="' + db.settings.logoDataUrl + '" alt="شعار" />' : defaultLogoSvg();
+
+        document.title = name;
+        [['login-app-name', name], ['sidebar-app-name', name], ['print-app-name', name],
+         ['login-app-header', header], ['sidebar-app-header', header], ['print-app-sub', header]
+        ].forEach(([id, txt]) => {
+          const el = document.getElementById(id);
+          if (el) el.textContent = txt;
+        });
+
+        ['login-logo-box', 'sidebar-logo-box'].forEach((id) => {
+          const box = document.getElementById(id);
+          if (box) box.innerHTML = logoHtml;
+        });
+      }
+
+      function showToast(msg, isError) {
+        const container = document.getElementById('toast-container');
+        const t = document.createElement('div');
+        t.className = 'toast' + (isError ? ' error' : '');
+        t.textContent = msg;
+        container.appendChild(t);
+        setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, 3500);
+      }
+
+      function openModal(html) {
+        const root = document.getElementById('modal-root');
+        root.innerHTML = '<div class="modal-box">' + html + '</div>';
+        root.classList.remove('hidden');
+      }
+
+      function closeModal() {
+        const root = document.getElementById('modal-root');
+        root.classList.add('hidden');
+        root.innerHTML = '';
+      }
+
+      function escapeHtml(str) {
+        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      function getCenterName(centerId) {
+        const c = db.centers.find((x) => x.id === centerId);
+        return c ? c.name : 'غير محدد';
+      }
+
+      function getStudentName(studentId) {
+        const s = db.students.find((x) => x.id === studentId);
+        return s ? s.fullName : studentId;
+      }
+
+      // =========================================================================
+      // 5. SESSION PERSISTENCE (NO LOGOUT ON PAGE REFRESH) & AUTH
+      // =========================================================================
+      function saveSession(userId, tab) {
+        try {
+          localStorage.setItem(SESSION_KEY, JSON.stringify({ userId, activeTab: tab || activeTab }));
+        } catch (e) {}
+      }
+
+      function clearSession() {
+        try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+      }
+
+      function enterApp(user, restoreTab) {
+        currentUser = user;
+        activeTab = restoreTab || 'dashboard';
+        saveSession(user.id, activeTab);
+        document.getElementById('login-screen').classList.add('hidden');
+        document.getElementById('app-shell').classList.remove('hidden');
+        document.getElementById('current-user-badge').textContent =
+          user.fullName + ' (' + (ROLE_LABELS[user.role] || user.role) + ')';
+        renderNav();
+        renderActiveView();
+      }
+
+      function restoreSessionOnLoad() {
+        try {
+          const raw = localStorage.getItem(SESSION_KEY);
+          if (!raw) return;
+          const sess = JSON.parse(raw);
+          const user = db.users.find((u) => u.id === sess.userId && u.active !== false);
+          if (user) {
+            enterApp(user, sess.activeTab || 'dashboard');
+          } else {
+            clearSession();
+          }
+        } catch (e) {}
+      }
+
+      document.getElementById('login-form').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const uname = document.getElementById('login-username').value.trim();
+        const pass = document.getElementById('login-password').value;
+        const errEl = document.getElementById('login-error');
+        if (getFirebaseUrl()) {
+          await pullFromFirebase(true);
+        }
+        const found = db.users.find((u) => u.username === uname && u.password === pass);
+        if (!found) {
+          errEl.textContent = 'بيانات الدخول غير صحيحة';
+          errEl.classList.remove('hidden');
+          logOperation('محاولة دخول فاشلة', 'اسم المستخدم: ' + uname);
+          return;
+        }
+        if (found.active === false) {
+          errEl.textContent = 'هذا الحساب موقوف حالياً من قبل الإدارة العامة';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        errEl.classList.add('hidden');
+        enterApp(found, 'dashboard');
+        logOperation('تسجيل دخول', 'دخول عبر اسم المستخدم وكلمة المرور');
+        showToast('مرحباً بك، ' + found.fullName);
+      });
+
+      document.getElementById('btn-logout').addEventListener('click', function () {
+        logOperation('تسجيل خروج', 'خروج يدوي من النظام');
+        clearSession();
+        currentUser = null;
+        document.getElementById('login-username').value = '';
+        document.getElementById('login-password').value = '';
+        document.getElementById('app-shell').classList.add('hidden');
+        document.getElementById('login-screen').classList.remove('hidden');
+      });
+
+      // WebAuthn Fingerprint
+      function bufToB64Url(buf) {
+        const bytes = new Uint8Array(buf);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+      function b64UrlToBuf(str) {
+        const pad = str.replace(/-/g, '+').replace(/_/g, '/');
+        const bin = atob(pad);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes.buffer;
+      }
+      function getWebAuthnStore() {
+        try { return JSON.parse(localStorage.getItem(WEBAUTHN_KEY) || '[]'); } catch (e) { return []; }
+      }
+      function saveWebAuthnStore(list) { localStorage.setItem(WEBAUTHN_KEY, JSON.stringify(list)); }
+
+      async function registerFingerprintForCurrentUser() {
+        if (!window.PublicKeyCredential || !navigator.credentials) {
+          showToast('المتصفح الحالي لا يدعم بصمة الإصبع (WebAuthn)', true);
+          return;
+        }
+        if (location.protocol === 'file:') {
+          showToast('البصمة تعمل عبر HTTPS (مثل GitHub Pages أو Render) أو localhost', true);
+          return;
+        }
+        try {
+          const challenge = new Uint8Array(32);
+          crypto.getRandomValues(challenge);
+          const cred = await navigator.credentials.create({
+            publicKey: {
+              challenge,
+              rp: { name: db.settings.appName || 'رفيق الحافظ V4', id: location.hostname },
+              user: { id: new TextEncoder().encode(currentUser.id), name: currentUser.username, displayName: currentUser.fullName },
+              pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+              authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+              timeout: 60000
+            }
+          });
+          const credId = bufToB64Url(cred.rawId);
+          const store = getWebAuthnStore().filter((x) => x.userId !== currentUser.id);
+          store.push({ userId: currentUser.id, credId });
+          saveWebAuthnStore(store);
+          logOperation('تفعيل البصمة', 'ربط بصمة الإصبع بحساب ' + currentUser.username);
+          showToast('تم تسجيل بصمة الإصبع لحسابك بنجاح');
+        } catch (err) {
+          showToast('تعذر تسجيل البصمة: ' + (err.message || 'تم الإلغاء'), true);
+        }
+      }
+
+      document.getElementById('btn-webauthn-login').addEventListener('click', async function () {
+        if (!window.PublicKeyCredential || !navigator.credentials) {
+          showToast('المتصفح لا يدعم WebAuthn', true);
+          return;
+        }
+        const store = getWebAuthnStore();
+        if (!store.length) {
+          showToast('لا توجد بصمة مسجلة على هذا الجهاز بعد.', true);
+          return;
+        }
+        try {
+          const challenge = new Uint8Array(32);
+          crypto.getRandomValues(challenge);
+          const assertion = await navigator.credentials.get({
+            publicKey: {
+              challenge,
+              allowCredentials: store.map((item) => ({ type: 'public-key', id: b64UrlToBuf(item.credId) })),
+              userVerification: 'required',
+              timeout: 60000
+            }
+          });
+          const matchedId = bufToB64Url(assertion.rawId);
+          const entry = store.find((x) => x.credId === matchedId);
+          const user = entry ? db.users.find((u) => u.id === entry.userId && u.active !== false) : null;
+          if (!user) {
+            showToast('لم يتم التعرف على البصمة أو الحساب موقوف', true);
+            return;
+          }
+          enterApp(user, 'dashboard');
+          logOperation('تسجيل دخول بالبصمة', 'دخول عبر WebAuthn');
+          showToast('مرحباً بك، ' + user.fullName);
+        } catch (err) {
+          showToast('فشل التحقق بالبصمة', true);
+        }
+      });
+
+      // =========================================================================
+      // 6. FULL MENU (قائمة المهام وجميع البنود)
+      // =========================================================================
+      function getVisibleNavItems() {
+        const items = [
+          { id: 'dashboard', label: 'لوحة التحكم', show: true },
+          { id: 'parent_portal', label: 'متابعة ولي الأمر', show: currentUser.role === 'parent' || hasPerm('gm_only') },
+          { id: 'tasks', label: 'قائمة المهام', show: true },
+          { id: 'centers', label: 'إدارة المراكز', show: hasPerm('manage_centers') },
+          { id: 'circles', label: 'الحلقات القرآنية', show: hasPerm('manage_circles') || (currentUser.role !== 'student' && currentUser.role !== 'parent') },
+          { id: 'registration', label: 'شؤون التسجيل', show: hasPerm('manage_registration') },
+          { id: 'students', label: 'الطلاب', show: currentUser.role !== 'student' && currentUser.role !== 'parent' },
+          { id: 'new_mem', label: 'تسجيل الحفظ الجديد', show: true },
+          { id: 'review_sard', label: 'المراجعة', show: true },
+          { id: 'tathbit_sard', label: 'التثبيت والسرد', show: true },
+          { id: 'attendance', label: 'الحضور والغياب', show: true },
+          { id: 'grades', label: 'الدرجات والتقييم', show: true },
+          { id: 'reports', label: 'التقارير الدورية', show: hasPerm('view_reports') },
+          { id: 'trash', label: 'سلة المهملات', show: hasPerm('manage_trash') },
+          { id: 'audit', label: 'سجل العمليات', show: hasPerm('gm_only') },
+          { id: 'settings', label: 'الإعدادات والحساب', show: true }
+        ];
+        return items.filter((i) => i.show);
+      }
+
+      function renderNav() {
+        const nav = document.getElementById('sidebar-nav');
+        const items = getVisibleNavItems();
+        if (!items.some((i) => i.id === activeTab)) activeTab = 'dashboard';
+
+        nav.innerHTML = items.map((item) =>
+          '<button type="button" class="nav-item ' + (activeTab === item.id ? 'active' : '') + '" data-tab="' + item.id + '">' +
+          '<span>' + item.label + '</span></button>'
+        ).join('');
+
+        nav.querySelectorAll('.nav-item').forEach((btn) => {
+          btn.addEventListener('click', function () {
+            activeTab = this.getAttribute('data-tab');
+            saveSession(currentUser.id, activeTab);
+            closeMobileSidebar();
+            renderNav();
+            renderActiveView();
+          });
+        });
+      }
+
+      function closeMobileSidebar() {
+        document.getElementById('sidebar').classList.remove('open');
+        document.getElementById('sidebar-backdrop').classList.remove('open');
+      }
+
+      document.getElementById('btn-menu-toggle').addEventListener('click', function () {
+        document.getElementById('sidebar').classList.toggle('open');
+        document.getElementById('sidebar-backdrop').classList.toggle('open');
+      });
+
+      document.getElementById('sidebar-backdrop').addEventListener('click', closeMobileSidebar);
+
+      function renderActiveView() {
+        const titles = {
+          dashboard: 'لوحة التحكم المؤسسية',
+          parent_portal: 'بوابة ولي الأمر لمتابعة الطالب',
+          tasks: 'قائمة المهام والمتابعة',
+          centers: 'إدارة المراكز القرآنية',
+          grades: 'الدرجات الشهرية والربعية',
+          trash: 'سلة المهملات والاستعادة',
+          circles: 'إدارة الحلقات القرآنية',
+          registration: 'شؤون التسجيل والقبول',
+          students: 'إدارة الطلاب',
+          new_mem: 'تسجيل الحفظ الجديد (مستقل ومزمن)',
+          review_sard: 'المراجعة (مستقل ومزمن)',
+          tathbit_sard: 'التثبيت والسرد (خانة مستقلة ومزمنة)',
+          attendance: 'الحضور والغياب',
+          reports: 'التقارير الدورية (أسبوعية ← سنوية)',
+          audit: 'سجل العمليات والرقابة (للمدير العام)',
+          settings: 'الإعدادات والصلاحيات والحساب'
+        };
+        document.getElementById('page-title').textContent = titles[activeTab] || 'رفيق الحافظ V4';
+        document.getElementById('print-date').textContent = new Date().toLocaleDateString('ar-YE');
+
+        const backBtn = document.getElementById('btn-back-home');
+        if (backBtn) {
+          if (activeTab === 'dashboard') backBtn.classList.add('hidden');
+          else backBtn.classList.remove('hidden');
+        }
+        const el = document.getElementById('view-container');
+        if (activeTab === 'dashboard') renderDashboard(el);
+        else if (activeTab === 'parent_portal') renderParentPortal(el);
+        else if (activeTab === 'grades') renderGrades(el);
+        else if (activeTab === 'trash') renderTrash(el);
+        else if (activeTab === 'tasks') renderTasks(el);
+        else if (activeTab === 'centers') renderCenters(el);
+        else if (activeTab === 'circles') renderCircles(el);
+        else if (activeTab === 'registration') renderRegistration(el);
+        else if (activeTab === 'students') renderStudents(el);
+        else if (activeTab === 'new_mem') renderNewMemorization(el);
+        else if (activeTab === 'review_sard') renderReviewSard(el);
+        else if (activeTab === 'tathbit_sard') renderTathbitSard(el);
+        else if (activeTab === 'attendance') renderAttendance(el);
+        else if (activeTab === 'reports') renderReports(el);
+        else if (activeTab === 'audit') renderAuditLog(el);
+        else if (activeTab === 'settings') renderSettings(el);
+      }
+
+      // =========================================================================
+      // 7. DASHBOARD VIEW (WITH COVER BANNER)
+      // =========================================================================
+      function renderDashboard(el) {
+        const students = getScopedStudents();
+        const newMems = getScopedList(db.newMemorization);
+        const revSards = getScopedList(db.reviewSard);
+        const atts = getScopedList(db.attendance);
+
+        const newPages = newMems.reduce((s, m) => s + Number(m.pages || 0), 0);
+        const revPages = revSards.reduce((s, m) => s + Number(m.pages || 0), 0);
+        const totalSessions = newMems.length + revSards.length;
+        const pct = Math.min(100, ((newPages / Math.max(1, students.length * 604)) * 100)).toFixed(1);
+
+        const coverStyle = db.settings.coverDataUrl
+          ? `background-image: url('${db.settings.coverDataUrl}');`
+          : '';
+
+        const activities = [
+          ...newMems.map((m) => ({ ts: (m.date || '') + ' ' + (m.time || ''), title: getStudentName(m.studentId) + ' — حفظ جديد', detail: 'سورة ' + (getSurahById(m.surahId)?.[1] || '') + ' (' + m.pages + ' ص)', by: m.recordedBy })),
+          ...revSards.map((m) => ({ ts: (m.date || '') + ' ' + (m.time || ''), title: getStudentName(m.studentId) + ' — ' + m.kind, detail: 'سورة ' + (getSurahById(m.surahId)?.[1] || '') + ' (' + m.pages + ' ص)', by: m.recordedBy })),
+          ...atts.map((a) => ({ ts: (a.date || '') + ' ' + (a.time || ''), title: getStudentName(a.studentId) + ' — ' + a.status, detail: a.reason || 'تحضير يومي', by: a.recordedBy }))
+        ].sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, 8);
+
+        el.innerHTML = `
+          <div class="cover-banner islamic-pattern" style="${coverStyle}">
+            <div class="cover-banner-content">
+              <div style="font-size:1.35rem; font-weight:800; color:var(--gold-light);">${escapeHtml(db.settings.appName)}</div>
+              <div style="font-size:0.92rem; opacity:0.92;">مرحباً ${escapeHtml(currentUser.fullName)} — ${ROLE_LABELS[currentUser.role] || ''}</div>
+            </div>
+          </div>
+
+          <div class="grid-4" style="margin-bottom:18px;">
+            <div class="kpi-card"><div class="kpi-label">عدد الطلاب</div><div class="kpi-value">${students.length}</div><div class="kpi-sub">في نطاق صلاحيتك</div></div>
+            <div class="kpi-card"><div class="kpi-label">إجمالي الجلسات</div><div class="kpi-value">${totalSessions}</div><div class="kpi-sub">حفظ جديد + مراجعة وتثبيت</div></div>
+            <div class="kpi-card"><div class="kpi-label">صفحات الحفظ والمراجعة</div><div class="kpi-value">${newPages + revPages}</div><div class="kpi-sub">حفظ جديد: ${newPages} | مراجعة: ${revPages}</div></div>
+            <div class="kpi-card">
+              <div class="kpi-label">نسبة الإنجاز (604)</div>
+              <div class="kpi-value">${pct}%</div>
+              <div class="progress-bar-bg" style="margin-top:6px;"><div class="progress-bar-fill" style="width:${pct}%;"></div></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">آخر الأنشطة المزمنة</div></div>
+            ${activities.length ? activities.map((act) => `
+              <div class="activity-item">
+                <div>
+                  <div style="font-weight:700; color:var(--emerald);">${escapeHtml(act.title)}</div>
+                  <div style="font-size:0.85rem; color:var(--text-muted);">${escapeHtml(act.detail)}</div>
+                </div>
+                <div style="text-align:left; font-size:0.8rem; color:var(--text-muted);">
+                  <div>${escapeHtml(act.ts)}</div>
+                  <div>${escapeHtml(act.by)}</div>
+                </div>
+              </div>
+            `).join('') : '<p style="color:var(--text-muted);">لا توجد أنشطة بعد.</p>'}
+          </div>
+        `;
+      }
+
+      function moveToTrash(itemType, label, data) {
+        db.trash.push({
+          id: 'tr_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+          itemType,
+          label,
+          data,
+          deletedAt: new Date().toISOString().split('T')[0] + ' ' + new Date().toTimeString().slice(0, 5),
+          deletedBy: currentUser ? currentUser.fullName : 'النظام'
+        });
+      }
+
+      // =========================================================================
+      // 7B. PARENT PORTAL (بند ولي الأمر لمتابعة الطالب التابع له)
+      // =========================================================================
+      function renderParentPortal(el) {
+        const students = currentUser.role === 'parent'
+          ? db.students.filter((s) => s.id === currentUser.studentId)
+          : db.students;
+
+        if (!students.length) {
+          el.innerHTML = `<div class="card"><div class="card-title">بوابة ولي الأمر</div><p style="margin-top:10px; color:var(--text-muted);">لا يوجد طالب مرتبط بهذا الحساب حالياً. يرجى مراجعة المدير العام لربط رقم الطالب.</p></div>`;
+          return;
+        }
+
+        el.innerHTML = students.map((stu) => {
+          const nm = db.newMemorization.filter((m) => m.studentId === stu.id);
+          const rs = db.reviewSard.filter((m) => m.studentId === stu.id);
+          const atts = db.attendance.filter((a) => a.studentId === stu.id);
+          const gr = db.grades.filter((g) => g.studentId === stu.id);
+
+          const nmPages = nm.reduce((a, b) => a + Number(b.pages || 0), 0);
+          const rsPages = rs.reduce((a, b) => a + Number(b.pages || 0), 0);
+          const juzCount = (nmPages / 20).toFixed(2);
+          const absences = atts.filter((a) => a.status !== 'حاضر');
+
+          const surahNames = nm.map((m) => getSurahById(m.surahId)).filter(Boolean);
+          const rangeText = surahNames.length
+            ? ('من سورة ' + surahNames[0][1] + ' إلى سورة ' + surahNames[surahNames.length - 1][1])
+            : 'لم يبدأ التسجيل بعد';
+
+          return `
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title">متابعة الطالب: ${escapeHtml(stu.fullName)} (${escapeHtml(stu.id)})</div>
+                <span class="badge badge-gold">${escapeHtml(getCenterName(stu.centerId))} — ${escapeHtml(stu.circleName)}</span>
+              </div>
+              <div class="grid-4" style="margin-bottom:14px;">
+                <div class="kpi-card"><div class="kpi-label">الحفظ الجديد</div><div class="kpi-value">${nmPages} ص</div><div class="kpi-sub">${juzCount} جزء تقريباً</div></div>
+                <div class="kpi-card"><div class="kpi-label">نطاق الحفظ</div><div style="font-weight:700; color:var(--emerald); margin-top:6px;">${escapeHtml(rangeText)}</div></div>
+                <div class="kpi-card"><div class="kpi-label">المراجعة والتثبيت</div><div class="kpi-value">${rsPages} ص</div><div class="kpi-sub">${rs.length} جلسة</div></div>
+                <div class="kpi-card"><div class="kpi-label">أيام الغياب والتأخر</div><div class="kpi-value">${absences.length}</div><div class="kpi-sub">حضور: ${atts.filter(a => a.status === 'حاضر').length}</div></div>
+              </div>
+              <h4 style="color:var(--emerald); margin-bottom:8px;">آخر الدرجات والتقييمات</h4>
+              <div class="table-responsive" style="margin-bottom:14px;">
+                <table>
+                  <thead><tr><th>الفترة</th><th>الحفظ (80)</th><th>المراجعة (70)</th><th>التلاوة (20)</th><th>الأداء (10)</th><th>الحضور (10)</th><th>السلوك (5)</th><th>الدروس (5)</th><th>المجموع (200)</th><th>المعدل</th><th>التقدير</th></tr></thead>
+                  <tbody>
+                    ${gr.length ? gr.slice().reverse().map((g) => {
+                      const m = computeGradeMetrics(g);
+                      return `
+                      <tr>
+                        <td>${escapeHtml(g.periodType)} (${escapeHtml(g.periodLabel || g.date)})</td>
+                        <td>${m.mem}</td><td>${m.rev}</td><td>${m.rec}</td><td>${m.perf}</td><td>${m.att}</td><td>${m.beh}</td><td>${m.les}</td>
+                        <td><span class="badge badge-gold">${m.total} / 200</span></td>
+                        <td>${m.avgText}</td>
+                        <td><span class="badge badge-emerald">${escapeHtml(m.rating)}</span></td>
+                      </tr>`;
+                    }).join('') : '<tr><td colspan="11" style="text-align:center;">لا توجد درجات مرصودة بعد</td></tr>'}
+                  </tbody>
+                </table>
+              </div>
+              <h4 style="color:var(--emerald); margin-bottom:8px;">سجل الغياب والأعذار</h4>
+              <div class="table-responsive">
+                <table>
+                  <thead><tr><th>التاريخ</th><th>الحالة / نوع الغياب</th><th>السبب</th></tr></thead>
+                  <tbody>
+                    ${absences.length ? absences.slice().reverse().map((a) => `
+                      <tr><td>${escapeHtml(a.date)}</td><td><span class="badge badge-danger">${escapeHtml(a.status)}</span></td><td>${escapeHtml(a.reason || '-')}</td></tr>
+                    `).join('') : '<tr><td colspan="3" style="text-align:center;">لا يوجد غياب مسجل</td></tr>'}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // =========================================================================
+      // 7C. GRADES MODULE (الحفظ 80، المراجعة 70، التلاوة 20، الأداء 10، الحضور 10، السلوك 5، الدروس 5 = 200)
+      // =========================================================================
+      function getGradeRating(avg) {
+        if (avg >= 90) return 'ممتاز';
+        if (avg >= 80) return 'جيد جداً';
+        if (avg >= 70) return 'جيد';
+        if (avg >= 60) return 'مقبول';
+        return 'ضعيف';
+      }
+
+      function computeGradeMetrics(g) {
+        const mem = Number(g.memScore || 0);
+        const rev = Number(g.revScore || 0);
+        const rec = Number(g.recitationScore || 0);
+        const perf = Number(g.perfScore || 0);
+        const att = Number(g.attScore || 0);
+        const beh = Number(g.behScore || 0);
+        const les = Number(g.lessonsScore || 0);
+        const total = mem + rev + rec + perf + att + beh + les;
+        const avgNum = Number(((total / 200) * 100).toFixed(2));
+        const rating = getGradeRating(avgNum);
+        return { mem, rev, rec, perf, att, beh, les, total, avgNum, avgText: avgNum.toFixed(2) + '%', rating };
+      }
+
+      function renderGrades(el) {
+        const canGrade = hasPerm('manage_grades');
+        const students = getScopedStudents();
+        const records = getScopedList(db.grades).slice().reverse();
+        const stuOpts = students.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${s.id})</option>`).join('');
+
+        el.innerHTML = `
+          ${canGrade ? `
+            <div class="card no-print">
+              <div class="card-header"><div class="card-title">رصد درجات الطالب (المجموع الكلي من 200 درجة)</div></div>
+              <form id="grade-form">
+                <div class="grid-3">
+                  <div class="form-group"><label class="form-label">الطالب</label><select id="gr-stu" class="form-control" required>${stuOpts}</select></div>
+                  <div class="form-group">
+                    <label class="form-label">نوع التقييم</label>
+                    <select id="gr-period-type" class="form-control">
+                      <option value="شهري">شهري</option>
+                      <option value="ربعي">ربعي</option>
+                      <option value="نصفي">نصفي</option>
+                      <option value="سنوي">سنوي</option>
+                    </select>
+                  </div>
+                  <div class="form-group"><label class="form-label">اسم الشهر / الفترة</label><input type="text" id="gr-label" class="form-control" placeholder="مثال: ذو الحجة / الربع الأول" required /></div>
+                </div>
+                <div class="grid-4">
+                  <div class="form-group"><label class="form-label">الحفظ (من 80)</label><input type="number" id="gr-mem" class="form-control gr-score-input" min="0" max="80" value="80" required /></div>
+                  <div class="form-group"><label class="form-label">المراجعة (من 70)</label><input type="number" id="gr-rev" class="form-control gr-score-input" min="0" max="70" value="70" required /></div>
+                  <div class="form-group"><label class="form-label">التلاوة (من 20)</label><input type="number" id="gr-rec" class="form-control gr-score-input" min="0" max="20" value="20" required /></div>
+                  <div class="form-group"><label class="form-label">الأداء (من 10)</label><input type="number" id="gr-perf" class="form-control gr-score-input" min="0" max="10" value="10" required /></div>
+                  <div class="form-group"><label class="form-label">الحضور (من 10)</label><input type="number" id="gr-att" class="form-control gr-score-input" min="0" max="10" value="10" required /></div>
+                  <div class="form-group"><label class="form-label">السلوك (من 5)</label><input type="number" id="gr-beh" class="form-control gr-score-input" min="0" max="5" value="5" required /></div>
+                  <div class="form-group"><label class="form-label">الدروس (من 5)</label><input type="number" id="gr-les" class="form-control gr-score-input" min="0" max="5" value="5" required /></div>
+                  <div class="form-group"><label class="form-label">التاريخ</label><input type="date" id="gr-date" class="form-control" value="${new Date().toISOString().split('T')[0]}" required /></div>
+                </div>
+                <div class="grid-2" style="align-items:center; margin-bottom:12px;">
+                  <div class="form-group" style="margin-bottom:0;"><label class="form-label">ملاحظات</label><input type="text" id="gr-notes" class="form-control" /></div>
+                  <div id="gr-live-summary" style="background:var(--cream); border:1px solid var(--border); border-radius:10px; padding:10px 14px; display:flex; gap:14px; flex-wrap:wrap; align-items:center; font-weight:700;">
+                    <span>المجموع: <strong id="gr-live-total" style="color:var(--emerald);">200 / 200</strong></span>
+                    <span>المعدل: <strong id="gr-live-avg" style="color:var(--gold-dark);">100.00%</strong></span>
+                    <span>التقدير: <span id="gr-live-rating" class="badge badge-emerald">ممتاز</span></span>
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary" ${students.length ? '' : 'disabled'}>حفظ الدرجات</button>
+              </form>
+            </div>
+          ` : ''}
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">سجل الدرجات والتقييمات (${records.length})</div></div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>التاريخ</th><th>الطالب</th><th>التقييم</th><th>الحفظ (80)</th><th>المراجعة (70)</th><th>التلاوة (20)</th><th>الأداء (10)</th><th>الحضور (10)</th><th>السلوك (5)</th><th>الدروس (5)</th><th>المجموع (200)</th><th>المعدل</th><th>التقدير</th>${canGrade ? '<th class="no-print">إجراء</th>' : ''}</tr></thead>
+                <tbody>
+                  ${records.length ? records.map((g) => {
+                    const m = computeGradeMetrics(g);
+                    return `
+                    <tr>
+                      <td>${escapeHtml(g.date)}</td>
+                      <td><strong>${escapeHtml(getStudentName(g.studentId))}</strong></td>
+                      <td>${escapeHtml(g.periodType)} - ${escapeHtml(g.periodLabel)}</td>
+                      <td>${m.mem}</td><td>${m.rev}</td><td>${m.rec}</td><td>${m.perf}</td><td>${m.att}</td><td>${m.beh}</td><td>${m.les}</td>
+                      <td><span class="badge badge-gold">${m.total} / 200</span></td>
+                      <td><strong>${m.avgText}</strong></td>
+                      <td><span class="badge badge-emerald">${escapeHtml(m.rating)}</span></td>
+                      ${canGrade ? `<td class="no-print"><button type="button" class="btn btn-danger btn-sm btn-del-grade" data-gid="${g.id}">حذف</button></td>` : ''}
+                    </tr>`;
+                  }).join('') : `<tr><td colspan="${canGrade ? 14 : 13}" style="text-align:center;">لا توجد درجات مسجلة</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        if (canGrade) {
+          function updateLiveGradeSummary() {
+            const mem = Math.min(80, Math.max(0, Number(document.getElementById('gr-mem').value || 0)));
+            const rev = Math.min(70, Math.max(0, Number(document.getElementById('gr-rev').value || 0)));
+            const rec = Math.min(20, Math.max(0, Number(document.getElementById('gr-rec').value || 0)));
+            const perf = Math.min(10, Math.max(0, Number(document.getElementById('gr-perf').value || 0)));
+            const att = Math.min(10, Math.max(0, Number(document.getElementById('gr-att').value || 0)));
+            const beh = Math.min(5, Math.max(0, Number(document.getElementById('gr-beh').value || 0)));
+            const les = Math.min(5, Math.max(0, Number(document.getElementById('gr-les').value || 0)));
+            const total = mem + rev + rec + perf + att + beh + les;
+            const avg = (total / 200) * 100;
+            document.getElementById('gr-live-total').textContent = total + ' / 200';
+            document.getElementById('gr-live-avg').textContent = avg.toFixed(2) + '%';
+            document.getElementById('gr-live-rating').textContent = getGradeRating(avg);
+          }
+          el.querySelectorAll('.gr-score-input').forEach((inp) => inp.addEventListener('input', updateLiveGradeSummary));
+
+          document.getElementById('grade-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const memScore = Math.min(80, Math.max(0, Number(document.getElementById('gr-mem').value)));
+            const revScore = Math.min(70, Math.max(0, Number(document.getElementById('gr-rev').value)));
+            const recitationScore = Math.min(20, Math.max(0, Number(document.getElementById('gr-rec').value)));
+            const perfScore = Math.min(10, Math.max(0, Number(document.getElementById('gr-perf').value)));
+            const attScore = Math.min(10, Math.max(0, Number(document.getElementById('gr-att').value)));
+            const behScore = Math.min(5, Math.max(0, Number(document.getElementById('gr-beh').value)));
+            const lessonsScore = Math.min(5, Math.max(0, Number(document.getElementById('gr-les').value)));
+            const total = memScore + revScore + recitationScore + perfScore + attScore + behScore + lessonsScore;
+            const average = Number(((total / 200) * 100).toFixed(2));
+            const rating = getGradeRating(average);
+            const stuId = document.getElementById('gr-stu').value;
+            db.grades.push({
+              id: 'gr_' + Date.now(),
+              studentId: stuId,
+              periodType: document.getElementById('gr-period-type').value,
+              periodLabel: document.getElementById('gr-label').value.trim(),
+              memScore, revScore, recitationScore, perfScore, attScore, behScore, lessonsScore,
+              total, average, rating,
+              date: document.getElementById('gr-date').value,
+              notes: document.getElementById('gr-notes').value.trim(),
+              recordedBy: currentUser.fullName
+            });
+            saveDB();
+            logOperation('رصد درجات', getStudentName(stuId) + ' — ' + total + '/200 (' + average.toFixed(2) + '% - ' + rating + ')');
+            showToast('تم رصد الدرجات بنجاح (' + total + '/200 — ' + rating + ')');
+            renderGrades(el);
+          });
+
+          el.querySelectorAll('.btn-del-grade').forEach((b) => b.addEventListener('click', function () {
+            const gid = this.getAttribute('data-gid');
+            const target = db.grades.find((x) => x.id === gid);
+            if (target) moveToTrash('grade', getStudentName(target.studentId) + ' - ' + target.periodLabel, target);
+            db.grades = db.grades.filter((x) => x.id !== gid);
+            saveDB();
+            logOperation('نقل درجة لسلة المهملات', gid);
+            renderGrades(el);
+          }));
+        }
+      }
+
+      // =========================================================================
+      // 7D. TRASH BIN MODULE (سلة المهملات)
+      // =========================================================================
+      function renderTrash(el) {
+        if (!hasPerm('manage_trash')) return;
+        const items = db.trash.slice().reverse();
+        const typeNames = { center: 'مركز قرآني', student: 'طالب', user: 'مستخدم', task: 'مهمة', circle: 'حلقة قرآنية', registration: 'ملف تسجيل', grade: 'درجة تقييم' };
+
+        el.innerHTML = `
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">سلة المهملات (${items.length})</div>
+              ${items.length ? '<button type="button" id="btn-empty-trash" class="btn btn-danger btn-sm">إفراغ السلة نهائياً</button>' : ''}
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>النوع</th><th>البيان</th><th>تاريخ الحذف</th><th>بواسطة</th><th>إجراءات</th></tr></thead>
+                <tbody>
+                  ${items.length ? items.map((t) => `
+                    <tr>
+                      <td><span class="badge badge-gold">${typeNames[t.itemType] || t.itemType}</span></td>
+                      <td><strong>${escapeHtml(t.label)}</strong></td>
+                      <td>${escapeHtml(t.deletedAt)}</td>
+                      <td>${escapeHtml(t.deletedBy)}</td>
+                      <td style="display:flex; gap:6px;">
+                        <button type="button" class="btn btn-primary btn-sm btn-restore-tr" data-trid="${t.id}">استعادة</button>
+                        <button type="button" class="btn btn-danger btn-sm btn-perm-del-tr" data-trid="${t.id}">حذف نهائي</button>
+                      </td>
+                    </tr>
+                  `).join('') : '<tr><td colspan="5" style="text-align:center;">سلة المهملات فارغة</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        if (items.length) {
+          document.getElementById('btn-empty-trash').addEventListener('click', function () {
+            db.trash = [];
+            saveDB();
+            logOperation('إفراغ سلة المهملات', 'حذف كافة العناصر نهائياً');
+            showToast('تم إفراغ سلة المهملات');
+            renderTrash(el);
+          });
+        }
+
+        el.querySelectorAll('.btn-restore-tr').forEach((b) => b.addEventListener('click', function () {
+          const trid = this.getAttribute('data-trid');
+          const item = db.trash.find((x) => x.id === trid);
+          if (!item) return;
+          if (item.itemType === 'center') db.centers.push(item.data);
+          else if (item.itemType === 'student') db.students.push(item.data);
+          else if (item.itemType === 'user') db.users.push(item.data);
+          else if (item.itemType === 'task') db.tasks.push(item.data);
+          else if (item.itemType === 'registration') db.registrations.push(item.data);
+          else if (item.itemType === 'grade') db.grades.push(item.data);
+          else if (item.itemType === 'circle') {
+            db.circleDetails.push(item.data);
+            const c = db.centers.find((x) => x.id === item.data.centerId);
+            if (c && !c.circles.includes(item.data.name)) c.circles.push(item.data.name);
+          }
+          db.trash = db.trash.filter((x) => x.id !== trid);
+          saveDB();
+          logOperation('استعادة من سلة المهملات', item.label);
+          showToast('تمت استعادة العنصر بنجاح');
+          renderTrash(el);
+        }));
+
+        el.querySelectorAll('.btn-perm-del-tr').forEach((b) => b.addEventListener('click', function () {
+          const trid = this.getAttribute('data-trid');
+          db.trash = db.trash.filter((x) => x.id !== trid);
+          saveDB();
+          logOperation('حذف نهائي من السلة', trid);
+          renderTrash(el);
+        }));
+      }
+
+      // =========================================================================
+      // 8. TASKS MODULE (قائمة المهام)
+      // =========================================================================
+      function renderTasks(el) {
+        const canManage = hasPerm('manage_tasks');
+        el.innerHTML = `
+          ${canManage ? `
+            <div class="card no-print">
+              <div class="card-header"><div class="card-title">إضافة مهمة جديدة</div></div>
+              <form id="task-form">
+                <div class="grid-4">
+                  <div class="form-group">
+                    <label class="form-label">عنوان المهمة</label>
+                    <input type="text" id="tsk-title" class="form-control" required />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">المكلّف بالمهمة</label>
+                    <input type="text" id="tsk-assigned" class="form-control" placeholder="اسم المسؤول أو الدور" required />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">الأولوية</label>
+                    <select id="tsk-priority" class="form-control">
+                      <option value="عالية">عالية</option>
+                      <option value="متوسطة">متوسطة</option>
+                      <option value="عادية">عادية</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">تاريخ الاستحقاق</label>
+                    <input type="date" id="tsk-date" class="form-control" value="${new Date().toISOString().split('T')[0]}" required />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary">إضافة المهمة</button>
+              </form>
+            </div>
+          ` : ''}
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">قائمة المهام (${db.tasks.length})</div></div>
+            <div class="table-responsive">
+              <table>
+                <thead>
+                  <tr><th>المهمة</th><th>المكلّف</th><th>الأولوية</th><th>الاستحقاق</th><th>الحالة</th>${canManage ? '<th class="no-print">إجراء</th>' : ''}</tr>
+                </thead>
+                <tbody>
+                  ${db.tasks.length ? db.tasks.slice().reverse().map((t) => `
+                    <tr>
+                      <td><strong>${escapeHtml(t.title)}</strong></td>
+                      <td>${escapeHtml(t.assignedTo)}</td>
+                      <td><span class="badge badge-gold">${escapeHtml(t.priority)}</span></td>
+                      <td>${escapeHtml(t.dueDate)}</td>
+                      <td><span class="badge ${t.status === 'مكتملة' ? 'badge-success' : 'badge-warning'}">${escapeHtml(t.status)}</span></td>
+                      ${canManage ? `
+                        <td class="no-print" style="display:flex; gap:6px;">
+                          <button type="button" class="btn btn-outline btn-sm btn-toggle-task" data-tid="${t.id}">${t.status === 'مكتملة' ? 'إعادة فتح' : 'إتمام'}</button>
+                          <button type="button" class="btn btn-danger btn-sm btn-del-task" data-tid="${t.id}">حذف</button>
+                        </td>
+                      ` : ''}
+                    </tr>
+                  `).join('') : '<tr><td colspan="6" style="text-align:center;">لا توجد مهام مسجلة</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        if (canManage) {
+          document.getElementById('task-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const title = document.getElementById('tsk-title').value.trim();
+            db.tasks.push({
+              id: 't_' + Date.now(),
+              title,
+              assignedTo: document.getElementById('tsk-assigned').value.trim(),
+              priority: document.getElementById('tsk-priority').value,
+              dueDate: document.getElementById('tsk-date').value,
+              status: 'قيد التنفيذ',
+              createdBy: currentUser.fullName
+            });
+            saveDB();
+            logOperation('إضافة مهمة', title);
+            showToast('تمت إضافة المهمة');
+            renderTasks(el);
+          });
+
+          el.querySelectorAll('.btn-toggle-task').forEach((b) => b.addEventListener('click', function () {
+            const t = db.tasks.find((x) => x.id === this.getAttribute('data-tid'));
+            if (t) {
+              t.status = t.status === 'مكتملة' ? 'قيد التنفيذ' : 'مكتملة';
+              saveDB();
+              logOperation('تحديث مهمة', t.title + ' ← ' + t.status);
+              renderTasks(el);
+            }
+          }));
+
+          el.querySelectorAll('.btn-del-task').forEach((b) => b.addEventListener('click', function () {
+            const id = this.getAttribute('data-tid');
+            const target = db.tasks.find((x) => x.id === id);
+            if (target) moveToTrash('task', target.title, target);
+            db.tasks = db.tasks.filter((x) => x.id !== id);
+            saveDB();
+            logOperation('نقل مهمة لسلة المهملات', target ? target.title : id);
+            renderTasks(el);
+          }));
+        }
+      }
+
+      // =========================================================================
+      // 8A. CENTERS MANAGEMENT MODULE (إدارة المراكز من القائمة الرئيسية)
+      // =========================================================================
+      function renderCenters(el) {
+        if (!hasPerm('manage_centers')) return;
+
+        el.innerHTML = `
+          <div class="card no-print">
+            <div class="card-header"><div class="card-title">إضافة مركز قرآني جديد</div></div>
+            <form id="centers-add-form">
+              <div class="grid-3">
+                <div class="form-group">
+                  <label class="form-label">اسم المركز</label>
+                  <input type="text" id="ctr-name" class="form-control" placeholder="مثال: مركز الإيمان - تعز" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">الحلقات المبدئية (افصل بفاصلة)</label>
+                  <input type="text" id="ctr-circles" class="form-control" placeholder="حلقة 1، حلقة 2" required />
+                </div>
+                <div class="form-group" style="display:flex; align-items:flex-end;">
+                  <button type="submit" class="btn btn-primary">إضافة المركز</button>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">قائمة المراكز القرآنية (${db.centers.length})</div></div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>اسم المركز</th><th>عدد الحلقات</th><th>عدد الطلاب</th><th>الحلقات</th><th class="no-print">إجراءات</th></tr></thead>
+                <tbody>
+                  ${db.centers.length ? db.centers.map((c) => {
+                    const stuCount = db.students.filter((s) => s.centerId === c.id).length;
+                    return `
+                      <tr>
+                        <td><strong>${escapeHtml(c.name)}</strong></td>
+                        <td><span class="badge badge-gold">${c.circles.length} حلقات</span></td>
+                        <td><span class="badge badge-emerald">${stuCount} طالب</span></td>
+                        <td>${c.circles.map((cir) => escapeHtml(cir)).join('، ') || '-'}</td>
+                        <td class="no-print" style="display:flex; gap:6px; flex-wrap:wrap;">
+                          <button type="button" class="btn btn-outline btn-sm btn-edit-ctr" data-cid="${c.id}">تعديل</button>
+                          <button type="button" class="btn btn-danger btn-sm btn-del-ctr" data-cid="${c.id}">حذف</button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('') : '<tr><td colspan="5" style="text-align:center;">لا توجد مراكز مسجلة</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('centers-add-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          const name = document.getElementById('ctr-name').value.trim();
+          const circles = document.getElementById('ctr-circles').value.split(/[,،]/).map((s) => s.trim()).filter(Boolean);
+          const cid = 'c_' + Date.now();
+          const finalCircles = circles.length ? circles : ['الحلقة الأولى'];
+          db.centers.push({ id: cid, name, circles: finalCircles });
+          finalCircles.forEach((cirName, idx) => {
+            db.circleDetails.push({ id: 'cir_' + cid + '_' + idx, centerId: cid, name: cirName, teacherName: 'غير محدد', period: 'العصر', capacity: 20, notes: '' });
+          });
+          saveDB();
+          logOperation('إضافة مركز', name);
+          showToast('تمت إضافة المركز بنجاح');
+          renderCenters(el);
+        });
+
+        el.querySelectorAll('.btn-edit-ctr').forEach((b) => b.addEventListener('click', function () {
+          const cid = this.getAttribute('data-cid');
+          const c = db.centers.find((x) => x.id === cid);
+          if (!c) return;
+          openModal(`
+            <h3 style="color:var(--emerald); margin-bottom:12px;">تعديل بيانات المركز</h3>
+            <form id="modal-edit-ctr-form">
+              <div class="form-group">
+                <label class="form-label">اسم المركز</label>
+                <input type="text" id="mc-name" class="form-control" value="${escapeHtml(c.name)}" required />
+              </div>
+              <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" id="mc-cancel" class="btn btn-outline">إلغاء</button>
+                <button type="submit" class="btn btn-primary">حفظ التعديل</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('mc-cancel').addEventListener('click', closeModal);
+          document.getElementById('modal-edit-ctr-form').addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            c.name = document.getElementById('mc-name').value.trim();
+            saveDB();
+            closeModal();
+            logOperation('تعديل مركز', c.name);
+            showToast('تم تعديل اسم المركز');
+            renderCenters(el);
+          });
+        }));
+
+        el.querySelectorAll('.btn-del-ctr').forEach((b) => b.addEventListener('click', function () {
+          const cid = this.getAttribute('data-cid');
+          const target = db.centers.find((x) => x.id === cid);
+          if (target) moveToTrash('center', target.name, target);
+          db.centers = db.centers.filter((x) => x.id !== cid);
+          saveDB();
+          logOperation('نقل مركز لسلة المهملات', target ? target.name : cid);
+          showToast('تم نقل المركز إلى سلة المهملات');
+          renderCenters(el);
+        }));
+      }
+
+      // =========================================================================
+      // 8B. QURANIC CIRCLES MODULE (الحلقات القرآنية - للمدير العام ومدير المركز ومن يفتح له)
+      // =========================================================================
+      function renderCircles(el) {
+        const canManage = hasPerm('manage_circles');
+        const visibleCenters = (currentUser.role === 'center_manager' && currentUser.centerId)
+          ? db.centers.filter((c) => c.id === currentUser.centerId)
+          : db.centers;
+        const centerIds = new Set(visibleCenters.map((c) => c.id));
+        const circles = db.circleDetails.filter((cir) => centerIds.has(cir.centerId));
+
+        el.innerHTML = `
+          ${canManage ? `
+            <div class="card no-print">
+              <div class="card-header"><div class="card-title">إضافة حلقة قرآنية جديدة</div></div>
+              <form id="add-circle-form">
+                <div class="grid-4">
+                  <div class="form-group">
+                    <label class="form-label">المركز</label>
+                    <select id="cir-center" class="form-control" required>
+                      ${visibleCenters.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">اسم الحلقة القرآنية</label>
+                    <input type="text" id="cir-name" class="form-control" placeholder="مثال: حلقة معاذ بن جبل" required />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">المعلم / المشرف</label>
+                    <input type="text" id="cir-teacher" class="form-control" placeholder="اسم معلم الحلقة" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">الفترة</label>
+                    <select id="cir-period" class="form-control">
+                      <option value="الفجر">الفجر</option>
+                      <option value="الصباح">الصباح</option>
+                      <option value="العصر" selected>العصر</option>
+                      <option value="المغرب">المغرب</option>
+                      <option value="العشاء">العشاء</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label">الطاقة الاستيعابية</label><input type="number" id="cir-cap" class="form-control" min="1" value="20" /></div>
+                  <div class="form-group"><label class="form-label">ملاحظات</label><input type="text" id="cir-notes" class="form-control" /></div>
+                </div>
+                <button type="submit" class="btn btn-primary">إضافة الحلقة</button>
+              </form>
+            </div>
+          ` : ''}
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">الحلقات القرآنية (${circles.length})</div></div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>اسم الحلقة</th><th>المركز</th><th>المعلم</th><th>الفترة</th><th>عدد الطلاب</th><th>السعة</th>${canManage ? '<th class="no-print">إجراء</th>' : ''}</tr></thead>
+                <tbody>
+                  ${circles.length ? circles.map((cir) => {
+                    const stuCount = db.students.filter((s) => s.centerId === cir.centerId && s.circleName === cir.name).length;
+                    return `
+                      <tr>
+                        <td><strong>${escapeHtml(cir.name)}</strong></td>
+                        <td>${escapeHtml(getCenterName(cir.centerId))}</td>
+                        <td>${escapeHtml(cir.teacherName || 'غير محدد')}</td>
+                        <td><span class="badge badge-gold">${escapeHtml(cir.period)}</span></td>
+                        <td><span class="badge badge-emerald">${stuCount} طالب</span></td>
+                        <td>${cir.capacity || 20}</td>
+                        ${canManage ? `<td class="no-print"><button type="button" class="btn btn-danger btn-sm btn-del-cir" data-cid="${cir.id}">حذف</button></td>` : ''}
+                      </tr>
+                    `;
+                  }).join('') : '<tr><td colspan="7" style="text-align:center;">لا توجد حلقات مسجلة</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        if (canManage) {
+          document.getElementById('add-circle-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const centerId = document.getElementById('cir-center').value;
+            const name = document.getElementById('cir-name').value.trim();
+            const center = db.centers.find((c) => c.id === centerId);
+            if (!center) return;
+            if (center.circles.includes(name)) return showToast('هذه الحلقة موجودة مسبقاً في المركز', true);
+
+            center.circles.push(name);
+            db.circleDetails.push({
+              id: 'cir_' + Date.now(),
+              centerId,
+              name,
+              teacherName: document.getElementById('cir-teacher').value.trim() || 'غير محدد',
+              period: document.getElementById('cir-period').value,
+              capacity: Number(document.getElementById('cir-cap').value) || 20,
+              notes: document.getElementById('cir-notes').value.trim()
+            });
+            saveDB();
+            logOperation('إضافة حلقة قرآنية', name + ' — ' + center.name);
+            showToast('تمت إضافة الحلقة القرآنية بنجاح');
+            renderCircles(el);
+          });
+
+          el.querySelectorAll('.btn-del-cir').forEach((b) => b.addEventListener('click', function () {
+            const cid = this.getAttribute('data-cid');
+            const target = db.circleDetails.find((x) => x.id === cid);
+            if (target) {
+              moveToTrash('circle', target.name, target);
+              const center = db.centers.find((c) => c.id === target.centerId);
+              if (center) center.circles = center.circles.filter((n) => n !== target.name);
+              db.circleDetails = db.circleDetails.filter((x) => x.id !== cid);
+              saveDB();
+              logOperation('نقل حلقة لسلة المهملات', target.name);
+              showToast('تم حذف الحلقة');
+              renderCircles(el);
+            }
+          }));
+        }
+      }
+
+      // =========================================================================
+      // 8C. REGISTRATION AFFAIRS MODULE (شؤون التسجيل - للمدير العام ومن يفتح له)
+      // =========================================================================
+      function renderRegistration(el) {
+        if (!hasPerm('manage_registration')) return;
+        const centerOptions = db.centers.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+        const regs = db.registrations.slice().reverse();
+
+        el.innerHTML = `
+          <div class="card no-print">
+            <div class="card-header">
+              <div class="card-title">استمارة شؤون التسجيل والقبول</div>
+              <span class="badge badge-gold">رقم القيد التالي: TZ-${db.nextStudentSeq}</span>
+            </div>
+            <form id="reg-form">
+              <div class="grid-4">
+                <div class="form-group"><label class="form-label">اسم الطالب الرباعي</label><input type="text" id="reg-name" class="form-control" placeholder="الاسم الرباعي كاملاً" required /></div>
+                <div class="form-group"><label class="form-label">العمر / تاريخ الميلاد</label><input type="text" id="reg-age" class="form-control" placeholder="مثال: 12 سنة" required /></div>
+                <div class="form-group"><label class="form-label">هاتف ولي الأمر</label><input type="tel" id="reg-phone" class="form-control" placeholder="7XXXXXXXX" required /></div>
+                <div class="form-group"><label class="form-label">العنوان / الحي</label><input type="text" id="reg-addr" class="form-control" placeholder="تعز - المنطقة" /></div>
+                <div class="form-group"><label class="form-label">المركز</label><select id="reg-center" class="form-control" required>${centerOptions}</select></div>
+                <div class="form-group"><label class="form-label">الحلقة القرآنية</label><select id="reg-circle" class="form-control" required></select></div>
+                <div class="form-group"><label class="form-label">مقدار الحفظ السابق</label><input type="text" id="reg-prev" class="form-control" placeholder="مثال: جزء عمّ / مبتدئ" /></div>
+                <div class="form-group">
+                  <label class="form-label">حالة القيد والتسجيل</label>
+                  <select id="reg-status" class="form-control">
+                    <option value="مقبول ومقيد">مقبول ومقيد (يضاف للطلاب)</option>
+                    <option value="قيد المراجعة">قيد المراجعة</option>
+                    <option value="قائمة انتظار">قائمة انتظار</option>
+                    <option value="موقوف مؤقتاً">موقوف مؤقتاً</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-group"><label class="form-label">ملاحظات شؤون التسجيل</label><input type="text" id="reg-notes" class="form-control" /></div>
+              <button type="submit" class="btn btn-primary">اعتماد وحفظ ملف التسجيل</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">سجل ملفات التسجيل والقبول (${regs.length})</div>
+              <button type="button" class="btn btn-outline btn-sm no-print" id="btn-print-reg">طباعة السجل PDF</button>
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>رقم القيد</th><th>الطالب</th><th>العمر</th><th>ولي الأمر</th><th>المركز والحلقة</th><th>الحفظ السابق</th><th>الحالة</th><th class="no-print">إجراءات</th></tr></thead>
+                <tbody>
+                  ${regs.length ? regs.map((r) => `
+                    <tr>
+                      <td><span class="badge badge-gold">${escapeHtml(r.studentId || 'قيد المراجعة')}</span></td>
+                      <td><strong>${escapeHtml(r.fullName)}</strong></td>
+                      <td>${escapeHtml(r.age)}</td>
+                      <td>${escapeHtml(r.phone)}</td>
+                      <td>${escapeHtml(getCenterName(r.centerId))} — ${escapeHtml(r.circleName)}</td>
+                      <td>${escapeHtml(r.prevMem || 'مبتدئ')}</td>
+                      <td><span class="badge ${r.status === 'مقبول ومقيد' ? 'badge-success' : 'badge-warning'}">${escapeHtml(r.status)}</span></td>
+                      <td class="no-print" style="display:flex; gap:6px; flex-wrap:wrap;">
+                        ${r.status !== 'مقبول ومقيد' ? `<button type="button" class="btn btn-primary btn-sm btn-approve-reg" data-rid="${r.id}">اعتماد وقيد</button>` : ''}
+                        <button type="button" class="btn btn-outline btn-sm btn-transfer-reg" data-rid="${r.id}">نقل</button>
+                        <button type="button" class="btn btn-danger btn-sm btn-del-reg" data-rid="${r.id}">حذف</button>
+                      </td>
+                    </tr>
+                  `).join('') : '<tr><td colspan="8" style="text-align:center;">لا توجد ملفات تسجيل مسجلة بعد</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        const cSel = document.getElementById('reg-center');
+        const cirSel = document.getElementById('reg-circle');
+        function syncRegCircles() {
+          const c = db.centers.find((x) => x.id === cSel.value);
+          cirSel.innerHTML = (c ? c.circles : []).map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+        }
+        cSel.addEventListener('change', syncRegCircles);
+        syncRegCircles();
+
+        document.getElementById('btn-print-reg').addEventListener('click', () => window.print());
+
+        document.getElementById('reg-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          const fullName = document.getElementById('reg-name').value.trim();
+          if (fullName.split(/\s+/).filter(Boolean).length < 4) {
+            return showToast('يرجى إدخال اسم الطالب الرباعي كاملاً', true);
+          }
+          const status = document.getElementById('reg-status').value;
+          const centerId = cSel.value;
+          const circleName = cirSel.value;
+          const today = new Date().toISOString().split('T')[0];
+          let studentId = '';
+
+          if (status === 'مقبول ومقيد') {
+            studentId = 'TZ-' + db.nextStudentSeq;
+            db.nextStudentSeq += 1;
+            db.students.push({ id: studentId, fullName, centerId, circleName, createdAt: today });
+          }
+
+          db.registrations.push({
+            id: 'reg_' + Date.now(),
+            studentId,
+            fullName,
+            age: document.getElementById('reg-age').value.trim(),
+            phone: document.getElementById('reg-phone').value.trim(),
+            address: document.getElementById('reg-addr').value.trim(),
+            centerId,
+            circleName,
+            prevMem: document.getElementById('reg-prev').value.trim(),
+            status,
+            notes: document.getElementById('reg-notes').value.trim(),
+            createdAt: today,
+            createdBy: currentUser.fullName
+          });
+          saveDB();
+          logOperation('شؤون التسجيل', fullName + ' — ' + status);
+          showToast('تم حفظ ملف التسجيل بنجاح');
+          renderRegistration(el);
+        });
+
+        el.querySelectorAll('.btn-approve-reg').forEach((b) => b.addEventListener('click', function () {
+          const r = db.registrations.find((x) => x.id === this.getAttribute('data-rid'));
+          if (!r) return;
+          r.status = 'مقبول ومقيد';
+          if (!r.studentId) {
+            r.studentId = 'TZ-' + db.nextStudentSeq;
+            db.nextStudentSeq += 1;
+            db.students.push({ id: r.studentId, fullName: r.fullName, centerId: r.centerId, circleName: r.circleName, createdAt: new Date().toISOString().split('T')[0] });
+          }
+          saveDB();
+          logOperation('اعتماد تسجيل طالب', r.fullName + ' (' + r.studentId + ')');
+          showToast('تم اعتماد الطالب وقيده برقم ' + r.studentId);
+          renderRegistration(el);
+        }));
+
+        el.querySelectorAll('.btn-transfer-reg').forEach((b) => b.addEventListener('click', function () {
+          const r = db.registrations.find((x) => x.id === this.getAttribute('data-rid'));
+          if (!r) return;
+          openModal(`
+            <h3 style="color:var(--emerald); margin-bottom:12px;">نقل الطالب: ${escapeHtml(r.fullName)}</h3>
+            <form id="transfer-reg-form">
+              <div class="form-group"><label class="form-label">المركز الجديد</label><select id="tr-center" class="form-control">${db.centers.map((c) => `<option value="${c.id}" ${c.id === r.centerId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select></div>
+              <div class="form-group"><label class="form-label">الحلقة الجديدة</label><select id="tr-circle" class="form-control"></select></div>
+              <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" id="tr-cancel" class="btn btn-outline">إلغاء</button>
+                <button type="submit" class="btn btn-primary">تأكيد النقل</button>
+              </div>
+            </form>
+          `);
+          const tc = document.getElementById('tr-center');
+          const tcir = document.getElementById('tr-circle');
+          function syncTr() {
+            const c = db.centers.find((x) => x.id === tc.value);
+            tcir.innerHTML = (c ? c.circles : []).map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+          }
+          tc.addEventListener('change', syncTr);
+          syncTr();
+          document.getElementById('tr-cancel').addEventListener('click', closeModal);
+          document.getElementById('transfer-reg-form').addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            r.centerId = tc.value;
+            r.circleName = tcir.value;
+            if (r.studentId) {
+              const stu = db.students.find((s) => s.id === r.studentId);
+              if (stu) { stu.centerId = r.centerId; stu.circleName = r.circleName; }
+            }
+            saveDB();
+            closeModal();
+            logOperation('نقل طالب', r.fullName + ' ← ' + r.circleName);
+            showToast('تم نقل الطالب بنجاح');
+            renderRegistration(el);
+          });
+        }));
+
+        el.querySelectorAll('.btn-del-reg').forEach((b) => b.addEventListener('click', function () {
+          const rid = this.getAttribute('data-rid');
+          const target = db.registrations.find((x) => x.id === rid);
+          if (target) moveToTrash('registration', target.fullName, target);
+          db.registrations = db.registrations.filter((x) => x.id !== rid);
+          saveDB();
+          logOperation('نقل ملف تسجيل لسلة المهملات', target ? target.fullName : rid);
+          renderRegistration(el);
+        }));
+      }
+
+      // =========================================================================
+      // 9. STUDENTS MODULE (GM, CENTER MANAGER, SUPERVISOR ONLY)
+      // =========================================================================
+      function renderStudents(el) {
+        const canAdd = hasPerm('add_students');
+        const canDel = hasPerm('delete_students');
+        const students = getScopedStudents();
+        const centerOptions = db.centers.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+
+        el.innerHTML = `
+          ${canAdd ? `
+            <div class="card no-print">
+              <div class="card-header"><div class="card-title">إضافة طالب جديد (المدير العام، مدير المركز، الموجه)</div></div>
+              <form id="add-student-form">
+                <div class="grid-4">
+                  <div class="form-group">
+                    <label class="form-label">الرقم التلقائي</label>
+                    <input type="text" class="form-control" value="TZ-${db.nextStudentSeq}" readonly style="background:var(--ivory); font-weight:700;" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">المركز</label>
+                    <select id="stu-center" class="form-control" required>${centerOptions}</select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">الحلقة</label>
+                    <select id="stu-circle" class="form-control" required></select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">اسم الطالب الرباعي</label>
+                    <input type="text" id="stu-fullname" class="form-control" placeholder="الاسم الرباعي كاملاً" required />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary">حفظ الطالب</button>
+              </form>
+            </div>
+          ` : ''}
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">قائمة الطلاب (${students.length})</div>
+              <input type="search" id="stu-search" class="form-control" placeholder="بحث بالاسم أو الرقم..." style="max-width:260px;" />
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead>
+                  <tr><th>الرقم</th><th>اسم الطالب الرباعي</th><th>المركز</th><th>الحلقة</th><th>تاريخ التسجيل</th>${canDel ? '<th class="no-print">إجراء</th>' : ''}</tr>
+                </thead>
+                <tbody id="students-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        if (canAdd) {
+          const centerSel = document.getElementById('stu-center');
+          const circleSel = document.getElementById('stu-circle');
+          if (currentUser.role === 'center_manager' && currentUser.centerId) {
+            centerSel.value = currentUser.centerId;
+            centerSel.disabled = true;
+          }
+          function syncCircles() {
+            const c = db.centers.find((x) => x.id === centerSel.value);
+            circleSel.innerHTML = (c ? c.circles : []).map((cir) => `<option value="${escapeHtml(cir)}">${escapeHtml(cir)}</option>`).join('');
+          }
+          centerSel.addEventListener('change', syncCircles);
+          syncCircles();
+
+          document.getElementById('add-student-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const fullName = document.getElementById('stu-fullname').value.trim();
+            if (fullName.split(/\s+/).filter(Boolean).length < 4) {
+              showToast('يرجى إدخال اسم الطالب الرباعي (4 مقاطع)', true);
+              return;
+            }
+            const newStu = {
+              id: 'TZ-' + db.nextStudentSeq,
+              fullName,
+              centerId: centerSel.value,
+              circleName: circleSel.value,
+              createdAt: new Date().toISOString().split('T')[0]
+            };
+            db.nextStudentSeq += 1;
+            db.students.push(newStu);
+            saveDB();
+            logOperation('إضافة طالب', newStu.fullName + ' (' + newStu.id + ')');
+            showToast('تم تسجيل الطالب برقم ' + newStu.id);
+            renderStudents(el);
+          });
+        }
+
+        function renderRows(q) {
+          const query = (q || '').trim().toLowerCase();
+          const filtered = students.filter((s) => !query || s.fullName.toLowerCase().includes(query) || s.id.toLowerCase().includes(query));
+          const tbody = document.getElementById('students-tbody');
+          tbody.innerHTML = filtered.length ? filtered.map((s) => `
+            <tr>
+              <td><span class="badge badge-gold">${escapeHtml(s.id)}</span></td>
+              <td><strong>${escapeHtml(s.fullName)}</strong></td>
+              <td>${escapeHtml(getCenterName(s.centerId))}</td>
+              <td>${escapeHtml(s.circleName)}</td>
+              <td>${escapeHtml(s.createdAt)}</td>
+              ${canDel ? `<td class="no-print"><button type="button" class="btn btn-danger btn-sm btn-del-stu" data-id="${s.id}">حذف</button></td>` : ''}
+            </tr>
+          `).join('') : '<tr><td colspan="6" style="text-align:center;">لا يوجد طلاب</td></tr>';
+
+          if (canDel) {
+            tbody.querySelectorAll('.btn-del-stu').forEach((btn) => btn.addEventListener('click', function () {
+              const id = this.getAttribute('data-id');
+              const target = db.students.find((x) => x.id === id);
+              if (target) moveToTrash('student', target.fullName + ' (' + target.id + ')', target);
+              db.students = db.students.filter((x) => x.id !== id);
+              saveDB();
+              logOperation('نقل طالب لسلة المهملات', 'رقم الطالب: ' + id);
+              showToast('تم حذف الطالب');
+              renderStudents(el);
+            }));
+          }
+        }
+        renderRows('');
+        document.getElementById('stu-search').addEventListener('input', function () { renderRows(this.value); });
+      }
+
+      // =========================================================================
+      // 10. INDEPENDENT NEW MEMORIZATION MODULE (حفظ جديد مستقل ومزمن بتاريخ)
+      // =========================================================================
+      function formatSurahRangeText(r) {
+        const fromId = r.fromSurahId || r.surahId;
+        const toId = r.toSurahId || r.surahId;
+        const fromName = getSurahById(fromId)?.[1] || '';
+        const toName = getSurahById(toId)?.[1] || '';
+        if (!fromName && !toName) return '-';
+        if (toName && toId !== fromId) return 'من سورة ' + fromName + ' إلى سورة ' + toName;
+        return 'سورة ' + fromName;
+      }
+
+      function renderNewMemorization(el) {
+        const canRecord = hasPerm('record_new_mem');
+        const students = getScopedStudents();
+        const records = getScopedList(db.newMemorization).slice().sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+        const stuOpts = students.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${s.id})</option>`).join('');
+        const surahOpts = REVERSE_SURAHS.map((s) => `<option value="${s[0]}">${s[0]}. سورة ${s[1]}</option>`).join('');
+
+        el.innerHTML = `
+          ${canRecord ? `
+            <div class="card no-print">
+              <div class="card-header"><div class="card-title">تسجيل الحفظ الجديد (مزمن بتاريخ ووقت)</div></div>
+              <form id="nm-form">
+                <div class="grid-3">
+                  <div class="form-group"><label class="form-label">الطالب</label><select id="nm-stu" class="form-control" required>${stuOpts}</select></div>
+                  <div class="form-group"><label class="form-label">من سورة</label><select id="nm-from-surah" class="form-control" required>${surahOpts}</select></div>
+                  <div class="form-group"><label class="form-label">إلى سورة</label><select id="nm-to-surah" class="form-control" required>${surahOpts}</select></div>
+                </div>
+                <div class="grid-4">
+                  <div class="form-group"><label class="form-label">من آية</label><input type="number" id="nm-from" class="form-control" min="1" value="1" required /></div>
+                  <div class="form-group"><label class="form-label">إلى آية</label><input type="number" id="nm-to" class="form-control" min="1" value="6" required /></div>
+                  <div class="form-group"><label class="form-label">عدد الصفحات</label><input type="number" id="nm-pages" class="form-control" min="0.5" step="0.5" value="1" required /></div>
+                  <div class="form-group"><label class="form-label">التقدير</label><select id="nm-grade" class="form-control"><option>ممتاز</option><option>جيد جداً</option><option>جيد</option><option>يحتاج إعادة</option></select></div>
+                  <div class="form-group"><label class="form-label">التاريخ</label><input type="date" id="nm-date" class="form-control" value="${new Date().toISOString().split('T')[0]}" required /></div>
+                  <div class="form-group"><label class="form-label">الوقت</label><input type="time" id="nm-time" class="form-control" value="${new Date().toTimeString().slice(0,5)}" required /></div>
+                  <div class="form-group" style="grid-column: span 2;"><label class="form-label">ملاحظات</label><input type="text" id="nm-notes" class="form-control" /></div>
+                </div>
+                <button type="submit" class="btn btn-primary" ${students.length ? '' : 'disabled'}>حفظ سجل الحفظ الجديد</button>
+              </form>
+            </div>
+          ` : ''}
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">سجل الحفظ الجديد المزمن (${records.length})</div>
+              <span class="badge badge-gold">إجمالي الصفحات: ${records.reduce((s, r) => s + Number(r.pages || 0), 0)}</span>
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>التاريخ والوقت</th><th>الطالب</th><th>من سورة ← إلى سورة</th><th>من آية ← إلى آية</th><th>الصفحات</th><th>التقدير</th><th>المسجل</th><th>ملاحظات</th></tr></thead>
+                <tbody>
+                  ${records.length ? records.map((r) => `
+                    <tr>
+                      <td>${escapeHtml(r.date)} ${escapeHtml(r.time || '')}</td>
+                      <td><strong>${escapeHtml(getStudentName(r.studentId))}</strong></td>
+                      <td>${escapeHtml(formatSurahRangeText(r))}</td>
+                      <td>${r.fromAyah} ← ${r.toAyah}</td>
+                      <td><span class="badge badge-gold">${r.pages} ص</span></td>
+                      <td><span class="badge badge-success">${escapeHtml(r.grade)}</span></td>
+                      <td>${escapeHtml(r.recordedBy)}</td>
+                      <td>${escapeHtml(r.notes || '-')}</td>
+                    </tr>
+                  `).join('') : '<tr><td colspan="8" style="text-align:center;">لا توجد سجلات حفظ جديد</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        if (canRecord) {
+          document.getElementById('nm-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const stuId = document.getElementById('nm-stu').value;
+            const fromSurahId = Number(document.getElementById('nm-from-surah').value);
+            const toSurahId = Number(document.getElementById('nm-to-surah').value);
+            const pages = Number(document.getElementById('nm-pages').value);
+            db.newMemorization.push({
+              id: 'nm_' + Date.now(),
+              studentId: stuId,
+              surahId: fromSurahId,
+              fromSurahId,
+              toSurahId,
+              fromAyah: Number(document.getElementById('nm-from').value),
+              toAyah: Number(document.getElementById('nm-to').value),
+              pages,
+              grade: document.getElementById('nm-grade').value,
+              date: document.getElementById('nm-date').value,
+              time: document.getElementById('nm-time').value,
+              notes: document.getElementById('nm-notes').value.trim(),
+              recordedBy: currentUser.fullName
+            });
+            saveDB();
+            logOperation('تسجيل حفظ جديد', getStudentName(stuId) + ' — ' + pages + ' صفحة');
+            showToast('تم حفظ سجل الحفظ الجديد');
+            renderNewMemorization(el);
+          });
+        }
+      }
+
+      // =========================================================================
+      // 11. INDEPENDENT REVIEW MODULE (المراجعة - مستقل ومزمن)
+      // =========================================================================
+      function renderReviewSard(el) {
+        const canRecord = hasPerm('record_review_sard');
+        const students = getScopedStudents();
+        const records = getScopedList(db.reviewSard)
+          .filter((r) => !r.kind || r.kind === 'مراجعة')
+          .slice()
+          .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+        const stuOpts = students.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${s.id})</option>`).join('');
+        const surahOpts = REVERSE_SURAHS.map((s) => `<option value="${s[0]}">${s[0]}. سورة ${s[1]}</option>`).join('');
+
+        el.innerHTML = `
+          ${canRecord ? `
+            <div class="card no-print">
+              <div class="card-header"><div class="card-title">تسجيل المراجعة (مستقل ومزمن)</div></div>
+              <form id="rs-form">
+                <div class="grid-3">
+                  <div class="form-group"><label class="form-label">الطالب</label><select id="rs-stu" class="form-control" required>${stuOpts}</select></div>
+                  <div class="form-group"><label class="form-label">من سورة</label><select id="rs-from-surah" class="form-control" required>${surahOpts}</select></div>
+                  <div class="form-group"><label class="form-label">إلى سورة</label><select id="rs-to-surah" class="form-control" required>${surahOpts}</select></div>
+                </div>
+                <div class="grid-4">
+                  <div class="form-group"><label class="form-label">من آية</label><input type="number" id="rs-from" class="form-control" min="1" value="1" required /></div>
+                  <div class="form-group"><label class="form-label">إلى آية</label><input type="number" id="rs-to" class="form-control" min="1" value="6" required /></div>
+                  <div class="form-group"><label class="form-label">عدد الصفحات</label><input type="number" id="rs-pages" class="form-control" min="0.5" step="0.5" value="2" required /></div>
+                  <div class="form-group"><label class="form-label">التقدير</label><select id="rs-grade" class="form-control"><option>ممتاز</option><option>جيد جداً</option><option>جيد</option><option>يحتاج إعادة</option></select></div>
+                  <div class="form-group"><label class="form-label">التاريخ</label><input type="date" id="rs-date" class="form-control" value="${new Date().toISOString().split('T')[0]}" required /></div>
+                  <div class="form-group"><label class="form-label">الوقت</label><input type="time" id="rs-time" class="form-control" value="${new Date().toTimeString().slice(0,5)}" required /></div>
+                  <div class="form-group" style="grid-column: span 2;"><label class="form-label">ملاحظات</label><input type="text" id="rs-notes" class="form-control" /></div>
+                </div>
+                <button type="submit" class="btn btn-primary" ${students.length ? '' : 'disabled'}>حفظ سجل المراجعة</button>
+              </form>
+            </div>
+          ` : ''}
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">سجل المراجعة (${records.length})</div>
+              <span class="badge badge-gold">إجمالي الصفحات: ${records.reduce((s, r) => s + Number(r.pages || 0), 0)}</span>
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>التاريخ والوقت</th><th>الطالب</th><th>من سورة ← إلى سورة</th><th>من آية ← إلى آية</th><th>الصفحات</th><th>التقدير</th><th>المسجل</th><th>ملاحظات</th></tr></thead>
+                <tbody>
+                  ${records.length ? records.map((r) => `
+                    <tr>
+                      <td>${escapeHtml(r.date)} ${escapeHtml(r.time || '')}</td>
+                      <td><strong>${escapeHtml(getStudentName(r.studentId))}</strong></td>
+                      <td>${escapeHtml(formatSurahRangeText(r))}</td>
+                      <td>${r.fromAyah} ← ${r.toAyah}</td>
+                      <td><span class="badge badge-gold">${r.pages} ص</span></td>
+                      <td><span class="badge badge-success">${escapeHtml(r.grade)}</span></td>
+                      <td>${escapeHtml(r.recordedBy)}</td>
+                      <td>${escapeHtml(r.notes || '-')}</td>
+                    </tr>
+                  `).join('') : '<tr><td colspan="8" style="text-align:center;">لا توجد سجلات مراجعة</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        if (canRecord) {
+          document.getElementById('rs-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const stuId = document.getElementById('rs-stu').value;
+            const fromSurahId = Number(document.getElementById('rs-from-surah').value);
+            const toSurahId = Number(document.getElementById('rs-to-surah').value);
+            const pages = Number(document.getElementById('rs-pages').value);
+            db.reviewSard.push({
+              id: 'rs_' + Date.now(),
+              kind: 'مراجعة',
+              studentId: stuId,
+              surahId: fromSurahId,
+              fromSurahId,
+              toSurahId,
+              fromAyah: Number(document.getElementById('rs-from').value),
+              toAyah: Number(document.getElementById('rs-to').value),
+              pages,
+              grade: document.getElementById('rs-grade').value,
+              date: document.getElementById('rs-date').value,
+              time: document.getElementById('rs-time').value,
+              notes: document.getElementById('rs-notes').value.trim(),
+              recordedBy: currentUser.fullName
+            });
+            saveDB();
+            logOperation('تسجيل مراجعة', getStudentName(stuId) + ' — ' + pages + ' صفحة');
+            showToast('تم حفظ سجل المراجعة بنجاح');
+            renderReviewSard(el);
+          });
+        }
+      }
+
+      // =========================================================================
+      // 11B. INDEPENDENT CONSOLIDATION & SARD MODULE (التثبيت والسرد - خانة مستقلة)
+      // =========================================================================
+      function renderTathbitSard(el) {
+        const canRecord = hasPerm('record_review_sard');
+        const students = getScopedStudents();
+        const records = getScopedList(db.reviewSard)
+          .filter((r) => r.kind && r.kind !== 'مراجعة')
+          .slice()
+          .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+        const stuOpts = students.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${s.id})</option>`).join('');
+        const surahOpts = REVERSE_SURAHS.map((s) => `<option value="${s[0]}">${s[0]}. سورة ${s[1]}</option>`).join('');
+
+        el.innerHTML = `
+          ${canRecord ? `
+            <div class="card no-print">
+              <div class="card-header"><div class="card-title">تسجيل التثبيت والسرد (خانة مستقلة ومزمنة)</div></div>
+              <form id="ts-form">
+                <div class="grid-4">
+                  <div class="form-group"><label class="form-label">النوع</label><select id="ts-kind" class="form-control"><option value="تثبيت - سرد">تثبيت - سرد</option><option value="تثبيت">تثبيت</option><option value="سرد">سرد</option></select></div>
+                  <div class="form-group"><label class="form-label">الطالب</label><select id="ts-stu" class="form-control" required>${stuOpts}</select></div>
+                  <div class="form-group"><label class="form-label">من سورة</label><select id="ts-from-surah" class="form-control" required>${surahOpts}</select></div>
+                  <div class="form-group"><label class="form-label">إلى سورة</label><select id="ts-to-surah" class="form-control" required>${surahOpts}</select></div>
+                </div>
+                <div class="grid-4">
+                  <div class="form-group"><label class="form-label">من آية</label><input type="number" id="ts-from" class="form-control" min="1" value="1" required /></div>
+                  <div class="form-group"><label class="form-label">إلى آية</label><input type="number" id="ts-to" class="form-control" min="1" value="6" required /></div>
+                  <div class="form-group"><label class="form-label">عدد الصفحات</label><input type="number" id="ts-pages" class="form-control" min="0.5" step="0.5" value="2" required /></div>
+                  <div class="form-group"><label class="form-label">التقدير</label><select id="ts-grade" class="form-control"><option>ممتاز</option><option>جيد جداً</option><option>جيد</option><option>يحتاج إعادة</option></select></div>
+                  <div class="form-group"><label class="form-label">التاريخ</label><input type="date" id="ts-date" class="form-control" value="${new Date().toISOString().split('T')[0]}" required /></div>
+                  <div class="form-group"><label class="form-label">الوقت</label><input type="time" id="ts-time" class="form-control" value="${new Date().toTimeString().slice(0,5)}" required /></div>
+                  <div class="form-group" style="grid-column: span 2;"><label class="form-label">ملاحظات</label><input type="text" id="ts-notes" class="form-control" /></div>
+                </div>
+                <button type="submit" class="btn btn-primary" ${students.length ? '' : 'disabled'}>حفظ سجل التثبيت والسرد</button>
+              </form>
+            </div>
+          ` : ''}
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">سجل التثبيت والسرد (${records.length})</div>
+              <span class="badge badge-gold">إجمالي الصفحات: ${records.reduce((s, r) => s + Number(r.pages || 0), 0)}</span>
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>التاريخ والوقت</th><th>النوع</th><th>الطالب</th><th>من سورة ← إلى سورة</th><th>من آية ← إلى آية</th><th>الصفحات</th><th>التقدير</th><th>المسجل</th><th>ملاحظات</th></tr></thead>
+                <tbody>
+                  ${records.length ? records.map((r) => `
+                    <tr>
+                      <td>${escapeHtml(r.date)} ${escapeHtml(r.time || '')}</td>
+                      <td><span class="badge badge-emerald">${escapeHtml(r.kind)}</span></td>
+                      <td><strong>${escapeHtml(getStudentName(r.studentId))}</strong></td>
+                      <td>${escapeHtml(formatSurahRangeText(r))}</td>
+                      <td>${r.fromAyah} ← ${r.toAyah}</td>
+                      <td><span class="badge badge-gold">${r.pages} ص</span></td>
+                      <td><span class="badge badge-success">${escapeHtml(r.grade)}</span></td>
+                      <td>${escapeHtml(r.recordedBy)}</td>
+                      <td>${escapeHtml(r.notes || '-')}</td>
+                    </tr>
+                  `).join('') : '<tr><td colspan="9" style="text-align:center;">لا توجد سجلات تثبيت أو سرد</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        if (canRecord) {
+          document.getElementById('ts-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const stuId = document.getElementById('ts-stu').value;
+            const kind = document.getElementById('ts-kind').value;
+            const fromSurahId = Number(document.getElementById('ts-from-surah').value);
+            const toSurahId = Number(document.getElementById('ts-to-surah').value);
+            const pages = Number(document.getElementById('ts-pages').value);
+            db.reviewSard.push({
+              id: 'ts_' + Date.now(),
+              kind,
+              studentId: stuId,
+              surahId: fromSurahId,
+              fromSurahId,
+              toSurahId,
+              fromAyah: Number(document.getElementById('ts-from').value),
+              toAyah: Number(document.getElementById('ts-to').value),
+              pages,
+              grade: document.getElementById('ts-grade').value,
+              date: document.getElementById('ts-date').value,
+              time: document.getElementById('ts-time').value,
+              notes: document.getElementById('ts-notes').value.trim(),
+              recordedBy: currentUser.fullName
+            });
+            saveDB();
+            logOperation('تسجيل ' + kind, getStudentName(stuId) + ' — ' + pages + ' صفحة');
+            showToast('تم حفظ سجل التثبيت والسرد بنجاح');
+            renderTathbitSard(el);
+          });
+        }
+      }
+
+      // =========================================================================
+      // 12. ATTENDANCE MODULE
+      // =========================================================================
+      function renderAttendance(el) {
+        const canRecord = hasPerm('record_attendance');
+        const students = getScopedStudents();
+        const records = getScopedList(db.attendance).slice().sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')));
+        const stuOpts = students.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${s.id})</option>`).join('');
+
+        el.innerHTML = `
+          ${canRecord ? `
+            <div class="card no-print">
+              <div class="card-header"><div class="card-title">تسجيل الحضور والغياب</div></div>
+              <form id="att-form">
+                <div class="grid-4">
+                  <div class="form-group"><label class="form-label">الطالب</label><select id="att-stu" class="form-control" required>${stuOpts}</select></div>
+                  <div class="form-group"><label class="form-label">الحالة</label><select id="att-status" class="form-control">${ATTENDANCE_STATUSES.map(s => `<option value="${s}">${s}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">سبب الغياب / العذر</label><input type="text" id="att-reason" class="form-control" /></div>
+                  <div class="form-group"><label class="form-label">التاريخ</label><input type="date" id="att-date" class="form-control" value="${new Date().toISOString().split('T')[0]}" required /></div>
+                </div>
+                <button type="submit" class="btn btn-primary" ${students.length ? '' : 'disabled'}>حفظ التحضير</button>
+              </form>
+            </div>
+          ` : ''}
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">سجل الحضور والغياب (${records.length})</div></div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>التاريخ</th><th>الطالب</th><th>الحالة</th><th>سبب الغياب</th><th>المسجل</th></tr></thead>
+                <tbody>
+                  ${records.length ? records.map((r) => {
+                    const cls = r.status === 'حاضر' ? 'badge-success' : (r.status === 'غائب' ? 'badge-danger' : 'badge-warning');
+                    return `<tr><td>${escapeHtml(r.date)}</td><td><strong>${escapeHtml(getStudentName(r.studentId))}</strong></td><td><span class="badge ${cls}">${escapeHtml(r.status)}</span></td><td>${escapeHtml(r.reason || '-')}</td><td>${escapeHtml(r.recordedBy)}</td></tr>`;
+                  }).join('') : '<tr><td colspan="5" style="text-align:center;">لا توجد سجلات حضور</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        if (canRecord) {
+          document.getElementById('att-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const stuId = document.getElementById('att-stu').value;
+            const status = document.getElementById('att-status').value;
+            const reason = document.getElementById('att-reason').value.trim();
+            if ((status === 'غائب بعذر' || status === 'مستأذن') && !reason) {
+              showToast('يرجى كتابة سبب الغياب أو الاستئذان', true);
+              return;
+            }
+            db.attendance.push({
+              id: 'a_' + Date.now(),
+              studentId: stuId,
+              status,
+              reason,
+              date: document.getElementById('att-date').value,
+              time: new Date().toTimeString().slice(0, 5),
+              recordedBy: currentUser.fullName
+            });
+            saveDB();
+            logOperation('تسجيل حضور', getStudentName(stuId) + ' — ' + status);
+            showToast('تم حفظ التحضير');
+            renderAttendance(el);
+          });
+        }
+      }
+
+      // =========================================================================
+      // 13. PERIODIC REPORTS MODULE (أسبوعية، شهرية، ربعية، نصفية، سنوية)
+      // =========================================================================
+      function applyPrintOrientation(orientChoice, reportType) {
+        let resolved = orientChoice;
+        if (resolved === 'auto') {
+          resolved = (reportType === 'summary' || reportType === 'grades') ? 'landscape' : 'portrait';
+        }
+        let styleEl = document.getElementById('dynamic-print-style');
+        if (!styleEl) {
+          styleEl = document.createElement('style');
+          styleEl.id = 'dynamic-print-style';
+          document.head.appendChild(styleEl);
+        }
+        styleEl.textContent = `@media print { @page { size: A4 ${resolved}; margin: 10mm; } }`;
+        return resolved;
+      }
+
+      function renderReports(el) {
+        const students = getScopedStudents();
+        const newMems = getScopedList(db.newMemorization);
+        const revSards = getScopedList(db.reviewSard);
+        const atts = getScopedList(db.attendance);
+        const grades = getScopedList(db.grades);
+
+        el.innerHTML = `
+          <div class="card no-print">
+            <div class="card-header"><div class="card-title">التقارير الدورية الشاملة (متاح من المدير العام حتى المعلم)</div></div>
+            <div class="grid-3">
+              <div class="form-group">
+                <label class="form-label">نطاق التقرير</label>
+                <select id="rep-scope" class="form-control">
+                  <option value="all">تقرير شامل (جميع المراكز والحلقات)</option>
+                  <option value="center">تقرير مركز محدد</option>
+                  <option value="circle">تقرير حلقة محددة</option>
+                  <option value="student">تقرير طالب محدد</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">نوع التقرير</label>
+                <select id="rep-type" class="form-control">
+                  <option value="summary">تقرير إنجاز الطلاب الشامل (الحفظ والأجزاء والغياب والدرجات)</option>
+                  <option value="grades">تقرير الدرجات الشهرية والربعية</option>
+                  <option value="new_mem">تقرير الحفظ الجديد التفصيلي</option>
+                  <option value="review_sard">تقرير المراجعة</option>
+                  <option value="tathbit_sard">تقرير التثبيت والسرد</option>
+                  <option value="attendance">تقرير الحضور والغياب وأنواعه</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">الفترة الزمنية</label>
+                <select id="rep-period" class="form-control">
+                  <option value="7">تقرير أسبوعي (آخر 7 أيام)</option>
+                  <option value="30">تقرير شهري (آخر 30 يوماً)</option>
+                  <option value="90">تقرير ربعي (آخر 3 أشهر)</option>
+                  <option value="180">تقرير نصفي (آخر 6 أشهر)</option>
+                  <option value="365">تقرير سنوي (آخر 365 يوماً)</option>
+                  <option value="all">جميع الفترات</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid-4" style="align-items:end;">
+              <div class="form-group" id="rep-center-wrap" style="display:none;">
+                <label class="form-label">اختر المركز</label>
+                <select id="rep-center" class="form-control">
+                  <option value="all">جميع المراكز المتاحة</option>
+                  ${db.centers.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-group" id="rep-circle-wrap" style="display:none;">
+                <label class="form-label">اختر الحلقة</label>
+                <select id="rep-circle" class="form-control"></select>
+              </div>
+              <div class="form-group" id="rep-student-wrap" style="display:none;">
+                <label class="form-label">اختر الطالب</label>
+                <select id="rep-student" class="form-control"></select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">اتجاه الطباعة (PDF)</label>
+                <select id="rep-orientation" class="form-control">
+                  <option value="auto">تلقائي حسب التقرير (أفقي / رأسي)</option>
+                  <option value="landscape">طباعة أفقي (Landscape)</option>
+                  <option value="portrait">طباعة رأسي (Portrait)</option>
+                </select>
+              </div>
+              <div class="form-group" style="display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap;">
+                <button type="button" id="btn-print-pdf" class="btn btn-primary btn-sm">طباعة PDF</button>
+                <button type="button" id="btn-export-xls" class="btn btn-gold btn-sm">تصدير Excel</button>
+                <button type="button" id="btn-export-csv" class="btn btn-outline btn-sm">CSV</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" id="report-preview-card"></div>
+        `;
+
+        let currentHeaders = [];
+        let currentRows = [];
+
+        function populateDynamicFilters() {
+          const scope = document.getElementById('rep-scope').value;
+          const centerVal = document.getElementById('rep-center').value;
+
+          document.getElementById('rep-center-wrap').style.display = (scope === 'center' || scope === 'circle' || scope === 'student') ? '' : 'none';
+          document.getElementById('rep-circle-wrap').style.display = (scope === 'circle') ? '' : 'none';
+          document.getElementById('rep-student-wrap').style.display = (scope === 'student') ? '' : 'none';
+
+          const circleSelect = document.getElementById('rep-circle');
+          const prevCircle = circleSelect.value;
+          const circleNames = Array.from(new Set([
+            ...(db.circleDetails || []).filter((c) => centerVal === 'all' || c.centerId === centerVal).map((c) => c.name),
+            ...(db.centers || []).filter((c) => centerVal === 'all' || c.id === centerVal).flatMap((c) => c.circles || []),
+            ...students.filter((s) => centerVal === 'all' || s.centerId === centerVal).map((s) => s.circleName)
+          ].filter(Boolean)));
+          circleSelect.innerHTML = circleNames.length
+            ? circleNames.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('')
+            : '<option value="">لا توجد حلقات</option>';
+          if (prevCircle && circleNames.includes(prevCircle)) circleSelect.value = prevCircle;
+
+          const stuSelect = document.getElementById('rep-student');
+          const prevStu = stuSelect.value;
+          const matchingStudents = students.filter((s) => centerVal === 'all' || s.centerId === centerVal);
+          stuSelect.innerHTML = matchingStudents.length
+            ? matchingStudents.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${s.id})</option>`).join('')
+            : '<option value="">لا يوجد طلاب</option>';
+          if (prevStu && matchingStudents.some((s) => s.id === prevStu)) stuSelect.value = prevStu;
+        }
+
+        function inPeriod(dateStr, daysVal) {
+          if (daysVal === 'all' || !dateStr) return true;
+          const d = new Date(dateStr + 'T00:00:00');
+          const cutoff = new Date();
+          cutoff.setDate(cutoff.getDate() - Number(daysVal));
+          cutoff.setHours(0, 0, 0, 0);
+          return d >= cutoff;
+        }
+
+        function buildReport() {
+          const scope = document.getElementById('rep-scope').value;
+          const period = document.getElementById('rep-period').value;
+          const type = document.getElementById('rep-type').value;
+          const centerFilter = document.getElementById('rep-center').value;
+          const circleFilter = document.getElementById('rep-circle').value;
+          const studentFilter = document.getElementById('rep-student').value;
+          const orientChoice = document.getElementById('rep-orientation').value;
+          const resolvedOrient = applyPrintOrientation(orientChoice, type);
+
+          let filteredStu = students;
+          let scopeLabel = 'جميع المراكز والحلقات';
+
+          if (scope === 'center') {
+            filteredStu = students.filter((s) => centerFilter === 'all' || s.centerId === centerFilter);
+            scopeLabel = centerFilter === 'all' ? 'جميع المراكز' : ('المركز: ' + getCenterName(centerFilter));
+          } else if (scope === 'circle') {
+            filteredStu = students.filter((s) => (centerFilter === 'all' || s.centerId === centerFilter) && (!circleFilter || s.circleName === circleFilter));
+            scopeLabel = 'الحلقة: ' + (circleFilter || 'غير محددة');
+          } else if (scope === 'student') {
+            filteredStu = students.filter((s) => s.id === studentFilter);
+            scopeLabel = 'الطالب: ' + (studentFilter ? getStudentName(studentFilter) : 'غير محدد');
+          }
+
+          const stuIds = new Set(filteredStu.map((s) => s.id));
+
+          const pNew = newMems.filter((m) => stuIds.has(m.studentId) && inPeriod(m.date, period));
+          const pRev = revSards.filter((m) => stuIds.has(m.studentId) && inPeriod(m.date, period));
+          const pAtt = atts.filter((a) => stuIds.has(a.studentId) && inPeriod(a.date, period));
+          const pGr = grades.filter((g) => stuIds.has(g.studentId) && inPeriod(g.date, period));
+
+          if (type === 'summary') {
+            currentHeaders = ['الرقم', 'اسم الطالب', 'المركز والحلقة', 'نطاق الحفظ (من سورة ← إلى سورة)', 'الأجزاء', 'الصفحات', 'المراجعة (ص)', 'أيام الغياب ونوعه', 'الحفظ (80)', 'المراجعة (70)', 'التلاوة (20)', 'الأداء (10)', 'الحضور (10)', 'السلوك (5)', 'الدروس (5)', 'المجموع (200)', 'المعدل', 'التقدير'];
+            currentRows = filteredStu.map((s) => {
+              const sm = pNew.filter((x) => x.studentId === s.id);
+              const sr = pRev.filter((x) => x.studentId === s.id);
+              const sa = pAtt.filter((x) => x.studentId === s.id);
+              const sg = pGr.filter((x) => x.studentId === s.id);
+
+              const totalPages = sm.reduce((a, b) => a + Number(b.pages || 0), 0);
+              const juzCount = (totalPages / 20).toFixed(2);
+              const surahList = sm.map((m) => getSurahById(m.surahId)).filter(Boolean);
+              const surahRange = surahList.length
+                ? ('من سورة ' + surahList[0][1] + ' إلى سورة ' + surahList[surahList.length - 1][1])
+                : 'لا يوجد';
+
+              const absList = sa.filter((a) => a.status !== 'حاضر');
+              const absBreakdown = absList.length
+                ? (absList.length + ' (' + ['غائب', 'غائب بعذر', 'متأخر', 'مستأذن'].map((st) => {
+                    const cnt = absList.filter((x) => x.status === st).length;
+                    return cnt ? (st + ': ' + cnt) : '';
+                  }).filter(Boolean).join('، ') + ')')
+                : '0 (منتظم)';
+
+              const gm = sg.length ? computeGradeMetrics(sg[sg.length - 1]) : null;
+
+              return [
+                s.id,
+                s.fullName,
+                getCenterName(s.centerId) + ' - ' + s.circleName,
+                surahRange,
+                juzCount + ' جزء',
+                totalPages + ' صفحة',
+                sr.reduce((a, b) => a + Number(b.pages || 0), 0) + ' صفحة',
+                absBreakdown,
+                gm ? gm.mem : '-',
+                gm ? gm.rev : '-',
+                gm ? gm.rec : '-',
+                gm ? gm.perf : '-',
+                gm ? gm.att : '-',
+                gm ? gm.beh : '-',
+                gm ? gm.les : '-',
+                gm ? (gm.total + ' / 200') : '-',
+                gm ? gm.avgText : '-',
+                gm ? gm.rating : '-'
+              ];
+            });
+          } else if (type === 'grades') {
+            currentHeaders = ['التاريخ', 'الطالب', 'الفترة', 'الحفظ (80)', 'المراجعة (70)', 'التلاوة (20)', 'الأداء (10)', 'الحضور (10)', 'السلوك (5)', 'الدروس (5)', 'المجموع (200)', 'المعدل', 'التقدير'];
+            currentRows = pGr.map((g) => {
+              const m = computeGradeMetrics(g);
+              return [g.date, getStudentName(g.studentId), g.periodType + ' - ' + g.periodLabel, m.mem, m.rev, m.rec, m.perf, m.att, m.beh, m.les, m.total + ' / 200', m.avgText, m.rating];
+            });
+          } else if (type === 'new_mem') {
+            currentHeaders = ['التاريخ', 'الطالب', 'من سورة ← إلى سورة', 'الآيات', 'الصفحات', 'الأجزاء', 'التقدير', 'المسجل'];
+            currentRows = pNew.map((m) => [m.date, getStudentName(m.studentId), formatSurahRangeText(m), m.fromAyah + ' - ' + m.toAyah, m.pages, (Number(m.pages || 0) / 20).toFixed(2), m.grade, m.recordedBy]);
+          } else if (type === 'review_sard') {
+            currentHeaders = ['التاريخ', 'الطالب', 'من سورة ← إلى سورة', 'الآيات', 'الصفحات', 'التقدير', 'المسجل'];
+            currentRows = pRev.filter((m) => !m.kind || m.kind === 'مراجعة').map((m) => [m.date, getStudentName(m.studentId), formatSurahRangeText(m), m.fromAyah + ' - ' + m.toAyah, m.pages, m.grade, m.recordedBy]);
+          } else if (type === 'tathbit_sard') {
+            currentHeaders = ['التاريخ', 'النوع', 'الطالب', 'من سورة ← إلى سورة', 'الآيات', 'الصفحات', 'التقدير', 'المسجل'];
+            currentRows = pRev.filter((m) => m.kind && m.kind !== 'مراجعة').map((m) => [m.date, m.kind, getStudentName(m.studentId), formatSurahRangeText(m), m.fromAyah + ' - ' + m.toAyah, m.pages, m.grade, m.recordedBy]);
+          } else {
+            currentHeaders = ['التاريخ', 'الطالب', 'نوع الحضور / الغياب', 'سبب الغياب', 'المسجل'];
+            currentRows = pAtt.map((a) => [a.date, getStudentName(a.studentId), a.status, a.reason || '-', a.recordedBy]);
+          }
+
+          const orientBadge = resolvedOrient === 'landscape' ? 'أفقي (Landscape)' : 'رأسي (Portrait)';
+          document.getElementById('report-preview-card').innerHTML = `
+            <div class="card-header">
+              <div class="card-title">معاينة التقرير — ${escapeHtml(scopeLabel)} (${currentRows.length} سجل)</div>
+              <span class="badge badge-gold no-print">اتجاه الطباعة: ${orientBadge}</span>
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr>${currentHeaders.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>
+                <tbody>${currentRows.length ? currentRows.map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${currentHeaders.length}" style="text-align:center;">لا توجد بيانات في هذه الفترة</td></tr>`}</tbody>
+              </table>
+            </div>
+          `;
+        }
+
+        document.getElementById('rep-scope').addEventListener('change', () => { populateDynamicFilters(); buildReport(); });
+        document.getElementById('rep-center').addEventListener('change', () => { populateDynamicFilters(); buildReport(); });
+        ['rep-period', 'rep-type', 'rep-circle', 'rep-student', 'rep-orientation'].forEach((id) => document.getElementById(id).addEventListener('change', buildReport));
+
+        document.getElementById('btn-print-pdf').addEventListener('click', () => {
+          applyPrintOrientation(document.getElementById('rep-orientation').value, document.getElementById('rep-type').value);
+          logOperation('طباعة تقرير PDF', document.getElementById('rep-scope').value + ' / ' + document.getElementById('rep-type').value);
+          window.print();
+        });
+
+        document.getElementById('btn-export-xls').addEventListener('click', () => {
+          const tableHtml = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl"><head><meta charset="UTF-8"/></head><body><table border="1"><thead><tr>' +
+            currentHeaders.map((h) => '<th style="background:#0B3D2E;color:#fff;">' + escapeHtml(h) + '</th>').join('') +
+            '</tr></thead><tbody>' +
+            currentRows.map((r) => '<tr>' + r.map((c) => '<td>' + escapeHtml(c) + '</td>').join('') + '</tr>').join('') +
+            '</tbody></table></body></html>';
+          const blob = new Blob(['\uFEFF' + tableHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'rafiq-report-' + new Date().toISOString().split('T')[0] + '.xls';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          logOperation('تصدير تقرير Excel', document.getElementById('rep-type').value);
+          showToast('تم تصدير ملف Excel بنجاح');
+        });
+
+        document.getElementById('btn-export-csv').addEventListener('click', () => {
+          const csv = '\uFEFF' + [currentHeaders, ...currentRows].map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'rafiq-report-' + new Date().toISOString().split('T')[0] + '.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          logOperation('تصدير تقرير CSV', document.getElementById('rep-type').value);
+          showToast('تم تصدير ملف CSV بنجاح');
+        });
+
+        populateDynamicFilters();
+        buildReport();
+      }
+
+      // =========================================================================
+      // 14. AUDIT LOG (سجل العمليات - للمدير العام فقط)
+      // =========================================================================
+      function renderAuditLog(el) {
+        if (!hasPerm('gm_only')) return;
+        const logs = db.auditLog.slice().reverse();
+        el.innerHTML = `
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">سجل العمليات والرقابة المؤسسية (${logs.length})</div>
+              <button type="button" id="btn-clear-audit" class="btn btn-danger btn-sm">مسح السجل</button>
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>التاريخ والوقت</th><th>المنفّذ</th><th>الدور</th><th>العملية</th><th>التفاصيل</th></tr></thead>
+                <tbody>
+                  ${logs.map((l) => `
+                    <tr>
+                      <td style="white-space:nowrap;">${escapeHtml(l.timestamp)}</td>
+                      <td><strong>${escapeHtml(l.actor)}</strong></td>
+                      <td><span class="badge badge-emerald">${escapeHtml(l.role)}</span></td>
+                      <td><span class="badge badge-gold">${escapeHtml(l.action)}</span></td>
+                      <td>${escapeHtml(l.details)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+        document.getElementById('btn-clear-audit').addEventListener('click', function () {
+          db.auditLog = [];
+          logOperation('تصفير سجل العمليات', 'تمت تصفية السجل بواسطة المدير العام');
+          renderAuditLog(el);
+        });
+      }
+
+      // =========================================================================
+      // 15. SETTINGS, COVER IMAGE, USER CRUD & DYNAMIC PERMISSIONS
+      // =========================================================================
+      function renderSettings(el) {
+        const isGM = hasPerm('gm_only');
+
+        el.innerHTML = `
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><div class="card-title">تغيير كلمة المرور الشخصية</div></div>
+              <form id="own-pass-form">
+                <div class="form-group"><label class="form-label">كلمة المرور القديمة</label><input type="password" id="own-old-pass" class="form-control" required /></div>
+                <div class="form-group"><label class="form-label">كلمة المرور الجديدة</label><input type="password" id="own-new-pass" class="form-control" required minlength="4" /></div>
+                <div class="form-group"><label class="form-label">تأكيد كلمة المرور الجديدة</label><input type="password" id="own-confirm-pass" class="form-control" required minlength="4" /></div>
+                <button type="submit" class="btn btn-primary">تحديث كلمة المرور</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><div class="card-title">بصمة الإصبع (WebAuthn)</div></div>
+              <p style="font-size:0.92rem; color:var(--text-muted); margin-bottom:14px;">
+                فعّل بصمة الإصبع لحسابك (<strong>${escapeHtml(currentUser.username)}</strong>) للدخول السريع والآمن من هاتفك.
+              </p>
+              <button type="button" id="btn-register-fp" class="btn btn-gold">تسجيل / تحديث بصمة الإصبع</button>
+            </div>
+          </div>
+
+          ${isGM ? `
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title">الربط السحابي المشترك (Firebase Realtime Database)</div>
+                <span class="badge ${getFirebaseUrl() ? 'badge-success' : 'badge-warning'}">${getFirebaseUrl() ? 'مربوط بالسحابة' : 'غير مربوط (محلي فقط)'}</span>
+              </div>
+              <p style="font-size:0.88rem; color:var(--text-muted); margin-bottom:10px;">
+                اربط قاعدة بيانات Firebase لتتم مشاركة المستخدمين والطلاب والسجلات بين جميع الهواتف والمتصفحات فورياً.
+              </p>
+              <form id="firebase-config-form">
+                <div class="grid-2">
+                  <div class="form-group">
+                    <label class="form-label">رابط قاعدة بيانات Firebase Realtime Database</label>
+                    <input type="url" id="set-fb-url" class="form-control" placeholder="https://your-project-default-rtdb.firebaseio.com" value="${escapeHtml(getFirebaseUrl())}" />
+                  </div>
+                  <div class="form-group" style="display:flex; align-items:flex-end; gap:8px;">
+                    <button type="submit" class="btn btn-primary">حفظ ومزامنة السحابة</button>
+                    <button type="button" id="btn-fb-push" class="btn btn-gold">رفع بياناتي للسحابة</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><div class="card-title">إعدادات التطبيق والشعار والغلاف الشخصي (للمدير العام فقط)</div></div>
+              <form id="app-brand-form">
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label">اسم التطبيق</label><input type="text" id="set-app-name" class="form-control" value="${escapeHtml(db.settings.appName)}" required /></div>
+                  <div class="form-group"><label class="form-label">الترويسة</label><input type="text" id="set-app-header" class="form-control" value="${escapeHtml(db.settings.appHeader)}" required /></div>
+                  <div class="form-group"><label class="form-label">تغيير الشعار (صورة)</label><input type="file" id="set-app-logo" class="form-control" accept="image/*" /></div>
+                  <div class="form-group"><label class="form-label">تغيير الغلاف الشخصي (صورة)</label><input type="file" id="set-app-cover" class="form-control" accept="image/*" /></div>
+                </div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                  <button type="submit" class="btn btn-primary">حفظ الإعدادات والمظهر</button>
+                  <button type="button" id="btn-reset-media" class="btn btn-outline">استعادة الشعار والغلاف الافتراضي</button>
+                  <button type="button" id="btn-export-backup" class="btn btn-gold">تصدير نسخة احتياطية (JSON)</button>
+                  <label class="btn btn-outline" style="cursor:pointer;">استيراد نسخة احتياطية<input type="file" id="inp-import-backup" accept="application/json" class="hidden" /></label>
+                </div>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><div class="card-title">إدارة المراكز والحلقات</div></div>
+              <form id="add-center-form" style="margin-bottom:12px;">
+                <div class="grid-3">
+                  <div class="form-group"><label class="form-label">اسم المركز</label><input type="text" id="new-center-name" class="form-control" required /></div>
+                  <div class="form-group"><label class="form-label">الحلقات (افصل بفاصلة)</label><input type="text" id="new-center-circles" class="form-control" required /></div>
+                  <div class="form-group" style="display:flex; align-items:flex-end;"><button type="submit" class="btn btn-primary">إضافة مركز</button></div>
+                </div>
+              </form>
+              <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                ${db.centers.map((c) => `<span class="badge badge-emerald">${escapeHtml(c.name)} (${c.circles.length} حلقات)</span>`).join('')}
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><div class="card-title">إدارة المستخدمين وفتح الصلاحيات المخصصة (للمدير العام فقط)</div></div>
+              <form id="add-user-form" style="margin-bottom:18px; padding-bottom:14px; border-bottom:1px solid var(--ivory);">
+                <div class="grid-3">
+                  <div class="form-group"><label class="form-label">الاسم الكامل</label><input type="text" id="nu-fullname" class="form-control" required /></div>
+                  <div class="form-group"><label class="form-label">اسم المستخدم</label><input type="text" id="nu-username" class="form-control" required /></div>
+                  <div class="form-group"><label class="form-label">كلمة المرور</label><input type="text" id="nu-password" class="form-control" required /></div>
+                  <div class="form-group">
+                    <label class="form-label">الدور الوظيفي</label>
+                    <select id="nu-role" class="form-control">
+                      <option value="center_manager">مدير مركز</option>
+                      <option value="supervisor">موجه</option>
+                      <option value="teacher">معلم</option>
+                      <option value="parent">ولي أمر</option>
+                      <option value="student">طالب</option>
+                      <option value="general_manager">المدير العام</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">المركز (اختياري)</label>
+                    <select id="nu-center" class="form-control"><option value="">الكل</option>${db.centers.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}</select>
+                  </div>
+                  <div class="form-group"><label class="form-label">رقم الطالب (لطالب / ولي أمر)</label><input type="text" id="nu-stuid" class="form-control" /></div>
+                </div>
+                <button type="submit" class="btn btn-primary">إنشاء الحساب</button>
+              </form>
+
+              <div class="table-responsive">
+                <table>
+                  <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>الحالة</th><th>إجراءات المدير العام</th></tr></thead>
+                  <tbody>
+                    ${db.users.map((u) => `
+                      <tr>
+                        <td><strong>${escapeHtml(u.fullName)}</strong></td>
+                        <td>${escapeHtml(u.username)}</td>
+                        <td><span class="badge badge-gold">${ROLE_LABELS[u.role] || u.role}</span></td>
+                        <td><span class="badge ${u.active !== false ? 'badge-success' : 'badge-danger'}">${u.active !== false ? 'نشط' : 'موقوف'}</span></td>
+                        <td style="display:flex; gap:6px; flex-wrap:wrap;">
+                          <button type="button" class="btn btn-outline btn-sm btn-edit-user" data-uid="${u.id}">تعديل / الصلاحيات / كلمة المرور</button>
+                          ${u.id !== currentUser.id ? `<button type="button" class="btn btn-danger btn-sm btn-del-user" data-uid="${u.id}">حذف</button>` : ''}
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : ''}
+        `;
+
+        document.getElementById('own-pass-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          const oldP = document.getElementById('own-old-pass').value;
+          const newP = document.getElementById('own-new-pass').value;
+          const confP = document.getElementById('own-confirm-pass').value;
+          if (oldP !== currentUser.password) return showToast('كلمة المرور القديمة غير صحيحة', true);
+          if (newP !== confP) return showToast('كلمتا المرور غير متطابقتين', true);
+          const target = db.users.find((u) => u.id === currentUser.id);
+          if (target) {
+            target.password = newP;
+            currentUser.password = newP;
+            saveDB();
+            logOperation('تغيير كلمة المرور', 'تحديث كلمة المرور الشخصية');
+            this.reset();
+            showToast('تم تغيير كلمة مرورك بنجاح');
+          }
+        });
+
+        document.getElementById('btn-register-fp').addEventListener('click', registerFingerprintForCurrentUser);
+
+        if (isGM) {
+          document.getElementById('firebase-config-form').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const url = document.getElementById('set-fb-url').value.trim().replace(/\/+$/, '');
+            if (url) localStorage.setItem(FIREBASE_URL_KEY, url);
+            else localStorage.removeItem(FIREBASE_URL_KEY);
+            if (url) {
+              await pullFromFirebase(false);
+            } else {
+              showToast('تم إيقاف الربط السحابي');
+            }
+            renderSettings(el);
+          });
+
+          document.getElementById('btn-fb-push').addEventListener('click', async function () {
+            const url = document.getElementById('set-fb-url').value.trim().replace(/\/+$/, '');
+            if (!url) return showToast('أدخل رابط Firebase أولاً', true);
+            localStorage.setItem(FIREBASE_URL_KEY, url);
+            const ok = await pushToFirebase();
+            if (ok) showToast('تم رفع كافة البيانات إلى Firebase بنجاح');
+            else showToast('فشل الرفع؛ تأكد من رابط Firebase وقواعد الأمان (Rules)', true);
+          });
+
+          document.getElementById('app-brand-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            db.settings.appName = document.getElementById('set-app-name').value.trim() || 'رفيق الحافظ V4';
+            db.settings.appHeader = document.getElementById('set-app-header').value.trim();
+            const logoFile = document.getElementById('set-app-logo').files[0];
+            const coverFile = document.getElementById('set-app-cover').files[0];
+
+            function readAsDataURL(file) {
+              return new Promise((res) => {
+                if (!file) return res(null);
+                const r = new FileReader();
+                r.onload = (ev) => res(ev.target.result);
+                r.readAsDataURL(file);
+              });
+            }
+
+            Promise.all([readAsDataURL(logoFile), readAsDataURL(coverFile)]).then(([logoRes, coverRes]) => {
+              if (logoRes) db.settings.logoDataUrl = logoRes;
+              if (coverRes) db.settings.coverDataUrl = coverRes;
+              saveDB();
+              renderBranding();
+              logOperation('تحديث الإعدادات', 'تحديث الهوية والشعار/الغلاف');
+              showToast('تم حفظ الإعدادات بنجاح');
+            });
+          });
+
+          document.getElementById('btn-export-backup').addEventListener('click', function () {
+            const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'rafiq-backup-' + new Date().toISOString().split('T')[0] + '.json';
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            logOperation('تصدير نسخة احتياطية', 'إصدار ' + APP_VERSION);
+            showToast('تم تصدير النسخة الاحتياطية');
+          });
+
+          document.getElementById('inp-import-backup').addEventListener('change', function () {
+            const f = this.files[0];
+            if (!f) return;
+            const r = new FileReader();
+            r.onload = function (ev) {
+              try {
+                const imported = JSON.parse(ev.target.result);
+                if (!imported.users || !imported.centers) throw new Error('ملف غير صالح');
+                db = imported;
+                saveDB();
+                renderBranding();
+                logOperation('استيراد نسخة احتياطية', 'تم استعادة البيانات بنجاح');
+                showToast('تمت استعادة النسخة الاحتياطية بنجاح');
+                renderSettings(el);
+              } catch (err) {
+                showToast('ملف النسخة الاحتياطية غير صالح', true);
+              }
+            };
+            r.readAsText(f);
+          });
+
+          document.getElementById('btn-reset-media').addEventListener('click', function () {
+            db.settings.logoDataUrl = '';
+            db.settings.coverDataUrl = '';
+            saveDB();
+            renderBranding();
+            logOperation('استعادة المظهر الافتراضي', 'إزالة الشعار والغلاف المخصص');
+            showToast('تمت استعادة الشعار والغلاف الافتراضي');
+          });
+
+          document.getElementById('add-center-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const name = document.getElementById('new-center-name').value.trim();
+            const circles = document.getElementById('new-center-circles').value.split(/[,،]/).map((s) => s.trim()).filter(Boolean);
+            db.centers.push({ id: 'c_' + Date.now(), name, circles: circles.length ? circles : ['الحلقة الأولى'] });
+            saveDB();
+            logOperation('إضافة مركز', name);
+            showToast('تمت إضافة المركز');
+            renderSettings(el);
+          });
+
+          document.getElementById('add-user-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const username = document.getElementById('nu-username').value.trim();
+            if (db.users.some((u) => u.username === username)) return showToast('اسم المستخدم موجود مسبقاً', true);
+            const role = document.getElementById('nu-role').value;
+            const fullName = document.getElementById('nu-fullname').value.trim();
+            db.users.push({
+              id: 'u_' + Date.now(),
+              fullName,
+              username,
+              password: document.getElementById('nu-password').value,
+              role,
+              centerId: document.getElementById('nu-center').value,
+              circleName: '',
+              studentId: document.getElementById('nu-stuid').value.trim(),
+              permissions: defaultPermsForRole(role),
+              active: true
+            });
+            saveDB();
+            logOperation('إضافة مستخدم', fullName + ' (' + ROLE_LABELS[role] + ')');
+            showToast('تم إنشاء الحساب بنجاح');
+            renderSettings(el);
+          });
+
+          el.querySelectorAll('.btn-del-user').forEach((btn) => btn.addEventListener('click', function () {
+            const uid = this.getAttribute('data-uid');
+            const target = db.users.find((u) => u.id === uid);
+            if (target) moveToTrash('user', target.fullName + ' (' + target.username + ')', target);
+            db.users = db.users.filter((u) => u.id !== uid);
+            saveDB();
+            logOperation('نقل مستخدم لسلة المهملات', target ? target.fullName : uid);
+            showToast('تم حذف المستخدم');
+            renderSettings(el);
+          }));
+
+          el.querySelectorAll('.btn-edit-user').forEach((btn) => btn.addEventListener('click', function () {
+            const uid = this.getAttribute('data-uid');
+            const u = db.users.find((x) => x.id === uid);
+            if (!u) return;
+            const perms = u.permissions || defaultPermsForRole(u.role);
+            openModal(`
+              <h3 style="color:var(--emerald); margin-bottom:14px;">إدارة الحساب والصلاحيات: ${escapeHtml(u.fullName)}</h3>
+              <form id="modal-edit-user-form">
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label">الاسم الكامل</label><input type="text" id="mu-fullname" class="form-control" value="${escapeHtml(u.fullName)}" required /></div>
+                  <div class="form-group"><label class="form-label">اسم المستخدم</label><input type="text" id="mu-username" class="form-control" value="${escapeHtml(u.username)}" required /></div>
+                  <div class="form-group"><label class="form-label">كلمة المرور</label><input type="text" id="mu-password" class="form-control" value="${escapeHtml(u.password)}" required /></div>
+                  <div class="form-group">
+                    <label class="form-label">الدور</label>
+                    <select id="mu-role" class="form-control">
+                      ${Object.keys(ROLE_LABELS).map((rk) => `<option value="${rk}" ${u.role === rk ? 'selected' : ''}>${ROLE_LABELS[rk]}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label class="perm-item"><input type="checkbox" id="mu-active" ${u.active !== false ? 'checked' : ''} /> الحساب نشط (يسمح بالدخول)</label>
+                </div>
+                <div class="form-label">فتح / تخصيص الصلاحيات لهذا المستخدم:</div>
+                <div class="perm-grid">
+                  ${PERMISSION_DEFS.map((p) => `
+                    <label class="perm-item">
+                      <input type="checkbox" class="mu-perm-cb" value="${p.key}" ${perms[p.key] ? 'checked' : ''} />
+                      ${p.label}
+                    </label>
+                  `).join('')}
+                </div>
+                <div style="display:flex; gap:10px; justify-content:flex-end;">
+                  <button type="button" id="mu-cancel" class="btn btn-outline">إلغاء</button>
+                  <button type="submit" class="btn btn-primary">حفظ التغييرات</button>
+                </div>
+              </form>
+            `);
+            document.getElementById('mu-cancel').addEventListener('click', closeModal);
+            document.getElementById('modal-edit-user-form').addEventListener('submit', function (ev) {
+              ev.preventDefault();
+              const newUname = document.getElementById('mu-username').value.trim();
+              if (db.users.some((other) => other.id !== u.id && other.username === newUname)) {
+                return showToast('اسم المستخدم مستخدم لحساب آخر', true);
+              }
+              u.fullName = document.getElementById('mu-fullname').value.trim();
+              u.username = newUname;
+              u.password = document.getElementById('mu-password').value;
+              u.role = document.getElementById('mu-role').value;
+              u.active = document.getElementById('mu-active').checked;
+              const newPerms = {};
+              document.querySelectorAll('.mu-perm-cb').forEach((cb) => { newPerms[cb.value] = cb.checked; });
+              u.permissions = newPerms;
+              if (currentUser.id === u.id) currentUser = u;
+              saveDB();
+              closeModal();
+              logOperation('تعديل مستخدم وصلاحيات', u.fullName + ' (' + u.username + ')');
+              showToast('تم حفظ بيانات وصلاحيات المستخدم');
+              renderSettings(el);
+            });
+          }));
+        }
+      }
+
+      // =========================================================================
+      // 16. PWA INSTALL (ANDROID / DESKTOP / IOS GUIDE) & SERVICE WORKER
+      // =========================================================================
+      let deferredPrompt = null;
+      const installBtn = document.getElementById('btn-install-pwa');
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+      });
+
+      installBtn.addEventListener('click', async () => {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          await deferredPrompt.userChoice;
+          deferredPrompt = null;
+        } else {
+          openModal(`
+            <h3 style="color:var(--emerald); margin-bottom:10px;">تثبيت التطبيق على الهاتف (مثل الواتساب)</h3>
+            <p style="font-size:0.92rem; margin-bottom:10px;">لتثبيت «رفيق الحافظ V4» كتطبيق مستقل على شاشة هاتفك ويعمل بدون إنترنت:</p>
+            <ul style="padding-right:20px; font-size:0.9rem; margin-bottom:16px; line-height:1.8;">
+              <li><strong>أندرويد (Chrome):</strong> اضغط قائمة المتصفح (⋮) ثم اختر <strong>تثبيت التطبيق</strong> أو <strong>إضافة إلى الشاشة الرئيسية</strong>.</li>
+              <li><strong>آيفون (Safari):</strong> اضغط زر المشاركة ثم اختر <strong>إضافة إلى الصفحة الرئيسية (Add to Home Screen)</strong>.</li>
+            </ul>
+            <button type="button" id="close-pwa-guide" class="btn btn-primary" style="width:100%;">حسناً</button>
+          `);
+          document.getElementById('close-pwa-guide').addEventListener('click', closeModal);
+        }
+      });
+
+      if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+        navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+      }
+
+      document.getElementById('btn-back-home').addEventListener('click', function () {
+        activeTab = 'dashboard';
+        saveSession(currentUser.id, activeTab);
+        renderNav();
+        renderActiveView();
+      });
+
+      document.getElementById('btn-sync-cloud').addEventListener('click', function () {
+        if (!getFirebaseUrl()) {
+          showToast('لم يتم ضبط رابط Firebase بعد (من الإعدادات أو الكود)', true);
+          return;
+        }
+        pullFromFirebase(false);
+      });
+
+      renderBranding();
+      restoreSessionOnLoad();
+      if (getFirebaseUrl()) {
+        pullFromFirebase(true);
+        setInterval(() => {
+          if (navigator.onLine && getFirebaseUrl()) pullFromFirebase(true);
+        }, 25000);
+      }
+    })();
+  </script>
+</body>
+</html>
