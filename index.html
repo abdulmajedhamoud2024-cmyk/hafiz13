@@ -3272,14 +3272,44 @@
         return roles.includes(currentUser.role);
       }
 
+      function bindCenterTeacherSelector(centerSelId, teacherWrapId, teacherSelId) {
+        const cSel = document.getElementById(centerSelId);
+        const tWrap = document.getElementById(teacherWrapId);
+        const tSel = document.getElementById(teacherSelId);
+        if (!cSel || !tWrap || !tSel) return;
+
+        function syncTeachers() {
+          const cid = cSel.value;
+          if (!cid || cid === 'all') {
+            tWrap.style.display = 'none';
+            tSel.innerHTML = '<option value="all">جميع المعلمين</option>';
+            tSel.value = 'all';
+            return;
+          }
+          const teachers = db.users.filter((u) => u.role === 'teacher' && u.active !== false && (!u.centerId || u.centerId === cid));
+          tWrap.style.display = '';
+          tSel.innerHTML = '<option value="all">جميع معلمي المركز</option>' +
+            teachers.map((t) => `<option value="${t.id}">${escapeHtml(t.fullName)}</option>`).join('');
+        }
+        cSel.addEventListener('change', syncTeachers);
+        syncTeachers();
+      }
+
+      function getTeacherTargetName(tid) {
+        if (!tid || tid === 'all') return '';
+        const u = db.users.find((x) => x.id === tid);
+        return u ? u.fullName : '';
+      }
+
       function renderCirculars(el) {
         const canManage = hasPerm('manage_circulars');
         const isGlobal = isGlobalScopeUser();
         const visible = db.circulars.filter((c) => {
-          if (hasPerm('gm_only')) return true;
+          if (hasPerm('gm_only') || c.publishedBy === currentUser.fullName) return true;
           const centerOk = isGlobal || !c.targetCenterId || c.targetCenterId === 'all' || c.targetCenterId === currentUser.centerId;
+          const teacherOk = !c.targetTeacherId || c.targetTeacherId === 'all' || c.targetTeacherId === currentUser.id;
           const roleOk = matchesRoleTarget(c.targetRoles);
-          return (centerOk && roleOk) || c.publishedBy === currentUser.fullName;
+          return centerOk && teacherOk && roleOk;
         }).slice().reverse();
 
         el.innerHTML = `
@@ -3287,7 +3317,7 @@
             <div class="card no-print">
               <div class="card-header"><div class="card-title">نشر تعميم أو إعلان جديد</div></div>
               <form id="cir-pub-form">
-                <div class="grid-3">
+                <div class="grid-4">
                   <div class="form-group"><label class="form-label">عنوان التعميم / الإعلان</label><input type="text" id="circ-title" class="form-control" required /></div>
                   <div class="form-group">
                     <label class="form-label">المركز المستهدف</label>
@@ -3295,6 +3325,10 @@
                       <option value="all">جميع المراكز</option>
                       ${db.centers.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
                     </select>
+                  </div>
+                  <div class="form-group" id="circ-teacher-wrap" style="display:none;">
+                    <label class="form-label">المعلم المستهدف</label>
+                    <select id="circ-teacher" class="form-control"><option value="all">جميع معلمي المركز</option></select>
                   </div>
                   <div class="form-group">
                     <label class="form-label">درجة الأهمية</label>
@@ -3313,34 +3347,41 @@
 
           <div class="card">
             <div class="card-header"><div class="card-title">التعاميم والإعلانات (${visible.length})</div></div>
-            ${visible.length ? visible.map((c) => `
+            ${visible.length ? visible.map((c) => {
+              const tName = getTeacherTargetName(c.targetTeacherId);
+              return `
               <div style="border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:10px; background:var(--cream);">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
                   <strong style="color:var(--emerald); font-size:1rem;">${escapeHtml(c.title)}</strong>
                   <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                     <span class="badge ${c.priority === 'عاجل' ? 'badge-danger' : 'badge-gold'}">${escapeHtml(c.priority)}</span>
                     <span class="badge badge-emerald">${c.targetCenterId === 'all' ? 'جميع المراكز' : escapeHtml(getCenterName(c.targetCenterId))}</span>
+                    ${tName ? `<span class="badge badge-emerald">المعلم: ${escapeHtml(tName)}</span>` : ''}
                     <span class="badge badge-gold">الفئة: ${escapeHtml(formatTargetRolesBadge(c.targetRoles))}</span>
                     ${canManage ? `<button type="button" class="btn btn-danger btn-sm btn-del-circ" data-id="${c.id}">حذف</button>` : ''}
                   </div>
                 </div>
                 <p style="margin-bottom:6px; white-space:pre-line;">${escapeHtml(c.body)}</p>
                 <small style="color:var(--text-muted);">الناشر: ${escapeHtml(c.publishedBy)} — ${escapeHtml(c.date)}</small>
-              </div>
-            `).join('') : '<p style="text-align:center; color:var(--text-muted);">لا توجد تعاميم أو إعلانات حالياً</p>'}
+              </div>`;
+            }).join('') : '<p style="text-align:center; color:var(--text-muted);">لا توجد تعاميم أو إعلانات حالياً</p>'}
           </div>
         `;
 
         if (canManage) {
+          bindCenterTeacherSelector('circ-target', 'circ-teacher-wrap', 'circ-teacher');
           document.getElementById('cir-pub-form').addEventListener('submit', function (e) {
             e.preventDefault();
             const title = document.getElementById('circ-title').value.trim();
             const selectedRoles = Array.from(el.querySelectorAll('.circ-role-chk:checked')).map((chk) => chk.value);
             if (!selectedRoles.length) return showToast('يرجى اختيار فئة مستهدفة واحدة على الأقل', true);
+            const targetCenterId = document.getElementById('circ-target').value;
+            const targetTeacherId = targetCenterId === 'all' ? 'all' : (document.getElementById('circ-teacher').value || 'all');
             db.circulars.push({
               id: 'circ_' + Date.now(),
               title,
-              targetCenterId: document.getElementById('circ-target').value,
+              targetCenterId,
+              targetTeacherId,
               targetRoles: selectedRoles,
               priority: document.getElementById('circ-priority').value,
               body: document.getElementById('circ-body').value.trim(),
@@ -3465,8 +3506,9 @@
         const msgs = db.publicMessages.filter((m) => {
           if (hasPerm('gm_only') || m.senderId === currentUser.id) return true;
           const centerOk = isGlobal || !m.centerId || m.centerId === 'all' || m.centerId === currentUser.centerId;
+          const teacherOk = !m.targetTeacherId || m.targetTeacherId === 'all' || m.targetTeacherId === currentUser.id;
           const roleOk = matchesRoleTarget(m.targetRoles);
-          return centerOk && roleOk;
+          return centerOk && teacherOk && roleOk;
         }).slice().reverse();
 
         el.innerHTML = `
@@ -3474,13 +3516,17 @@
             <div class="card no-print">
               <div class="card-header"><div class="card-title">إرسال رسالة عامة</div></div>
               <form id="pubmsg-form">
-                <div class="grid-3">
+                <div class="grid-4">
                   <div class="form-group">
                     <label class="form-label">نطاق المركز</label>
                     <select id="pubmsg-center" class="form-control">
                       <option value="all">جميع المراكز</option>
                       ${getScopedCenters().map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
                     </select>
+                  </div>
+                  <div class="form-group" id="pubmsg-teacher-wrap" style="display:none;">
+                    <label class="form-label">المعلم المستهدف</label>
+                    <select id="pubmsg-teacher" class="form-control"><option value="all">جميع معلمي المركز</option></select>
                   </div>
                   <div class="form-group" style="grid-column: span 2;"><label class="form-label">نص الرسالة العامة</label><input type="text" id="pubmsg-body" class="form-control" required /></div>
                 </div>
@@ -3495,32 +3541,39 @@
 
           <div class="card">
             <div class="card-header"><div class="card-title">سجل الرسائل العامة (${msgs.length})</div></div>
-            ${msgs.length ? msgs.map((m) => `
+            ${msgs.length ? msgs.map((m) => {
+              const tName = getTeacherTargetName(m.targetTeacherId);
+              return `
               <div style="border:1px solid var(--border); border-radius:10px; padding:10px 14px; margin-bottom:8px; background:var(--cream); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
                 <div>
                   <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                     <strong>${escapeHtml(m.senderName)}</strong>
                     <span class="badge badge-gold">${m.centerId === 'all' ? 'جميع المراكز' : escapeHtml(getCenterName(m.centerId))}</span>
+                    ${tName ? `<span class="badge badge-emerald">المعلم: ${escapeHtml(tName)}</span>` : ''}
                     <span class="badge badge-emerald">الفئة: ${escapeHtml(formatTargetRolesBadge(m.targetRoles))}</span>
                   </div>
                   <div style="margin-top:4px;">${escapeHtml(m.body)}</div>
                   <small style="color:var(--text-muted);">${escapeHtml(m.date)} ${escapeHtml(m.time || '')}</small>
                 </div>
                 ${(hasPerm('gm_only') || m.senderId === currentUser.id) ? `<button type="button" class="btn btn-danger btn-sm btn-del-pubmsg no-print" data-id="${m.id}">حذف</button>` : ''}
-              </div>
-            `).join('') : '<p style="text-align:center; color:var(--text-muted);">لا توجد رسائل عامة حالياً</p>'}
+              </div>`;
+            }).join('') : '<p style="text-align:center; color:var(--text-muted);">لا توجد رسائل عامة حالياً</p>'}
           </div>
         `;
 
         if (canSend) {
+          bindCenterTeacherSelector('pubmsg-center', 'pubmsg-teacher-wrap', 'pubmsg-teacher');
           document.getElementById('pubmsg-form').addEventListener('submit', function (e) {
             e.preventDefault();
             const selectedRoles = Array.from(el.querySelectorAll('.pubmsg-role-chk:checked')).map((chk) => chk.value);
             if (!selectedRoles.length) return showToast('يرجى اختيار فئة مستهدفة واحدة على الأقل', true);
+            const centerId = document.getElementById('pubmsg-center').value;
+            const targetTeacherId = centerId === 'all' ? 'all' : (document.getElementById('pubmsg-teacher').value || 'all');
             const now = new Date();
             db.publicMessages.push({
               id: 'pm_' + Date.now(),
-              centerId: document.getElementById('pubmsg-center').value,
+              centerId,
+              targetTeacherId,
               targetRoles: selectedRoles,
               body: document.getElementById('pubmsg-body').value.trim(),
               senderId: currentUser.id,
