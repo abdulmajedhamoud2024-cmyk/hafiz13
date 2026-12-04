@@ -3252,10 +3252,35 @@
       // =========================================================================
       // 13C. CIRCULARS & ANNOUNCEMENTS (التعاميم والإعلانات)
       // =========================================================================
+      function renderRoleCheckboxes(prefix) {
+        return Object.entries(ROLE_LABELS).map(([k, lbl]) =>
+          `<label style="display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border:1px solid var(--border); border-radius:999px; background:#fff; font-size:0.82rem; cursor:pointer;">
+            <input type="checkbox" class="${prefix}-role-chk" value="${k}" checked />
+            <span>${escapeHtml(lbl)}</span>
+          </label>`
+        ).join('');
+      }
+
+      function formatTargetRolesBadge(roles) {
+        if (!roles || !roles.length || roles.includes('all') || roles.length === Object.keys(ROLE_LABELS).length) return 'الجميع';
+        return roles.map((r) => ROLE_LABELS[r] || r).join('، ');
+      }
+
+      function matchesRoleTarget(roles) {
+        if (hasPerm('gm_only')) return true;
+        if (!roles || !roles.length || roles.includes('all')) return true;
+        return roles.includes(currentUser.role);
+      }
+
       function renderCirculars(el) {
         const canManage = hasPerm('manage_circulars');
         const isGlobal = isGlobalScopeUser();
-        const visible = db.circulars.filter((c) => isGlobal || !c.targetCenterId || c.targetCenterId === 'all' || c.targetCenterId === currentUser.centerId).slice().reverse();
+        const visible = db.circulars.filter((c) => {
+          if (hasPerm('gm_only')) return true;
+          const centerOk = isGlobal || !c.targetCenterId || c.targetCenterId === 'all' || c.targetCenterId === currentUser.centerId;
+          const roleOk = matchesRoleTarget(c.targetRoles);
+          return (centerOk && roleOk) || c.publishedBy === currentUser.fullName;
+        }).slice().reverse();
 
         el.innerHTML = `
           ${canManage ? `
@@ -3265,9 +3290,9 @@
                 <div class="grid-3">
                   <div class="form-group"><label class="form-label">عنوان التعميم / الإعلان</label><input type="text" id="circ-title" class="form-control" required /></div>
                   <div class="form-group">
-                    <label class="form-label">الجهة المستهدفة</label>
+                    <label class="form-label">المركز المستهدف</label>
                     <select id="circ-target" class="form-control">
-                      <option value="all">جميع المراكز والمستخدمين</option>
+                      <option value="all">جميع المراكز</option>
                       ${db.centers.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
                     </select>
                   </div>
@@ -3275,6 +3300,10 @@
                     <label class="form-label">درجة الأهمية</label>
                     <select id="circ-priority" class="form-control"><option value="مهم">مهم</option><option value="عاجل">عاجل</option><option value="عادي">عادي</option></select>
                   </div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">الفئة المستهدفة (اختر من المدير العام حتى الطالب وولي الأمر)</label>
+                  <div style="display:flex; flex-wrap:wrap; gap:6px;">${renderRoleCheckboxes('circ')}</div>
                 </div>
                 <div class="form-group"><label class="form-label">نص التعميم / الإعلان</label><textarea id="circ-body" class="form-control" rows="3" required></textarea></div>
                 <button type="submit" class="btn btn-primary">نشر التعميم</button>
@@ -3288,9 +3317,10 @@
               <div style="border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:10px; background:var(--cream);">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
                   <strong style="color:var(--emerald); font-size:1rem;">${escapeHtml(c.title)}</strong>
-                  <div style="display:flex; gap:6px; align-items:center;">
+                  <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                     <span class="badge ${c.priority === 'عاجل' ? 'badge-danger' : 'badge-gold'}">${escapeHtml(c.priority)}</span>
-                    <span class="badge badge-emerald">${c.targetCenterId === 'all' ? 'للجميع' : escapeHtml(getCenterName(c.targetCenterId))}</span>
+                    <span class="badge badge-emerald">${c.targetCenterId === 'all' ? 'جميع المراكز' : escapeHtml(getCenterName(c.targetCenterId))}</span>
+                    <span class="badge badge-gold">الفئة: ${escapeHtml(formatTargetRolesBadge(c.targetRoles))}</span>
                     ${canManage ? `<button type="button" class="btn btn-danger btn-sm btn-del-circ" data-id="${c.id}">حذف</button>` : ''}
                   </div>
                 </div>
@@ -3305,10 +3335,13 @@
           document.getElementById('cir-pub-form').addEventListener('submit', function (e) {
             e.preventDefault();
             const title = document.getElementById('circ-title').value.trim();
+            const selectedRoles = Array.from(el.querySelectorAll('.circ-role-chk:checked')).map((chk) => chk.value);
+            if (!selectedRoles.length) return showToast('يرجى اختيار فئة مستهدفة واحدة على الأقل', true);
             db.circulars.push({
               id: 'circ_' + Date.now(),
               title,
               targetCenterId: document.getElementById('circ-target').value,
+              targetRoles: selectedRoles,
               priority: document.getElementById('circ-priority').value,
               body: document.getElementById('circ-body').value.trim(),
               date: new Date().toISOString().split('T')[0],
@@ -3429,7 +3462,12 @@
         const canView = hasPerm('view_public_messages') || canSend;
         if (!canView) return;
         const isGlobal = isGlobalScopeUser();
-        const msgs = db.publicMessages.filter((m) => isGlobal || !m.centerId || m.centerId === 'all' || m.centerId === currentUser.centerId).slice().reverse();
+        const msgs = db.publicMessages.filter((m) => {
+          if (hasPerm('gm_only') || m.senderId === currentUser.id) return true;
+          const centerOk = isGlobal || !m.centerId || m.centerId === 'all' || m.centerId === currentUser.centerId;
+          const roleOk = matchesRoleTarget(m.targetRoles);
+          return centerOk && roleOk;
+        }).slice().reverse();
 
         el.innerHTML = `
           ${canSend ? `
@@ -3438,13 +3476,17 @@
               <form id="pubmsg-form">
                 <div class="grid-3">
                   <div class="form-group">
-                    <label class="form-label">نطاق الرسالة</label>
+                    <label class="form-label">نطاق المركز</label>
                     <select id="pubmsg-center" class="form-control">
-                      <option value="all">عام للجميع</option>
+                      <option value="all">جميع المراكز</option>
                       ${getScopedCenters().map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
                     </select>
                   </div>
                   <div class="form-group" style="grid-column: span 2;"><label class="form-label">نص الرسالة العامة</label><input type="text" id="pubmsg-body" class="form-control" required /></div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">الفئة المستهدفة (من المدير العام حتى الطالب وولي الأمر)</label>
+                  <div style="display:flex; flex-wrap:wrap; gap:6px;">${renderRoleCheckboxes('pubmsg')}</div>
                 </div>
                 <button type="submit" class="btn btn-primary">إرسال الرسالة العامة</button>
               </form>
@@ -3456,7 +3498,11 @@
             ${msgs.length ? msgs.map((m) => `
               <div style="border:1px solid var(--border); border-radius:10px; padding:10px 14px; margin-bottom:8px; background:var(--cream); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
                 <div>
-                  <div><strong>${escapeHtml(m.senderName)}</strong> <span class="badge badge-gold">${m.centerId === 'all' ? 'عام' : escapeHtml(getCenterName(m.centerId))}</span></div>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                    <strong>${escapeHtml(m.senderName)}</strong>
+                    <span class="badge badge-gold">${m.centerId === 'all' ? 'جميع المراكز' : escapeHtml(getCenterName(m.centerId))}</span>
+                    <span class="badge badge-emerald">الفئة: ${escapeHtml(formatTargetRolesBadge(m.targetRoles))}</span>
+                  </div>
                   <div style="margin-top:4px;">${escapeHtml(m.body)}</div>
                   <small style="color:var(--text-muted);">${escapeHtml(m.date)} ${escapeHtml(m.time || '')}</small>
                 </div>
@@ -3469,10 +3515,13 @@
         if (canSend) {
           document.getElementById('pubmsg-form').addEventListener('submit', function (e) {
             e.preventDefault();
+            const selectedRoles = Array.from(el.querySelectorAll('.pubmsg-role-chk:checked')).map((chk) => chk.value);
+            if (!selectedRoles.length) return showToast('يرجى اختيار فئة مستهدفة واحدة على الأقل', true);
             const now = new Date();
             db.publicMessages.push({
               id: 'pm_' + Date.now(),
               centerId: document.getElementById('pubmsg-center').value,
+              targetRoles: selectedRoles,
               body: document.getElementById('pubmsg-body').value.trim(),
               senderId: currentUser.id,
               senderName: currentUser.fullName,
