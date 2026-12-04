@@ -589,6 +589,85 @@
       const REVERSE_SURAHS = [...SURAHS].reverse();
       function getSurahById(id) { return SURAHS[Number(id) - 1] || null; }
 
+      const SURAH_EFF_PAGES = (() => {
+        const pageSurahs = {};
+        for (let p = 1; p <= 604; p++) pageSurahs[p] = [];
+        SURAHS.forEach((s) => {
+          for (let p = s[3]; p <= s[4]; p++) {
+            if (pageSurahs[p]) pageSurahs[p].push(s[0]);
+          }
+        });
+        const effMap = {};
+        SURAHS.forEach((s) => {
+          let eff = 0;
+          for (let p = s[3]; p <= s[4]; p++) {
+            const cnt = (pageSurahs[p] && pageSurahs[p].length) ? pageSurahs[p].length : 1;
+            eff += 1 / cnt;
+          }
+          effMap[s[0]] = eff;
+        });
+        return effMap;
+      })();
+
+      function calculateExactMushafPages(fromSurahId, fromAyah, toSurahId, toAyah) {
+        const sFrom = getSurahById(fromSurahId);
+        const sTo = getSurahById(toSurahId);
+        if (!sFrom || !sTo) return 1;
+        let aFrom = Math.max(1, Math.min(sFrom[2], Number(fromAyah) || 1));
+        let aTo = Math.max(1, Math.min(sTo[2], Number(toAyah) || sTo[2]));
+
+        let pages = 0;
+        if (sFrom[0] === sTo[0]) {
+          if (aTo < aFrom) { const tmp = aFrom; aFrom = aTo; aTo = tmp; }
+          pages = ((aTo - aFrom + 1) / sFrom[2]) * (SURAH_EFF_PAGES[sFrom[0]] || 1);
+        } else {
+          let startS = sFrom, startA = aFrom, endS = sTo, endA = aTo;
+          if (sFrom[0] > sTo[0]) {
+            startS = sTo; startA = aTo; endS = sFrom; endA = aFrom;
+          }
+          pages += ((startS[2] - startA + 1) / startS[2]) * (SURAH_EFF_PAGES[startS[0]] || 1);
+          for (let sid = startS[0] + 1; sid < endS[0]; sid++) {
+            pages += (SURAH_EFF_PAGES[sid] || 1);
+          }
+          pages += (endA / endS[2]) * (SURAH_EFF_PAGES[endS[0]] || 1);
+        }
+        return Math.max(0.1, Math.round(pages * 100) / 100);
+      }
+
+      function bindAutoPageCalc(prefix) {
+        const fsEl = document.getElementById(prefix + '-from-surah');
+        const tsEl = document.getElementById(prefix + '-to-surah');
+        const faEl = document.getElementById(prefix + '-from');
+        const taEl = document.getElementById(prefix + '-to');
+        const pgEl = document.getElementById(prefix + '-pages');
+        const hintEl = document.getElementById(prefix + '-pages-hint');
+        if (!fsEl || !tsEl || !faEl || !taEl || !pgEl) return;
+
+        function recalc(applyToInput) {
+          const sFrom = getSurahById(fsEl.value);
+          const sTo = getSurahById(tsEl.value);
+          if (sFrom) faEl.max = sFrom[2];
+          if (sTo) taEl.max = sTo[2];
+          const exact = calculateExactMushafPages(fsEl.value, faEl.value, tsEl.value, taEl.value);
+          if (applyToInput) pgEl.value = exact;
+          if (hintEl) hintEl.textContent = 'الحساب الدقيق: ' + exact + ' صفحة (قابل للتعديل)';
+        }
+
+        fsEl.addEventListener('change', () => {
+          const sFrom = getSurahById(fsEl.value);
+          if (sFrom && Number(faEl.value) > sFrom[2]) faEl.value = 1;
+          recalc(true);
+        });
+        tsEl.addEventListener('change', () => {
+          const sTo = getSurahById(tsEl.value);
+          if (sTo && Number(taEl.value) > sTo[2]) taEl.value = sTo[2];
+          recalc(true);
+        });
+        faEl.addEventListener('input', () => recalc(true));
+        taEl.addEventListener('input', () => recalc(true));
+        recalc(true);
+      }
+
       // =========================================================================
       // 2. STORAGE, SESSION PERSISTENCE & INSTITUTIONAL PERMISSIONS
       // =========================================================================
@@ -2302,7 +2381,7 @@
                 <div class="grid-4">
                   <div class="form-group"><label class="form-label">من آية</label><input type="number" id="nm-from" class="form-control" min="1" value="1" required /></div>
                   <div class="form-group"><label class="form-label">إلى آية</label><input type="number" id="nm-to" class="form-control" min="1" value="6" required /></div>
-                  <div class="form-group"><label class="form-label">عدد الصفحات</label><input type="number" id="nm-pages" class="form-control" min="0.5" step="0.5" value="1" required /></div>
+                  <div class="form-group"><label class="form-label">عدد الصفحات (تلقائي / يدوي)</label><input type="number" id="nm-pages" class="form-control" min="0.1" step="any" value="1" required /><small id="nm-pages-hint" style="display:block; margin-top:4px; color:var(--emerald-light); font-size:0.78rem;"></small></div>
                   <div class="form-group"><label class="form-label">التقدير</label><select id="nm-grade" class="form-control"><option>ممتاز</option><option>جيد جداً</option><option>جيد</option><option>يحتاج إعادة</option></select></div>
                   <div class="form-group"><label class="form-label">التاريخ</label><input type="date" id="nm-date" class="form-control" value="${new Date().toISOString().split('T')[0]}" required /></div>
                   <div class="form-group"><label class="form-label">الوقت</label><input type="time" id="nm-time" class="form-control" value="${new Date().toTimeString().slice(0,5)}" required /></div>
@@ -2316,7 +2395,7 @@
           <div class="card">
             <div class="card-header">
               <div class="card-title">سجل الحفظ الجديد المزمن (${records.length})</div>
-              <span class="badge badge-gold">إجمالي الصفحات: ${records.reduce((s, r) => s + Number(r.pages || 0), 0)}</span>
+              <span class="badge badge-gold">إجمالي الصفحات: ${Number(records.reduce((s, r) => s + Number(r.pages || 0), 0).toFixed(2))}</span>
             </div>
             <div class="table-responsive">
               <table>
@@ -2341,6 +2420,7 @@
         `;
 
         if (canRecord) {
+          bindAutoPageCalc('nm');
           document.getElementById('nm-form').addEventListener('submit', function (e) {
             e.preventDefault();
             const stuId = document.getElementById('nm-stu').value;
@@ -2396,7 +2476,7 @@
                 <div class="grid-4">
                   <div class="form-group"><label class="form-label">من آية</label><input type="number" id="rs-from" class="form-control" min="1" value="1" required /></div>
                   <div class="form-group"><label class="form-label">إلى آية</label><input type="number" id="rs-to" class="form-control" min="1" value="6" required /></div>
-                  <div class="form-group"><label class="form-label">عدد الصفحات</label><input type="number" id="rs-pages" class="form-control" min="0.5" step="0.5" value="2" required /></div>
+                  <div class="form-group"><label class="form-label">عدد الصفحات (تلقائي / يدوي)</label><input type="number" id="rs-pages" class="form-control" min="0.1" step="any" value="1" required /><small id="rs-pages-hint" style="display:block; margin-top:4px; color:var(--emerald-light); font-size:0.78rem;"></small></div>
                   <div class="form-group"><label class="form-label">التقدير</label><select id="rs-grade" class="form-control"><option>ممتاز</option><option>جيد جداً</option><option>جيد</option><option>يحتاج إعادة</option></select></div>
                   <div class="form-group"><label class="form-label">التاريخ</label><input type="date" id="rs-date" class="form-control" value="${new Date().toISOString().split('T')[0]}" required /></div>
                   <div class="form-group"><label class="form-label">الوقت</label><input type="time" id="rs-time" class="form-control" value="${new Date().toTimeString().slice(0,5)}" required /></div>
@@ -2410,7 +2490,7 @@
           <div class="card">
             <div class="card-header">
               <div class="card-title">سجل المراجعة (${records.length})</div>
-              <span class="badge badge-gold">إجمالي الصفحات: ${records.reduce((s, r) => s + Number(r.pages || 0), 0)}</span>
+              <span class="badge badge-gold">إجمالي الصفحات: ${Number(records.reduce((s, r) => s + Number(r.pages || 0), 0).toFixed(2))}</span>
             </div>
             <div class="table-responsive">
               <table>
@@ -2435,6 +2515,7 @@
         `;
 
         if (canRecord) {
+          bindAutoPageCalc('rs');
           document.getElementById('rs-form').addEventListener('submit', function (e) {
             e.preventDefault();
             const stuId = document.getElementById('rs-stu').value;
@@ -2492,7 +2573,7 @@
                 <div class="grid-4">
                   <div class="form-group"><label class="form-label">من آية</label><input type="number" id="ts-from" class="form-control" min="1" value="1" required /></div>
                   <div class="form-group"><label class="form-label">إلى آية</label><input type="number" id="ts-to" class="form-control" min="1" value="6" required /></div>
-                  <div class="form-group"><label class="form-label">عدد الصفحات</label><input type="number" id="ts-pages" class="form-control" min="0.5" step="0.5" value="2" required /></div>
+                  <div class="form-group"><label class="form-label">عدد الصفحات (تلقائي / يدوي)</label><input type="number" id="ts-pages" class="form-control" min="0.1" step="any" value="1" required /><small id="ts-pages-hint" style="display:block; margin-top:4px; color:var(--emerald-light); font-size:0.78rem;"></small></div>
                   <div class="form-group"><label class="form-label">التقدير</label><select id="ts-grade" class="form-control"><option>ممتاز</option><option>جيد جداً</option><option>جيد</option><option>يحتاج إعادة</option></select></div>
                   <div class="form-group"><label class="form-label">التاريخ</label><input type="date" id="ts-date" class="form-control" value="${new Date().toISOString().split('T')[0]}" required /></div>
                   <div class="form-group"><label class="form-label">الوقت</label><input type="time" id="ts-time" class="form-control" value="${new Date().toTimeString().slice(0,5)}" required /></div>
@@ -2506,7 +2587,7 @@
           <div class="card">
             <div class="card-header">
               <div class="card-title">سجل التثبيت والسرد (${records.length})</div>
-              <span class="badge badge-gold">إجمالي الصفحات: ${records.reduce((s, r) => s + Number(r.pages || 0), 0)}</span>
+              <span class="badge badge-gold">إجمالي الصفحات: ${Number(records.reduce((s, r) => s + Number(r.pages || 0), 0).toFixed(2))}</span>
             </div>
             <div class="table-responsive">
               <table>
@@ -2532,6 +2613,7 @@
         `;
 
         if (canRecord) {
+          bindAutoPageCalc('ts');
           document.getElementById('ts-form').addEventListener('submit', function (e) {
             e.preventDefault();
             const stuId = document.getElementById('ts-stu').value;
@@ -2824,7 +2906,7 @@
               const sa = pAtt.filter((x) => x.studentId === s.id);
               const sg = pGr.filter((x) => x.studentId === s.id);
 
-              const totalPages = sm.reduce((a, b) => a + Number(b.pages || 0), 0);
+              const totalPages = Number(sm.reduce((a, b) => a + Number(b.pages || 0), 0).toFixed(2));
               const juzCount = (totalPages / 20).toFixed(2);
               const surahList = sm.map((m) => getSurahById(m.surahId)).filter(Boolean);
               const surahRange = surahList.length
@@ -2848,7 +2930,7 @@
                 surahRange,
                 juzCount + ' جزء',
                 totalPages + ' صفحة',
-                sr.reduce((a, b) => a + Number(b.pages || 0), 0) + ' صفحة',
+                Number(sr.reduce((a, b) => a + Number(b.pages || 0), 0).toFixed(2)) + ' صفحة',
                 absBreakdown,
                 gm ? gm.mem : '-',
                 gm ? gm.rev : '-',
