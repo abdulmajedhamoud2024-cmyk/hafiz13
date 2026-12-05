@@ -878,13 +878,13 @@
           return PERMISSION_DEFS.reduce((acc, p) => { acc[p.key] = true; return acc; }, {});
         }
         if (role === 'center_manager') {
-          return { add_students: true, delete_students: false, manage_circles: true, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: true, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_plans: false, manage_settings: false };
+          return { add_students: true, delete_students: false, manage_circles: true, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: true, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_plans: true, manage_settings: false };
         }
         if (role === 'supervisor') {
-          return { add_students: true, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: false, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_plans: false, manage_settings: false };
+          return { add_students: true, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: false, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_plans: true, manage_settings: false };
         }
         if (role === 'teacher') {
-          return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: true, record_review_sard: true, record_attendance: true, view_reports: true, manage_grades: true, manage_tasks: false, manage_trash: false, manage_centers: false, manage_teachers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_plans: false, manage_settings: false };
+          return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: true, record_review_sard: true, record_attendance: true, view_reports: true, manage_grades: true, manage_tasks: false, manage_trash: false, manage_centers: false, manage_teachers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_plans: true, manage_settings: false };
         }
         return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: false, manage_grades: false, manage_tasks: false, manage_trash: false, manage_centers: false, manage_teachers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: false, send_public_messages: false, use_private_messages: false, manage_plans: false, manage_settings: false };
       }
@@ -3132,7 +3132,7 @@
       function applyPrintOrientation(orientChoice, reportType) {
         let resolved = orientChoice;
         if (resolved === 'auto') {
-          resolved = (reportType === 'summary' || reportType === 'grades') ? 'landscape' : 'portrait';
+          resolved = (reportType === 'summary' || reportType === 'grades' || reportType === 'plans') ? 'landscape' : 'portrait';
         }
         let styleEl = document.getElementById('dynamic-print-style');
         if (!styleEl) {
@@ -3189,6 +3189,7 @@
                   <option value="review_sard">تقرير المراجعة</option>
                   <option value="tathbit_sard">تقرير التثبيت والسرد</option>
                   <option value="attendance">تقرير الحضور والغياب وأنواعه</option>
+                  <option value="plans">تقرير الخطط (السنوية والنصفية والربعية والشهرية والأسبوعية)</option>
                 </select>
               </div>
               <div class="form-group">
@@ -3310,9 +3311,42 @@
           const pRev = revSards.filter((m) => stuIds.has(m.studentId) && inPeriod(m.date, period));
           const pAtt = atts.filter((a) => stuIds.has(a.studentId) && inPeriod(a.date, period));
           const pGr = grades.filter((g) => stuIds.has(g.studentId) && inPeriod(g.date, period));
+          const allPlans = (db.plans || []).filter((p) => {
+            if (!isGlobal && p.centerId && p.centerId !== currentUser.centerId) return false;
+            if (isTeacherWithCircle && p.circleName && p.circleName !== currentUser.circleName) return false;
+            if (scope === 'center' && centerFilter !== 'all' && p.centerId && p.centerId !== centerFilter) return false;
+            if (scope === 'circle') {
+              if (centerFilter !== 'all' && p.centerId && p.centerId !== centerFilter) return false;
+              if (circleFilter && p.circleName && p.circleName !== circleFilter) return false;
+              if (p.studentId && !stuIds.has(p.studentId)) return false;
+            }
+            if (scope === 'student' && studentFilter) {
+              const stObj = students.find((x) => x.id === studentFilter);
+              if (p.studentId && p.studentId !== studentFilter) return false;
+              if (!p.studentId && stObj) {
+                if (p.circleName && p.circleName !== stObj.circleName) return false;
+                if (p.centerId && p.centerId !== stObj.centerId) return false;
+              }
+            }
+            if (period !== 'all') {
+              const matchStart = inPeriod(p.startDate, period);
+              const matchEnd = inPeriod(p.endDate, period);
+              if (!matchStart && !matchEnd) return false;
+            }
+            return true;
+          });
+          function getStudentPlansText(stu) {
+            const matched = allPlans.filter((p) =>
+              p.studentId === stu.id ||
+              (!p.studentId && p.circleName === stu.circleName && (!p.centerId || p.centerId === stu.centerId)) ||
+              (!p.studentId && !p.circleName && (!p.centerId || p.centerId === stu.centerId))
+            );
+            if (!matched.length) return 'لا توجد خطط';
+            return matched.map((p) => p.periodType + ' (' + p.domain + ': ' + p.pages + 'ص - ' + (p.status || 'نشطة') + ')').join(' | ');
+          }
 
           if (type === 'summary') {
-            currentHeaders = ['الرقم', 'اسم الطالب', 'المركز والحلقة', 'نطاق الحفظ (من سورة ← إلى سورة)', 'الأجزاء', 'الصفحات', 'المراجعة (ص)', 'أيام الغياب ونوعه', 'الحفظ (80)', 'المراجعة (70)', 'التلاوة (20)', 'الأداء (10)', 'الحضور (10)', 'السلوك (5)', 'الدروس (5)', 'المجموع (200)', 'المعدل', 'التقدير'];
+            currentHeaders = ['الرقم', 'اسم الطالب', 'المركز والحلقة', 'نطاق الحفظ (من سورة ← إلى سورة)', 'الأجزاء', 'الصفحات', 'المراجعة (ص)', 'الخطط المعتمدة', 'أيام الغياب ونوعه', 'الحفظ (80)', 'المراجعة (70)', 'التلاوة (20)', 'الأداء (10)', 'الحضور (10)', 'السلوك (5)', 'الدروس (5)', 'المجموع (200)', 'المعدل', 'التقدير'];
             currentRows = filteredStu.map((s) => {
               const sm = pNew.filter((x) => x.studentId === s.id);
               const sr = pRev.filter((x) => x.studentId === s.id);
@@ -3341,6 +3375,7 @@
                 juzCount + ' جزء',
                 totalPages + ' صفحة',
                 Number((calculateUniqueCoveredPages(sr.filter((x) => !x.kind || x.kind === 'مراجعة')) + calculateUniqueCoveredPages(sr.filter((x) => x.kind && x.kind !== 'مراجعة'))).toFixed(2)) + ' صفحة',
+                getStudentPlansText(s),
                 absBreakdown,
                 gm ? gm.mem : '-',
                 gm ? gm.rev : '-',
@@ -3369,6 +3404,16 @@
           } else if (type === 'tathbit_sard') {
             currentHeaders = ['التاريخ', 'النوع', 'الطالب', 'من سورة ← إلى سورة', 'الآيات', 'الصفحات', 'التقدير', 'المسجل'];
             currentRows = pRev.filter((m) => m.kind && m.kind !== 'مراجعة').map((m) => [m.date, m.kind, getStudentName(m.studentId), formatSurahRangeText(m), m.fromAyah + ' - ' + m.toAyah, m.pages, m.grade, m.recordedBy]);
+          } else if (type === 'plans') {
+            currentHeaders = ['الفترة', 'المجال', 'عنوان الخطة', 'النطاق المستهدف', 'من سورة ← إلى سورة', 'الصفحات', 'من تاريخ', 'إلى تاريخ', 'الحالة', 'المُعد'];
+            currentRows = allPlans.map((p) => {
+              const cName = p.centerId ? getCenterName(p.centerId) : 'جميع المراكز';
+              const stuName = p.studentId ? getStudentName(p.studentId) : (p.circleName ? cName + ' - ' + p.circleName : cName);
+              const sFrom = getSurahById(p.fromSurahId);
+              const sTo = getSurahById(p.toSurahId);
+              const rangeTxt = (sFrom ? sFrom[0] + '. ' + sFrom[1] : p.fromSurahId) + ' (' + p.fromAyah + ') ← ' + (sTo ? sTo[0] + '. ' + sTo[1] : p.toSurahId) + ' (' + p.toAyah + ')';
+              return [p.periodType, p.domain, p.title, stuName, rangeTxt, p.pages + ' صفحة', p.startDate, p.endDate, p.status || 'نشطة', p.createdBy || '-'];
+            });
           } else {
             currentHeaders = ['التاريخ', 'الطالب', 'نوع الحضور / الغياب', 'سبب الغياب', 'المسجل'];
             currentRows = pAtt.map((a) => [a.date, getStudentName(a.studentId), a.status, a.reason || '-', a.recordedBy]);
@@ -3386,6 +3431,32 @@
                 <tbody>${currentRows.length ? currentRows.map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${currentHeaders.length}" style="text-align:center;">لا توجد بيانات في هذه الفترة</td></tr>`}</tbody>
               </table>
             </div>
+            ${type !== 'plans' && allPlans.length ? `
+              <div style="margin-top:16px; padding-top:12px; border-top:1px solid var(--border);">
+                <div style="font-weight:700; color:var(--emerald); margin-bottom:8px;">الخطط المرتبطة بنطاق التقرير (${allPlans.length})</div>
+                <div class="table-responsive">
+                  <table>
+                    <thead><tr><th>الفترة</th><th>المجال</th><th>العنوان</th><th>من سورة ← إلى سورة</th><th>الصفحات</th><th>المدة</th><th>الحالة</th></tr></thead>
+                    <tbody>
+                      ${allPlans.map((p) => {
+                        const sFrom = getSurahById(p.fromSurahId);
+                        const sTo = getSurahById(p.toSurahId);
+                        const rangeTxt = (sFrom ? sFrom[0] + '. ' + sFrom[1] : p.fromSurahId) + ' (' + p.fromAyah + ') ← ' + (sTo ? sTo[0] + '. ' + sTo[1] : p.toSurahId) + ' (' + p.toAyah + ')';
+                        return `<tr>
+                          <td><span class="badge badge-gold">${escapeHtml(p.periodType)}</span></td>
+                          <td>${escapeHtml(p.domain)}</td>
+                          <td><strong>${escapeHtml(p.title)}</strong></td>
+                          <td>${escapeHtml(rangeTxt)}</td>
+                          <td>${p.pages} ص</td>
+                          <td>${escapeHtml(p.startDate)} ← ${escapeHtml(p.endDate)}</td>
+                          <td><span class="badge ${p.status === 'مكتملة' ? 'badge-success' : 'badge-gold'}">${escapeHtml(p.status || 'نشطة')}</span></td>
+                        </tr>`;
+                      }).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ` : ''}
           `;
         }
 
@@ -4277,7 +4348,13 @@
         const circleSel = document.getElementById('pl-circle');
         function refreshPlanCircles() {
           const cid = centerSel.value;
-          const circles = (db.circleDetails || []).filter((c) => !cid || c.centerId === cid);
+          let circles = (db.circleDetails || []).filter((c) => !cid || c.centerId === cid);
+          if (currentUser.role === 'teacher' && currentUser.circleName) {
+            circles = circles.filter((c) => c.name === currentUser.circleName);
+            circleSel.innerHTML = circles.map((c) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('') ||
+              `<option value="${escapeHtml(currentUser.circleName)}">${escapeHtml(currentUser.circleName)}</option>`;
+            return;
+          }
           circleSel.innerHTML = '<option value="">جميع الحلقات</option>' +
             circles.map((c) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
         }
