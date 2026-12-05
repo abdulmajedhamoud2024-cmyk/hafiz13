@@ -734,6 +734,53 @@
         return Math.max(0.1, Math.round(pages * 100) / 100);
       }
 
+      function calculateTargetEndFromPages(fromSurahId, fromAyah, targetPages, direction) {
+        const fs = Number(fromSurahId) || 1;
+        const sFrom = getSurahById(fs);
+        if (!sFrom) return { toSurahId: fs, toAyah: 1 };
+        const aFrom = Math.max(1, Math.min(sFrom[2], Number(fromAyah) || 1));
+        const pages = Math.max(0.1, Number(targetPages) || 1);
+        const effF = SURAH_EFF_PAGES[fs] || 1;
+
+        if (direction === 'desc') {
+          const startPos = SURAH_OFFSETS.end[fs] - ((aFrom - 1) / sFrom[2]) * effF;
+          const targetPos = Math.max(0, startPos - pages);
+          let targetSurah = SURAHS[0];
+          for (let i = SURAHS.length - 1; i >= 0; i--) {
+            const s = SURAHS[i];
+            if (targetPos >= SURAH_OFFSETS.start[s[0]] - 1e-6 && targetPos <= SURAH_OFFSETS.end[s[0]] + 1e-6) {
+              targetSurah = s;
+              break;
+            }
+          }
+          const effT = SURAH_EFF_PAGES[targetSurah[0]] || 1;
+          const coveredFromEnd = Math.max(0, SURAH_OFFSETS.end[targetSurah[0]] - targetPos);
+          let toAyah = Math.round((coveredFromEnd / effT) * targetSurah[2]);
+          if (targetSurah[0] === fs) {
+            const fracFromStart = (SURAH_OFFSETS.end[fs] - targetPos) / effF;
+            toAyah = Math.max(aFrom, Math.min(targetSurah[2], Math.round(fracFromStart * targetSurah[2])));
+          } else {
+            toAyah = Math.max(1, Math.min(targetSurah[2], toAyah || targetSurah[2]));
+          }
+          return { toSurahId: targetSurah[0], toAyah };
+        } else {
+          const startPos = SURAH_OFFSETS.start[fs] + ((aFrom - 1) / sFrom[2]) * effF;
+          const targetPos = Math.min(SURAH_OFFSETS.end[114], startPos + pages);
+          let targetSurah = SURAHS[SURAHS.length - 1];
+          for (let i = 0; i < SURAHS.length; i++) {
+            const s = SURAHS[i];
+            if (targetPos >= SURAH_OFFSETS.start[s[0]] - 1e-6 && targetPos <= SURAH_OFFSETS.end[s[0]] + 1e-6) {
+              targetSurah = s;
+              break;
+            }
+          }
+          const effT = SURAH_EFF_PAGES[targetSurah[0]] || 1;
+          const frac = Math.max(0, Math.min(1, (targetPos - SURAH_OFFSETS.start[targetSurah[0]]) / effT));
+          const toAyah = Math.max(1, Math.min(targetSurah[2], Math.round(frac * targetSurah[2]) || 1));
+          return { toSurahId: targetSurah[0], toAyah };
+        }
+      }
+
       function bindAutoPageCalc(prefix) {
         const fsEl = document.getElementById(prefix + '-from-surah');
         const tsEl = document.getElementById(prefix + '-to-surah');
@@ -801,7 +848,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.2.0';
+      const APP_VERSION = '4.3.0';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -822,7 +869,8 @@
         { key: 'view_public_messages', label: 'عرض الرسائل العامة' },
         { key: 'send_public_messages', label: 'إرسال الرسائل العامة' },
         { key: 'use_private_messages', label: 'الرسائل الخاصة بين المستخدمين' },
-        { key: 'manage_settings', label: 'إدارة الإعدادات (وإيقاف التطبيق)' }
+        { key: 'manage_plans', label: 'إدارة الخطط (سنوية/نصفية/ربعية/شهرية/أسبوعية)' },
+        { key: 'manage_settings', label: 'إدارة الإعدادات (وإيقاف التطبيق والمستخدمين)' }
       ];
 
       function defaultPermsForRole(role) {
@@ -830,15 +878,15 @@
           return PERMISSION_DEFS.reduce((acc, p) => { acc[p.key] = true; return acc; }, {});
         }
         if (role === 'center_manager') {
-          return { add_students: true, delete_students: false, manage_circles: true, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: true, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_settings: false };
+          return { add_students: true, delete_students: false, manage_circles: true, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: true, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_plans: false, manage_settings: false };
         }
         if (role === 'supervisor') {
-          return { add_students: true, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: false, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_settings: false };
+          return { add_students: true, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: false, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_plans: false, manage_settings: false };
         }
         if (role === 'teacher') {
-          return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: true, record_review_sard: true, record_attendance: true, view_reports: true, manage_grades: true, manage_tasks: false, manage_trash: false, manage_centers: false, manage_teachers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_settings: false };
+          return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: true, record_review_sard: true, record_attendance: true, view_reports: true, manage_grades: true, manage_tasks: false, manage_trash: false, manage_centers: false, manage_teachers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_plans: false, manage_settings: false };
         }
-        return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: false, manage_grades: false, manage_tasks: false, manage_trash: false, manage_centers: false, manage_teachers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: false, send_public_messages: false, use_private_messages: false, manage_settings: false };
+        return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: false, manage_grades: false, manage_tasks: false, manage_trash: false, manage_centers: false, manage_teachers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: false, send_public_messages: false, use_private_messages: false, manage_plans: false, manage_settings: false };
       }
 
       const ATTENDANCE_STATUSES = ['حاضر', 'غائب', 'غائب بعذر', 'متأخر', 'مستأذن'];
@@ -875,6 +923,8 @@
           suggestions: [],
           publicMessages: [],
           privateMessages: [],
+          plans: [],
+          appUpdates: [],
           // ONLY the General Manager account exists initially. No default demo user passwords.
           users: [
             {
@@ -936,6 +986,8 @@
           if (!parsed.suggestions) parsed.suggestions = [];
           if (!parsed.publicMessages) parsed.publicMessages = [];
           if (!parsed.privateMessages) parsed.privateMessages = [];
+          if (!parsed.plans) parsed.plans = [];
+          if (!parsed.appUpdates) parsed.appUpdates = [];
           if (!parsed.circleDetails) {
             parsed.circleDetails = [];
             (parsed.centers || []).forEach((c) => {
@@ -991,6 +1043,8 @@
             if (!remote.suggestions) remote.suggestions = [];
             if (!remote.publicMessages) remote.publicMessages = [];
             if (!remote.privateMessages) remote.privateMessages = [];
+            if (!remote.plans) remote.plans = [];
+            if (!remote.appUpdates) remote.appUpdates = [];
             if (!remote.circleDetails) remote.circleDetails = [];
 
             const changed = JSON.stringify(remote) !== JSON.stringify(db);
@@ -1004,7 +1058,8 @@
             renderBranding();
             if (currentUser) {
               const updatedUser = db.users.find((u) => u.id === currentUser.id);
-              if (updatedUser && updatedUser.active !== false) {
+              const suspCheck = updatedUser ? isUserSuspended(updatedUser) : { suspended: true };
+              if (updatedUser && !suspCheck.suspended) {
                 currentUser = updatedUser;
                 const modalOpen = !document.getElementById('modal-root').classList.contains('hidden');
                 const activeTag = document.activeElement ? document.activeElement.tagName : '';
@@ -1015,6 +1070,12 @@
                   renderNav();
                   renderActiveView();
                 }
+              } else {
+                currentUser = null;
+                clearSession();
+                document.getElementById('app-shell').classList.add('hidden');
+                document.getElementById('login-screen').classList.remove('hidden');
+                showToast('تم إيقاف حسابك من قبل الإدارة العامة', true);
               }
             }
             if (!silent) showToast('تمت المزامنة مع السحابة (Firebase) بنجاح');
@@ -1188,6 +1249,33 @@
         try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
       }
 
+      function isUserSuspended(u) {
+        if (!u) return { suspended: false };
+        if (u.active !== false) return { suspended: false };
+        if (u.suspendType === 'temporary' && u.suspendedUntil) {
+          const today = new Date().toISOString().split('T')[0];
+          if (today > u.suspendedUntil) {
+            u.active = true;
+            u.suspendType = '';
+            u.suspendedUntil = '';
+            u.suspendReason = '';
+            u.suspendedAt = '';
+            saveDB();
+            return { suspended: false };
+          }
+          return { suspended: true, type: 'temporary', until: u.suspendedUntil, reason: u.suspendReason || '' };
+        }
+        return { suspended: true, type: 'permanent', until: '', reason: u.suspendReason || '' };
+      }
+
+      function formatSuspensionNotice(susp) {
+        let msg = susp.type === 'temporary'
+          ? 'هذا الحساب موقوف مؤقتاً من قبل الإدارة العامة حتى تاريخ ' + susp.until
+          : 'هذا الحساب موقوف بشكل دائم من قبل الإدارة العامة';
+        if (susp.reason) msg += ' — السبب: ' + susp.reason;
+        return msg;
+      }
+
       function checkMaintenanceLock(user) {
         const isMaint = !!(db.settings && db.settings.maintenanceMode);
         const maintEl = document.getElementById('maintenance-screen');
@@ -1223,8 +1311,9 @@
           const raw = localStorage.getItem(SESSION_KEY);
           if (!raw) return;
           const sess = JSON.parse(raw);
-          const user = db.users.find((u) => u.id === sess.userId && u.active !== false);
-          if (user) {
+          const user = db.users.find((u) => u.id === sess.userId);
+          const susp = user ? isUserSuspended(user) : { suspended: true };
+          if (user && !susp.suspended) {
             enterApp(user, sess.activeTab || 'dashboard');
           } else {
             clearSession();
@@ -1247,8 +1336,9 @@
           logOperation('محاولة دخول فاشلة', 'اسم المستخدم: ' + uname);
           return;
         }
-        if (found.active === false) {
-          errEl.textContent = 'هذا الحساب موقوف حالياً من قبل الإدارة العامة';
+        const susp = isUserSuspended(found);
+        if (susp.suspended) {
+          errEl.textContent = formatSuspensionNotice(susp);
           errEl.classList.remove('hidden');
           return;
         }
@@ -1360,9 +1450,10 @@
           });
           const matchedId = bufToB64Url(assertion.rawId);
           const entry = store.find((x) => x.credId === matchedId);
-          const user = entry ? db.users.find((u) => u.id === entry.userId && u.active !== false) : null;
-          if (!user) {
-            showToast('لم يتم التعرف على البصمة أو الحساب موقوف', true);
+          const user = entry ? db.users.find((u) => u.id === entry.userId) : null;
+          const susp = user ? isUserSuspended(user) : null;
+          if (!user || (susp && susp.suspended)) {
+            showToast(susp && susp.suspended ? formatSuspensionNotice(susp) : 'لم يتم التعرف على البصمة', true);
             return;
           }
           enterApp(user, 'dashboard');
@@ -1381,6 +1472,7 @@
           { id: 'dashboard', label: 'لوحة التحكم', show: true },
           { id: 'parent_portal', label: 'متابعة ولي الأمر', show: currentUser.role === 'parent' || hasPerm('gm_only') },
           { id: 'tasks', label: 'قائمة المهام', show: true },
+          { id: 'plans', label: 'الخطط', show: hasPerm('manage_plans') },
           { id: 'centers', label: 'إدارة المراكز', show: hasPerm('manage_centers') },
           { id: 'teachers', label: 'إدارة المعلمين', show: hasPerm('manage_teachers') },
           { id: 'circles', label: 'الحلقات القرآنية', show: hasPerm('manage_circles') || (currentUser.role !== 'student' && currentUser.role !== 'parent') },
@@ -1399,6 +1491,7 @@
           { id: 'public_messages', label: 'الرسائل العامة', show: hasPerm('view_public_messages') || hasPerm('send_public_messages') },
           { id: 'private_messages', label: 'الرسائل الخاصة', show: hasPerm('use_private_messages') },
           { id: 'audit', label: 'سجل العمليات', show: hasPerm('gm_only') },
+          { id: 'updates', label: 'التطوير والتحديث', show: hasPerm('gm_only') },
           { id: 'settings', label: 'الإعدادات والحساب', show: true }
         ];
         return items.filter((i) => i.show);
@@ -1442,6 +1535,7 @@
           dashboard: 'لوحة التحكم المؤسسية',
           parent_portal: 'بوابة ولي الأمر لمتابعة الطالب',
           tasks: 'قائمة المهام والمتابعة',
+          plans: 'إدارة الخطط (سنوية / نصفية / ربعية / شهرية / أسبوعية)',
           centers: 'إدارة المراكز القرآنية',
           teachers: 'إدارة المعلمين والهيئة التعليمية',
           grades: 'الدرجات الشهرية والربعية',
@@ -1460,6 +1554,7 @@
           public_messages: 'الرسائل العامة',
           private_messages: 'الرسائل الخاصة بين المستخدمين',
           audit: 'سجل العمليات والرقابة (للمدير العام)',
+          updates: 'التطوير والتحديث وإدارة الإصدارات (للمدير العام)',
           settings: 'الإعدادات والصلاحيات والحساب'
         };
         document.getElementById('page-title').textContent = titles[activeTab] || 'رفيق الحافظ V4';
@@ -1486,6 +1581,7 @@
         else if (activeTab === 'grades') renderGrades(el);
         else if (activeTab === 'trash') renderTrash(el);
         else if (activeTab === 'tasks') renderTasks(el);
+        else if (activeTab === 'plans') renderPlans(el);
         else if (activeTab === 'centers') renderCenters(el);
         else if (activeTab === 'teachers') renderTeachers(el);
         else if (activeTab === 'circles') renderCircles(el);
@@ -1502,6 +1598,7 @@
         else if (activeTab === 'public_messages') renderPublicMessages(el);
         else if (activeTab === 'private_messages') renderPrivateMessages(el);
         else if (activeTab === 'audit') renderAuditLog(el);
+        else if (activeTab === 'updates') renderUpdates(el);
         else if (activeTab === 'settings') renderSettings(el);
       }
 
@@ -1819,7 +1916,7 @@
       function renderTrash(el) {
         if (!hasPerm('manage_trash')) return;
         const items = db.trash.slice().reverse();
-        const typeNames = { center: 'مركز قرآني', student: 'طالب', user: 'مستخدم', task: 'مهمة', circle: 'حلقة قرآنية', registration: 'ملف تسجيل', grade: 'درجة تقييم', teacher: 'معلم' };
+        const typeNames = { center: 'مركز قرآني', student: 'طالب', user: 'مستخدم', task: 'مهمة', plan: 'خطة', circle: 'حلقة قرآنية', registration: 'ملف تسجيل', grade: 'درجة تقييم', teacher: 'معلم' };
 
         el.innerHTML = `
           <div class="card">
@@ -1867,6 +1964,7 @@
           else if (item.itemType === 'student') db.students.push(item.data);
           else if (item.itemType === 'user') db.users.push(item.data);
           else if (item.itemType === 'task') db.tasks.push(item.data);
+          else if (item.itemType === 'plan') db.plans.push(item.data);
           else if (item.itemType === 'registration') db.registrations.push(item.data);
           else if (item.itemType === 'grade') db.grades.push(item.data);
           else if (item.itemType === 'teacher') db.teachers.push(item.data);
@@ -4012,6 +4110,473 @@
       // =========================================================================
       // 15. SETTINGS, COVER IMAGE, USER CRUD & DYNAMIC PERMISSIONS
       // =========================================================================
+      // =========================================================================
+      // 14B. PLANS MODULE (بند الخطط: سنوية / نصفية / ربعية / شهرية / أسبوعية)
+      // =========================================================================
+      function renderPlans(el) {
+        if (!hasPerm('manage_plans')) {
+          el.innerHTML = '<div class="card"><p>لا تملك صلاحية الوصول إلى بند الخطط. يتيحها المدير العام من الإعدادات.</p></div>';
+          return;
+        }
+        const scopedCenters = getScopedCenters();
+        const scopedStudents = getScopedStudents();
+        const today = new Date().toISOString().split('T')[0];
+
+        const visiblePlans = (db.plans || []).filter((p) => {
+          if (isGlobalScopeUser()) return true;
+          if (!p.centerId) return true;
+          return p.centerId === currentUser.centerId;
+        });
+
+        el.innerHTML = `
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">إضافة خطة جديدة (للحفظ أو المراجعة أو التثبيت)</div>
+            </div>
+            <form id="plan-form">
+              <div class="grid-3">
+                <div class="form-group">
+                  <label class="form-label">نوع الخطة (الفترة)</label>
+                  <select id="pl-period" class="form-control">
+                    <option value="سنوية">سنوية</option>
+                    <option value="نصفية">نصفية</option>
+                    <option value="ربعية">ربعية</option>
+                    <option value="شهرية" selected>شهرية</option>
+                    <option value="أسبوعية">أسبوعية</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">مجال الخطة</label>
+                  <select id="pl-domain" class="form-control">
+                    <option value="الحفظ الجديد">الحفظ الجديد</option>
+                    <option value="المراجعة">المراجعة</option>
+                    <option value="التثبيت والسرد">التثبيت والسرد</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">اتجاه الإكمال التلقائي</label>
+                  <select id="pl-direction" class="form-control">
+                    <option value="desc">تنازلي (من الناس ← البقرة)</option>
+                    <option value="asc">تصاعدي (من الفاتحة ← الناس)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid-3">
+                <div class="form-group">
+                  <label class="form-label">المركز</label>
+                  <select id="pl-center" class="form-control">
+                    ${isGlobalScopeUser() ? '<option value="">جميع المراكز</option>' : ''}
+                    ${scopedCenters.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">الحلقة (اختياري)</label>
+                  <select id="pl-circle" class="form-control"><option value="">جميع الحلقات</option></select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">الطالب (اختياري)</label>
+                  <select id="pl-student" class="form-control">
+                    <option value="">خطة عامة للحلقة/المركز</option>
+                    ${scopedStudents.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${escapeHtml(s.id)})</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid-3">
+                <div class="form-group">
+                  <label class="form-label">عدد الصفحات المستهدفة</label>
+                  <input type="number" step="0.1" min="0.5" max="604" id="pl-pages" class="form-control" value="20" required />
+                  <small style="color:var(--text-muted); font-size:0.78rem;">تعديل عدد الصفحات يكمل السور تلقائياً، أو عدّل السور يدوياً.</small>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">تاريخ البداية</label>
+                  <input type="date" id="pl-start" class="form-control" value="${today}" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">تاريخ النهاية</label>
+                  <input type="date" id="pl-end" class="form-control" value="${today}" required />
+                </div>
+              </div>
+
+              <div class="grid-4" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px;">
+                <div class="form-group">
+                  <label class="form-label">من سورة</label>
+                  <select id="pl-from-surah" class="form-control">${surahOptionsHtml(114)}</select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">من آية</label>
+                  <input type="number" id="pl-from-ayah" class="form-control" min="1" value="1" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">إلى سورة (تلقائي أو يدوي)</label>
+                  <select id="pl-to-surah" class="form-control">${surahOptionsHtml(78)}</select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">إلى آية (تلقائي أو يدوي)</label>
+                  <input type="number" id="pl-to-ayah" class="form-control" min="1" value="40" required />
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="form-group">
+                  <label class="form-label">عنوان الخطة (اختياري)</label>
+                  <input type="text" id="pl-title" class="form-control" placeholder="يُنشأ تلقائياً إن تُرك فارغاً" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">ملاحظات الخطة</label>
+                  <input type="text" id="pl-notes" class="form-control" placeholder="ملاحظات أو توجيهات إضافية" />
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn-primary">حفظ واعتماد الخطة</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">الخطط المعتمدة (${visiblePlans.length})</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <select id="pl-filter-period" class="form-control" style="width:auto;">
+                  <option value="">كل الفترات</option>
+                  <option value="سنوية">سنوية</option>
+                  <option value="نصفية">نصفية</option>
+                  <option value="ربعية">ربعية</option>
+                  <option value="شهرية">شهرية</option>
+                  <option value="أسبوعية">أسبوعية</option>
+                </select>
+                <select id="pl-filter-domain" class="form-control" style="width:auto;">
+                  <option value="">كل المجالات</option>
+                  <option value="الحفظ الجديد">الحفظ الجديد</option>
+                  <option value="المراجعة">المراجعة</option>
+                  <option value="التثبيت والسرد">التثبيت والسرد</option>
+                </select>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead>
+                  <tr>
+                    <th>الفترة</th>
+                    <th>المجال</th>
+                    <th>العنوان / النطاق المستهدف</th>
+                    <th>من سورة ← إلى سورة</th>
+                    <th>الصفحات</th>
+                    <th>المدة</th>
+                    <th>الحالة</th>
+                    <th>إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="pl-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        const centerSel = document.getElementById('pl-center');
+        const circleSel = document.getElementById('pl-circle');
+        function refreshPlanCircles() {
+          const cid = centerSel.value;
+          const circles = (db.circleDetails || []).filter((c) => !cid || c.centerId === cid);
+          circleSel.innerHTML = '<option value="">جميع الحلقات</option>' +
+            circles.map((c) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
+        }
+        centerSel.addEventListener('change', refreshPlanCircles);
+        refreshPlanCircles();
+
+        const fsEl = document.getElementById('pl-from-surah');
+        const faEl = document.getElementById('pl-from-ayah');
+        const tsEl = document.getElementById('pl-to-surah');
+        const taEl = document.getElementById('pl-to-ayah');
+        const pgEl = document.getElementById('pl-pages');
+        const dirEl = document.getElementById('pl-direction');
+
+        function autoCompleteToSurah() {
+          const sFrom = getSurahById(fsEl.value);
+          if (sFrom) {
+            faEl.max = sFrom[2];
+            if (Number(faEl.value) > sFrom[2]) faEl.value = 1;
+          }
+          const res = calculateTargetEndFromPages(fsEl.value, faEl.value, pgEl.value, dirEl.value);
+          tsEl.value = String(res.toSurahId);
+          const sTo = getSurahById(res.toSurahId);
+          if (sTo) taEl.max = sTo[2];
+          taEl.value = res.toAyah;
+        }
+
+        function recalcPagesFromSurahs() {
+          const sFrom = getSurahById(fsEl.value);
+          const sTo = getSurahById(tsEl.value);
+          if (sFrom) faEl.max = sFrom[2];
+          if (sTo) taEl.max = sTo[2];
+          pgEl.value = calculateExactMushafPages(fsEl.value, faEl.value, tsEl.value, taEl.value);
+        }
+
+        pgEl.addEventListener('input', autoCompleteToSurah);
+        dirEl.addEventListener('change', () => {
+          fsEl.value = dirEl.value === 'desc' ? '114' : '1';
+          faEl.value = 1;
+          autoCompleteToSurah();
+        });
+        fsEl.addEventListener('change', autoCompleteToSurah);
+        faEl.addEventListener('change', autoCompleteToSurah);
+        tsEl.addEventListener('change', () => {
+          const sTo = getSurahById(tsEl.value);
+          if (sTo) taEl.value = sTo[2];
+          recalcPagesFromSurahs();
+        });
+        taEl.addEventListener('change', recalcPagesFromSurahs);
+
+        autoCompleteToSurah();
+
+        function renderPlansTable() {
+          const fPer = document.getElementById('pl-filter-period').value;
+          const fDom = document.getElementById('pl-filter-domain').value;
+          const rows = visiblePlans.slice().reverse().filter((p) => {
+            if (fPer && p.periodType !== fPer) return false;
+            if (fDom && p.domain !== fDom) return false;
+            return true;
+          });
+          const tbody = document.getElementById('pl-tbody');
+          if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;">لا توجد خطط مطابقة حالياً</td></tr>';
+            return;
+          }
+          tbody.innerHTML = rows.map((p) => {
+            const cName = p.centerId ? (db.centers.find((c) => c.id === p.centerId)?.name || 'مركز') : 'جميع المراكز';
+            const stu = p.studentId ? db.students.find((s) => s.id === p.studentId) : null;
+            const targetDesc = stu ? stu.fullName : (p.circleName ? cName + ' - ' + p.circleName : cName);
+            const rangeHtml = `${formatSurahLabel(p.fromSurahId)} (${p.fromAyah}) ← ${formatSurahLabel(p.toSurahId)} (${p.toAyah})`;
+            return `
+              <tr>
+                <td><span class="badge badge-gold">${escapeHtml(p.periodType)}</span></td>
+                <td><span class="badge badge-success">${escapeHtml(p.domain)}</span></td>
+                <td><strong>${escapeHtml(p.title)}</strong><br><small style="color:var(--text-muted);">${escapeHtml(targetDesc)}</small></td>
+                <td>${rangeHtml}</td>
+                <td><strong>${p.pages}</strong> ص</td>
+                <td>${escapeHtml(p.startDate)}<br><small>إلى ${escapeHtml(p.endDate)}</small></td>
+                <td><span class="badge ${p.status === 'مكتملة' ? 'badge-success' : 'badge-gold'}">${escapeHtml(p.status || 'نشطة')}</span></td>
+                <td style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-outline btn-sm btn-toggle-plan" data-plid="${p.id}">${p.status === 'مكتملة' ? 'إعادة تفعيل' : 'إكمال'}</button>
+                  <button type="button" class="btn btn-danger btn-sm btn-del-plan" data-plid="${p.id}">حذف</button>
+                </td>
+              </tr>
+            `;
+          }).join('');
+
+          tbody.querySelectorAll('.btn-toggle-plan').forEach((b) => b.addEventListener('click', function () {
+            const pl = db.plans.find((x) => x.id === this.getAttribute('data-plid'));
+            if (!pl) return;
+            pl.status = pl.status === 'مكتملة' ? 'نشطة' : 'مكتملة';
+            saveDB();
+            logOperation('تحديث حالة خطة', pl.title + ' ← ' + pl.status);
+            renderPlansTable();
+          }));
+
+          tbody.querySelectorAll('.btn-del-plan').forEach((b) => b.addEventListener('click', function () {
+            const pid = this.getAttribute('data-plid');
+            const target = db.plans.find((x) => x.id === pid);
+            if (target) moveToTrash('plan', target.title, target);
+            db.plans = db.plans.filter((x) => x.id !== pid);
+            saveDB();
+            logOperation('نقل خطة لسلة المهملات', target ? target.title : pid);
+            showToast('تم نقل الخطة إلى سلة المهملات');
+            renderPlans(el);
+          }));
+        }
+
+        document.getElementById('pl-filter-period').addEventListener('change', renderPlansTable);
+        document.getElementById('pl-filter-domain').addEventListener('change', renderPlansTable);
+        renderPlansTable();
+
+        document.getElementById('plan-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          const periodType = document.getElementById('pl-period').value;
+          const domain = document.getElementById('pl-domain').value;
+          const customTitle = document.getElementById('pl-title').value.trim();
+          const fSurah = Number(fsEl.value);
+          const tSurah = Number(tsEl.value);
+          const title = customTitle || ('خطة ' + periodType + ' - ' + domain + ' (' + (getSurahById(fSurah)?.[1] || '') + ' ← ' + (getSurahById(tSurah)?.[1] || '') + ')');
+          const plan = {
+            id: 'pl_' + Date.now(),
+            periodType,
+            domain,
+            direction: dirEl.value,
+            title,
+            centerId: centerSel.value,
+            circleName: circleSel.value,
+            studentId: document.getElementById('pl-student').value,
+            fromSurahId: fSurah,
+            fromAyah: Number(faEl.value) || 1,
+            toSurahId: tSurah,
+            toAyah: Number(taEl.value) || 1,
+            pages: Number(pgEl.value) || 1,
+            startDate: document.getElementById('pl-start').value,
+            endDate: document.getElementById('pl-end').value,
+            notes: document.getElementById('pl-notes').value.trim(),
+            status: 'نشطة',
+            createdBy: currentUser.fullName
+          };
+          db.plans.push(plan);
+          saveDB();
+          logOperation('إضافة خطة', plan.title + ' (' + plan.pages + ' صفحة)');
+          showToast('تم حفظ الخطة بنجاح');
+          renderPlans(el);
+        });
+      }
+
+      // =========================================================================
+      // 14C. DEVELOPMENT & UPDATES MODULE (التطوير والتحديث - للمدير العام)
+      // =========================================================================
+      function renderUpdates(el) {
+        if (currentUser.role !== 'general_manager') {
+          el.innerHTML = '<div class="card"><p>هذا القسم خاص بالمدير العام فقط.</p></div>';
+          return;
+        }
+        const updates = (db.appUpdates || []).slice().reverse();
+        const today = new Date().toISOString().split('T')[0];
+
+        el.innerHTML = `
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">مركز التطوير والتحديث للنظام (الإصدار الحالي: ${APP_VERSION})</div>
+            </div>
+            <div class="grid-3" style="margin-bottom:14px;">
+              <div style="background:var(--cream); padding:12px; border-radius:10px;">
+                <div style="font-size:0.82rem; color:var(--text-muted);">حالة الاتصال والمزامنة</div>
+                <div style="font-weight:700; color:var(--emerald); margin-top:4px;">${navigator.onLine ? 'متصل بالإنترنت' : 'وضع عدم الاتصال'} — ${getFirebaseUrl() ? 'مربوط بـ Firebase' : 'محلي فقط'}</div>
+              </div>
+              <div style="background:var(--cream); padding:12px; border-radius:10px;">
+                <div style="font-size:0.82rem; color:var(--text-muted);">إصدار التطبيق المثبت</div>
+                <div style="font-weight:700; color:var(--emerald); margin-top:4px;">رفيق الحافظ V4 (${APP_VERSION})</div>
+              </div>
+              <div style="background:var(--cream); padding:12px; border-radius:10px;">
+                <div style="font-size:0.82rem; color:var(--text-muted);">عدد سجل التحديثات</div>
+                <div style="font-weight:700; color:var(--emerald); margin-top:4px;">${updates.length} تحديث</div>
+              </div>
+            </div>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px;">
+              <button type="button" id="upd-btn-push-fb" class="btn btn-primary">دفع ومزامنة البيانات للسحابة</button>
+              <button type="button" id="upd-btn-clear-sw" class="btn btn-outline">تحديث ذاكرة التطبيق وإعادة التحميل</button>
+              <button type="button" id="upd-btn-backup" class="btn btn-outline">تصدير نسخة احتياطية قبل التحديث</button>
+            </div>
+
+            <form id="app-update-form" style="border-top:1px solid var(--border); padding-top:14px;">
+              <h4 style="color:var(--emerald); margin-bottom:10px;">توثيق تحديث أو تطوير جديد</h4>
+              <div class="grid-3">
+                <div class="form-group">
+                  <label class="form-label">رقم الإصدار</label>
+                  <input type="text" id="upd-ver" class="form-control" value="${APP_VERSION}" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">نوع التحديث</label>
+                  <select id="upd-type" class="form-control">
+                    <option value="ميزة جديدة">ميزة جديدة</option>
+                    <option value="تحسين أداء">تحسين أداء</option>
+                    <option value="إصلاح خلل">إصلاح خلل</option>
+                    <option value="تحديث أمني">تحديث أمني</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">تاريخ التحديث</label>
+                  <input type="date" id="upd-date" class="form-control" value="${today}" required />
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">عنوان التحديث</label>
+                <input type="text" id="upd-title" class="form-control" placeholder="مثال: إضافة بند الخطط وإدارة إيقاف المستخدمين" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label">تفاصيل التطوير والتحديث</label>
+                <textarea id="upd-notes" class="form-control" rows="3" placeholder="اكتب تفاصيل التغييرات أو الملاحظات البرمجية..." required></textarea>
+              </div>
+              <button type="submit" class="btn btn-primary">نشر وحفظ التحديث في السجل</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">سجل التطوير والتحديثات (${updates.length})</div></div>
+            ${updates.length ? updates.map((u) => `
+              <div style="border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:10px; background:#fff;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                  <div>
+                    <span class="badge badge-gold">v${escapeHtml(u.version)}</span>
+                    <span class="badge badge-success">${escapeHtml(u.type)}</span>
+                    <strong style="margin-right:6px;">${escapeHtml(u.title)}</strong>
+                  </div>
+                  <div style="display:flex; gap:8px; align-items:center;">
+                    <small style="color:var(--text-muted);">${escapeHtml(u.date)}</small>
+                    <button type="button" class="btn btn-danger btn-sm btn-del-upd" data-uid="${u.id}">حذف</button>
+                  </div>
+                </div>
+                <p style="margin-top:8px; font-size:0.92rem; white-space:pre-line;">${escapeHtml(u.notes)}</p>
+              </div>
+            `).join('') : '<p style="text-align:center; color:var(--text-muted);">لم يتم تسجيل تحديثات مخصصة بعد.</p>'}
+          </div>
+        `;
+
+        document.getElementById('upd-btn-push-fb').addEventListener('click', async function () {
+          const ok = await pushToFirebase();
+          if (ok) showToast('تم دفع كافة البيانات للسحابة بنجاح');
+          else showToast('تعذر الاتصال بـ Firebase', true);
+        });
+
+        document.getElementById('upd-btn-clear-sw').addEventListener('click', async function () {
+          try {
+            if ('caches' in window) {
+              const keys = await caches.keys();
+              await Promise.all(keys.map((k) => caches.delete(k)));
+            }
+            if ('serviceWorker' in navigator) {
+              const regs = await navigator.serviceWorker.getRegistrations();
+              await Promise.all(regs.map((r) => r.update()));
+            }
+            showToast('تم تحديث الذاكرة المؤقتة، جاري إعادة التحميل...');
+            setTimeout(() => location.reload(), 800);
+          } catch (e) {
+            location.reload();
+          }
+        });
+
+        document.getElementById('upd-btn-backup').addEventListener('click', function () {
+          const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'rafiq-pre-update-backup-' + today + '.json';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          logOperation('نسخة احتياطية للتحديث', 'إصدار ' + APP_VERSION);
+          showToast('تم تحميل النسخة الاحتياطية');
+        });
+
+        document.getElementById('app-update-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          const entry = {
+            id: 'upd_' + Date.now(),
+            version: document.getElementById('upd-ver').value.trim(),
+            type: document.getElementById('upd-type').value,
+            date: document.getElementById('upd-date').value,
+            title: document.getElementById('upd-title').value.trim(),
+            notes: document.getElementById('upd-notes').value.trim(),
+            author: currentUser.fullName
+          };
+          db.appUpdates.push(entry);
+          saveDB();
+          logOperation('توثيق تحديث نظام', 'v' + entry.version + ': ' + entry.title);
+          showToast('تم حفظ التحديث في السجل');
+          renderUpdates(el);
+        });
+
+        el.querySelectorAll('.btn-del-upd').forEach((b) => b.addEventListener('click', function () {
+          const id = this.getAttribute('data-uid');
+          db.appUpdates = (db.appUpdates || []).filter((x) => x.id !== id);
+          saveDB();
+          renderUpdates(el);
+        }));
+      }
+
       function renderSettings(el) {
         const isGM = hasPerm('gm_only');
 
@@ -4145,18 +4710,26 @@
                 <table>
                   <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>الحالة</th><th>إجراءات المدير العام</th></tr></thead>
                   <tbody>
-                    ${db.users.map((u) => `
+                    ${db.users.map((u) => {
+                      const susp = isUserSuspended(u);
+                      const statusText = !susp.suspended
+                        ? 'نشط'
+                        : (susp.type === 'temporary' ? 'موقوف حتى ' + escapeHtml(susp.until) : 'موقوف دائماً');
+                      return `
                       <tr>
-                        <td><strong>${escapeHtml(u.fullName)}</strong></td>
+                        <td><strong>${escapeHtml(u.fullName)}</strong>${susp.suspended && susp.reason ? `<br><small style="color:var(--text-muted);">${escapeHtml(susp.reason)}</small>` : ''}</td>
                         <td>${escapeHtml(u.username)}</td>
                         <td><span class="badge badge-gold">${ROLE_LABELS[u.role] || u.role}</span></td>
-                        <td><span class="badge ${u.active !== false ? 'badge-success' : 'badge-danger'}">${u.active !== false ? 'نشط' : 'موقوف'}</span></td>
+                        <td><span class="badge ${!susp.suspended ? 'badge-success' : 'badge-danger'}">${statusText}</span></td>
                         <td style="display:flex; gap:6px; flex-wrap:wrap;">
                           <button type="button" class="btn btn-outline btn-sm btn-edit-user" data-uid="${u.id}">تعديل / الصلاحيات / كلمة المرور</button>
+                          ${u.id !== currentUser.id ? (!susp.suspended
+                            ? `<button type="button" class="btn btn-outline btn-sm btn-suspend-user" data-uid="${u.id}" style="border-color:#C0392B; color:#C0392B;">إيقاف المستخدم</button>`
+                            : `<button type="button" class="btn btn-primary btn-sm btn-reactivate-user" data-uid="${u.id}">إعادة الاستمرار</button>`) : ''}
                           ${u.id !== currentUser.id ? `<button type="button" class="btn btn-danger btn-sm btn-del-user" data-uid="${u.id}">حذف</button>` : ''}
                         </td>
-                      </tr>
-                    `).join('')}
+                      </tr>`;
+                    }).join('')}
                   </tbody>
                 </table>
               </div>
@@ -4358,6 +4931,75 @@
             logOperation('نقل مستخدم لسلة المهملات', target ? target.fullName : uid);
             showToast('تم حذف المستخدم');
             renderSettings(el);
+          }));
+
+          el.querySelectorAll('.btn-reactivate-user').forEach((btn) => btn.addEventListener('click', function () {
+            const uid = this.getAttribute('data-uid');
+            const u = db.users.find((x) => x.id === uid);
+            if (!u) return;
+            u.active = true;
+            u.suspendType = '';
+            u.suspendedUntil = '';
+            u.suspendReason = '';
+            u.suspendedAt = '';
+            saveDB();
+            logOperation('إعادة استمرار مستخدم', u.fullName + ' (' + u.username + ')');
+            showToast('تمت إعادة تفعيل حساب ' + u.fullName + ' بنجاح');
+            renderSettings(el);
+          }));
+
+          el.querySelectorAll('.btn-suspend-user').forEach((btn) => btn.addEventListener('click', function () {
+            const uid = this.getAttribute('data-uid');
+            const u = db.users.find((x) => x.id === uid);
+            if (!u) return;
+            const defaultDate = new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0];
+            openModal(`
+              <h3 style="color:#C0392B; margin-bottom:12px;">إيقاف المستخدم: ${escapeHtml(u.fullName)}</h3>
+              <form id="modal-suspend-user-form">
+                <div class="form-group">
+                  <label class="form-label">نوع الإيقاف</label>
+                  <select id="msu-type" class="form-control">
+                    <option value="temporary">إيقاف مؤقت (لفترة محددة)</option>
+                    <option value="permanent">إيقاف دائم</option>
+                  </select>
+                </div>
+                <div class="form-group" id="msu-until-wrap">
+                  <label class="form-label">تاريخ انتهاء الإيقاف (يُعاد التفعيل تلقائياً بعده)</label>
+                  <input type="date" id="msu-until" class="form-control" value="${defaultDate}" min="${new Date().toISOString().split('T')[0]}" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">سبب الإيقاف (اختياري)</label>
+                  <input type="text" id="msu-reason" class="form-control" placeholder="مثال: مراجعة إدارية أو انتهاء الفترة" />
+                </div>
+                <div style="display:flex; gap:10px; justify-content:flex-end;">
+                  <button type="button" id="msu-cancel" class="btn btn-outline">إلغاء</button>
+                  <button type="submit" class="btn btn-danger">تأكيد الإيقاف</button>
+                </div>
+              </form>
+            `);
+            const typeSel = document.getElementById('msu-type');
+            const untilWrap = document.getElementById('msu-until-wrap');
+            const untilInp = document.getElementById('msu-until');
+            typeSel.addEventListener('change', function () {
+              const isTemp = this.value === 'temporary';
+              untilWrap.style.display = isTemp ? 'block' : 'none';
+              untilInp.required = isTemp;
+            });
+            document.getElementById('msu-cancel').addEventListener('click', closeModal);
+            document.getElementById('modal-suspend-user-form').addEventListener('submit', function (ev) {
+              ev.preventDefault();
+              const stype = typeSel.value;
+              u.active = false;
+              u.suspendType = stype;
+              u.suspendedUntil = stype === 'temporary' ? untilInp.value : '';
+              u.suspendReason = document.getElementById('msu-reason').value.trim();
+              u.suspendedAt = new Date().toISOString().split('T')[0];
+              saveDB();
+              closeModal();
+              logOperation('إيقاف مستخدم', u.fullName + ' (' + (stype === 'temporary' ? 'مؤقت حتى ' + u.suspendedUntil : 'دائم') + ')');
+              showToast('تم إيقاف حساب ' + u.fullName);
+              renderSettings(el);
+            });
           }));
 
           el.querySelectorAll('.btn-edit-user').forEach((btn) => btn.addEventListener('click', function () {
