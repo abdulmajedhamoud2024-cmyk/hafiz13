@@ -491,6 +491,21 @@
   </section>
 
   <!-- Main App Shell -->
+  <section id="maintenance-screen" class="hidden islamic-pattern" style="min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; background:linear-gradient(135deg, #072A1F 0%, #0B3D2E 55%, #145A45 100%);">
+    <div class="login-card" style="max-width:460px; text-align:center;">
+      <div class="badge badge-danger" style="font-size:0.85rem; margin-bottom:12px;">وضع الصيانة — التطبيق متوقف مؤقتاً</div>
+      <h2 id="maint-app-name" style="color:var(--emerald); margin-bottom:8px;">رفيق الحافظ V4</h2>
+      <p id="maint-msg-text" style="color:var(--text-main); margin-bottom:18px; line-height:1.7;">التطبيق متوقف حالياً لأعمال الصيانة والتحديث، يرجى المحاولة لاحقاً.</p>
+      <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-bottom:14px;">
+        <button type="button" id="btn-maint-refresh" class="btn btn-primary">تحديث الحالة</button>
+        <button type="button" id="btn-maint-logout" class="btn btn-outline">تسجيل الخروج</button>
+      </div>
+      <div style="font-size:0.78rem; color:var(--text-muted); border-top:1px solid var(--ivory); padding-top:10px;">
+        تصميم م.عبدالماجد حمود الشرعبي — 782352422
+      </div>
+    </div>
+  </section>
+
   <div id="app-shell" class="hidden">
     <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
     <aside class="sidebar" id="sidebar">
@@ -806,7 +821,8 @@
         { key: 'receive_suggestions', label: 'استقبال ومراجعة المقترحات' },
         { key: 'view_public_messages', label: 'عرض الرسائل العامة' },
         { key: 'send_public_messages', label: 'إرسال الرسائل العامة' },
-        { key: 'use_private_messages', label: 'الرسائل الخاصة بين المستخدمين' }
+        { key: 'use_private_messages', label: 'الرسائل الخاصة بين المستخدمين' },
+        { key: 'manage_settings', label: 'إدارة الإعدادات (وإيقاف التطبيق)' }
       ];
 
       function defaultPermsForRole(role) {
@@ -814,15 +830,15 @@
           return PERMISSION_DEFS.reduce((acc, p) => { acc[p.key] = true; return acc; }, {});
         }
         if (role === 'center_manager') {
-          return { add_students: true, delete_students: false, manage_circles: true, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: true, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true };
+          return { add_students: true, delete_students: false, manage_circles: true, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: true, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_settings: false };
         }
         if (role === 'supervisor') {
-          return { add_students: true, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: false, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true };
+          return { add_students: true, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: false, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_settings: false };
         }
         if (role === 'teacher') {
-          return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: true, record_review_sard: true, record_attendance: true, view_reports: true, manage_grades: true, manage_tasks: false, manage_trash: false, manage_centers: false, manage_teachers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true };
+          return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: true, record_review_sard: true, record_attendance: true, view_reports: true, manage_grades: true, manage_tasks: false, manage_trash: false, manage_centers: false, manage_teachers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_settings: false };
         }
-        return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: false, manage_grades: false, manage_tasks: false, manage_trash: false, manage_centers: false, manage_teachers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: false, send_public_messages: false, use_private_messages: false };
+        return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: false, manage_grades: false, manage_tasks: false, manage_trash: false, manage_centers: false, manage_teachers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: false, send_public_messages: false, use_private_messages: false, manage_settings: false };
       }
 
       const ATTENDANCE_STATUSES = ['حاضر', 'غائب', 'غائب بعذر', 'متأخر', 'مستأذن'];
@@ -835,7 +851,9 @@
             appName: 'رفيق الحافظ V4',
             appHeader: 'النظام المؤسسي لإدارة مراكز وحلقات تحفيظ القرآن الكريم — تعز، اليمن',
             logoDataUrl: '',
-            coverDataUrl: ''
+            coverDataUrl: '',
+            maintenanceMode: false,
+            maintenanceMessage: 'التطبيق متوقف حالياً لأعمال الصيانة والتحديث، يرجى المحاولة لاحقاً.'
           },
           schemaVersion: 2,
           centers: [
@@ -991,6 +1009,8 @@
                 const modalOpen = !document.getElementById('modal-root').classList.contains('hidden');
                 const activeTag = document.activeElement ? document.activeElement.tagName : '';
                 const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag);
+                if (checkMaintenanceLock(currentUser)) return true;
+                document.getElementById('app-shell').classList.remove('hidden');
                 if (!silent || (!modalOpen && !isTyping && activeTab !== 'settings')) {
                   renderNav();
                   renderActiveView();
@@ -1168,10 +1188,28 @@
         try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
       }
 
+      function checkMaintenanceLock(user) {
+        const isMaint = !!(db.settings && db.settings.maintenanceMode);
+        const maintEl = document.getElementById('maintenance-screen');
+        if (isMaint && user && user.role !== 'general_manager') {
+          document.getElementById('login-screen').classList.add('hidden');
+          document.getElementById('app-shell').classList.add('hidden');
+          if (maintEl) {
+            document.getElementById('maint-app-name').textContent = (db.settings && db.settings.appName) || 'رفيق الحافظ V4';
+            document.getElementById('maint-msg-text').textContent = (db.settings && db.settings.maintenanceMessage) || 'التطبيق متوقف حالياً لأعمال الصيانة والتحديث، يرجى المحاولة لاحقاً.';
+            maintEl.classList.remove('hidden');
+          }
+          return true;
+        }
+        if (maintEl) maintEl.classList.add('hidden');
+        return false;
+      }
+
       function enterApp(user, restoreTab) {
         currentUser = user;
         activeTab = restoreTab || 'dashboard';
         saveSession(user.id, activeTab);
+        if (checkMaintenanceLock(user)) return;
         document.getElementById('login-screen').classList.add('hidden');
         document.getElementById('app-shell').classList.remove('hidden');
         document.getElementById('current-user-badge').textContent =
@@ -1218,6 +1256,23 @@
         enterApp(found, 'dashboard');
         logOperation('تسجيل دخول', 'دخول عبر اسم المستخدم وكلمة المرور');
         showToast('مرحباً بك، ' + found.fullName);
+      });
+
+      document.getElementById('btn-maint-logout').addEventListener('click', function () {
+        currentUser = null;
+        clearSession();
+        document.getElementById('maintenance-screen').classList.add('hidden');
+        document.getElementById('app-shell').classList.add('hidden');
+        document.getElementById('login-screen').classList.remove('hidden');
+      });
+
+      document.getElementById('btn-maint-refresh').addEventListener('click', async function () {
+        await pullFromFirebase(true);
+        if (currentUser && !checkMaintenanceLock(currentUser)) {
+          enterApp(currentUser, activeTab);
+        } else {
+          showToast('التطبيق لا يزال في وضع الصيانة', true);
+        }
       });
 
       document.getElementById('btn-logout').addEventListener('click', function () {
@@ -1416,6 +1471,16 @@
           else backBtn.classList.remove('hidden');
         }
         const el = document.getElementById('view-container');
+        const gmBanner = document.getElementById('gm-maint-banner');
+        if (gmBanner) gmBanner.remove();
+        if (db.settings && db.settings.maintenanceMode && currentUser && currentUser.role === 'general_manager') {
+          const b = document.createElement('div');
+          b.id = 'gm-maint-banner';
+          b.className = 'no-print';
+          b.style.cssText = 'background:#FFF3CD; border:1px solid #F0AD4E; color:#7A4B00; padding:10px 14px; border-radius:10px; margin-bottom:14px; font-weight:700; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;';
+          b.innerHTML = '<span>تنبيه: التطبيق متوقف حالياً في وضع الصيانة عن بقية المستخدمين.</span>';
+          el.parentNode.insertBefore(b, el);
+        }
         if (activeTab === 'dashboard') renderDashboard(el);
         else if (activeTab === 'parent_portal') renderParentPortal(el);
         else if (activeTab === 'grades') renderGrades(el);
@@ -3440,6 +3505,39 @@
         return u ? (u.fullName + ' (' + (ROLE_LABELS[u.role] || u.role) + ')') : '';
       }
 
+      function compressImageFile(file, maxW, quality) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = function (ev) {
+            const img = new Image();
+            img.onload = function () {
+              const scale = Math.min(1, maxW / (img.width || maxW));
+              const w = Math.max(1, Math.round(img.width * scale));
+              const h = Math.max(1, Math.round(img.height * scale));
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL('image/jpeg', quality || 0.78));
+            };
+            img.onerror = () => resolve(ev.target.result);
+            img.src = ev.target.result;
+          };
+          reader.onerror = () => reject(new Error('تعذر قراءة الصورة'));
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function readFileAsDataUrl(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (ev) => resolve(ev.target.result);
+          reader.onerror = () => reject(new Error('تعذر قراءة الملف'));
+          reader.readAsDataURL(file);
+        });
+      }
+
       function renderCirculars(el) {
         const canManage = hasPerm('manage_circulars');
         const isGlobal = isGlobalScopeUser();
@@ -3459,6 +3557,15 @@
                 <div class="grid-4">
                   <div class="form-group"><label class="form-label">عنوان التعميم / الإعلان</label><input type="text" id="circ-title" class="form-control" required /></div>
                   <div class="form-group">
+                    <label class="form-label">نوع المحتوى</label>
+                    <select id="circ-kind" class="form-control">
+                      <option value="text">نص</option>
+                      <option value="image">صورة</option>
+                      <option value="file">ملف (PDF / مستند / صوت...)</option>
+                      <option value="mixed">متعدد (نص + صورة + ملف)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
                     <label class="form-label">المركز المستهدف</label>
                     <select id="circ-target" class="form-control">
                       <option value="all">جميع المراكز</option>
@@ -3467,18 +3574,28 @@
                   </div>
                   <div class="form-group" id="circ-teacher-wrap" style="display:none;">
                     <label class="form-label">المعني بالمركز (معلم / موجه / ...)</label>
-                    <select id="circ-teacher" class="form-control"><option value="all">جميع معلمي المركز</option></select>
+                    <select id="circ-teacher" class="form-control"><option value="all">جميع منسوبي المركز</option></select>
                   </div>
+                </div>
+                <div class="grid-3">
                   <div class="form-group">
                     <label class="form-label">درجة الأهمية</label>
                     <select id="circ-priority" class="form-control"><option value="مهم">مهم</option><option value="عاجل">عاجل</option><option value="عادي">عادي</option></select>
+                  </div>
+                  <div class="form-group" id="circ-img-wrap" style="display:none;">
+                    <label class="form-label">إرفاق صورة</label>
+                    <input type="file" id="circ-img" class="form-control" accept="image/*" />
+                  </div>
+                  <div class="form-group" id="circ-file-wrap" style="display:none;">
+                    <label class="form-label">إرفاق ملف (PDF / Word / Excel / ...)</label>
+                    <input type="file" id="circ-file" class="form-control" />
                   </div>
                 </div>
                 <div class="form-group">
                   <label class="form-label">الفئة المستهدفة (اختر من المدير العام حتى الطالب وولي الأمر)</label>
                   <div style="display:flex; flex-wrap:wrap; gap:6px;">${renderRoleCheckboxes('circ')}</div>
                 </div>
-                <div class="form-group"><label class="form-label">نص التعميم / الإعلان</label><textarea id="circ-body" class="form-control" rows="3" required></textarea></div>
+                <div class="form-group" id="circ-body-wrap"><label class="form-label">نص التعميم / الإعلان (اختياري عند إرفاق صورة أو ملف)</label><textarea id="circ-body" class="form-control" rows="3"></textarea></div>
                 <button type="submit" class="btn btn-primary">نشر التعميم</button>
               </form>
             </div>
@@ -3500,7 +3617,9 @@
                     ${canManage ? `<button type="button" class="btn btn-danger btn-sm btn-del-circ" data-id="${c.id}">حذف</button>` : ''}
                   </div>
                 </div>
-                <p style="margin-bottom:6px; white-space:pre-line;">${escapeHtml(c.body)}</p>
+                ${c.body ? `<p style="margin-bottom:8px; white-space:pre-line;">${escapeHtml(c.body)}</p>` : ''}
+                ${c.imageDataUrl ? `<div style="margin-bottom:8px;"><img src="${c.imageDataUrl}" alt="${escapeHtml(c.title)}" style="max-width:100%; max-height:320px; border-radius:8px; border:1px solid var(--border); object-fit:contain;" /></div>` : ''}
+                ${c.attachmentDataUrl ? `<div style="margin-bottom:8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; background:#fff; padding:8px 10px; border:1px solid var(--border); border-radius:8px;"><span>مرفق: <strong>${escapeHtml(c.attachmentName || 'ملف')}</strong></span><a href="${c.attachmentDataUrl}" download="${escapeHtml(c.attachmentName || 'attachment')}" class="btn btn-gold btn-sm">فتح / تنزيل الملف</a></div>` : ''}
                 <small style="color:var(--text-muted);">الناشر: ${escapeHtml(c.publishedBy)} — ${escapeHtml(c.date)}</small>
               </div>`;
             }).join('') : '<p style="text-align:center; color:var(--text-muted);">لا توجد تعاميم أو إعلانات حالياً</p>'}
@@ -3509,21 +3628,60 @@
 
         if (canManage) {
           bindCenterTeacherSelector('circ-target', 'circ-teacher-wrap', 'circ-teacher');
-          document.getElementById('cir-pub-form').addEventListener('submit', function (e) {
+          const kindSel = document.getElementById('circ-kind');
+          const imgWrap = document.getElementById('circ-img-wrap');
+          const fileWrap = document.getElementById('circ-file-wrap');
+          function syncCircKind() {
+            const k = kindSel.value;
+            imgWrap.style.display = (k === 'image' || k === 'mixed') ? '' : 'none';
+            fileWrap.style.display = (k === 'file' || k === 'mixed') ? '' : 'none';
+          }
+          kindSel.addEventListener('change', syncCircKind);
+          syncCircKind();
+
+          document.getElementById('cir-pub-form').addEventListener('submit', async function (e) {
             e.preventDefault();
             const title = document.getElementById('circ-title').value.trim();
+            const body = document.getElementById('circ-body').value.trim();
             const selectedRoles = Array.from(el.querySelectorAll('.circ-role-chk:checked')).map((chk) => chk.value);
             if (!selectedRoles.length) return showToast('يرجى اختيار فئة مستهدفة واحدة على الأقل', true);
+
+            const imgFile = document.getElementById('circ-img').files[0];
+            const docFile = document.getElementById('circ-file').files[0];
+            if (!body && !imgFile && !docFile) {
+              return showToast('يرجى كتابة نص أو إرفاق صورة أو ملف', true);
+            }
+            if (docFile && docFile.size > 2.5 * 1024 * 1024) {
+              return showToast('حجم الملف كبير جداً (الحد الأقصى 2.5 ميجابايت)', true);
+            }
+
+            let imageDataUrl = '';
+            let attachmentDataUrl = '';
+            let attachmentName = '';
+            try {
+              if (imgFile) imageDataUrl = await compressImageFile(imgFile, 900, 0.78);
+              if (docFile) {
+                attachmentDataUrl = await readFileAsDataUrl(docFile);
+                attachmentName = docFile.name;
+              }
+            } catch (err) {
+              return showToast(err.message || 'تعذر قراءة المرفق', true);
+            }
+
             const targetCenterId = document.getElementById('circ-target').value;
             const targetTeacherId = targetCenterId === 'all' ? 'all' : (document.getElementById('circ-teacher').value || 'all');
             db.circulars.push({
               id: 'circ_' + Date.now(),
               title,
+              contentKind: kindSel.value,
               targetCenterId,
               targetTeacherId,
               targetRoles: selectedRoles,
               priority: document.getElementById('circ-priority').value,
-              body: document.getElementById('circ-body').value.trim(),
+              body,
+              imageDataUrl,
+              attachmentDataUrl,
+              attachmentName,
               date: new Date().toISOString().split('T')[0],
               publishedBy: currentUser.fullName
             });
@@ -3902,6 +4060,29 @@
             </div>
 
             <div class="card">
+              <div class="card-header">
+                <div class="card-title">وقف التطبيق ووضع الصيانة</div>
+                <span class="badge ${db.settings.maintenanceMode ? 'badge-danger' : 'badge-success'}">${db.settings.maintenanceMode ? 'متوقف (وضع الصيانة)' : 'يعمل بشكل طبيعي'}</span>
+              </div>
+              <form id="app-maint-form">
+                <div class="grid-2">
+                  <div class="form-group">
+                    <label class="form-label">حالة تشغيل التطبيق</label>
+                    <select id="set-maint-mode" class="form-control">
+                      <option value="off" ${!db.settings.maintenanceMode ? 'selected' : ''}>تشغيل التطبيق (متاح للجميع)</option>
+                      <option value="on" ${db.settings.maintenanceMode ? 'selected' : ''}>وقف التطبيق مؤقتاً (وضع الصيانة)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">رسالة الصيانة للمستخدمين</label>
+                    <input type="text" id="set-maint-msg" class="form-control" value="${escapeHtml(db.settings.maintenanceMessage || 'التطبيق متوقف حالياً لأعمال الصيانة والتحديث، يرجى المحاولة لاحقاً.')}" required />
+                  </div>
+                </div>
+                <button type="submit" class="btn ${db.settings.maintenanceMode ? 'btn-primary' : 'btn-danger'}">${db.settings.maintenanceMode ? 'حفظ / إعادة تشغيل التطبيق' : 'حفظ حالة التطبيق'}</button>
+              </form>
+            </div>
+
+            <div class="card">
               <div class="card-header"><div class="card-title">إعدادات التطبيق والشعار والغلاف الشخصي (للمدير العام فقط)</div></div>
               <form id="app-brand-form">
                 <div class="grid-2">
@@ -4025,6 +4206,20 @@
             if (ok) showToast('تم رفع كافة البيانات إلى Firebase بنجاح');
             else showToast('فشل الرفع؛ تأكد من رابط Firebase وقواعد الأمان (Rules)', true);
           });
+
+          const maintForm = document.getElementById('app-maint-form');
+          if (maintForm) {
+            maintForm.addEventListener('submit', function (e) {
+              e.preventDefault();
+              const isMaint = document.getElementById('set-maint-mode').value === 'on';
+              db.settings.maintenanceMode = isMaint;
+              db.settings.maintenanceMessage = document.getElementById('set-maint-msg').value.trim() || 'التطبيق متوقف حالياً لأعمال الصيانة والتحديث، يرجى المحاولة لاحقاً.';
+              saveDB();
+              logOperation(isMaint ? 'تفعيل وضع الصيانة' : 'إيقاف وضع الصيانة', db.settings.maintenanceMessage);
+              showToast(isMaint ? 'تم إيقاف التطبيق مؤقتاً (وضع الصيانة)' : 'تمت إعادة تشغيل التطبيق للجميع');
+              renderActiveView();
+            });
+          }
 
           document.getElementById('app-brand-form').addEventListener('submit', function (e) {
             e.preventDefault();
