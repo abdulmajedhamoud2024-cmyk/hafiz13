@@ -603,6 +603,14 @@
       ];
       const REVERSE_SURAHS = [...SURAHS].reverse();
       function getSurahById(id) { return SURAHS[Number(id) - 1] || null; }
+      function surahOptionsHtml(selectedId) {
+        const sel = Number(selectedId) || 114;
+        return REVERSE_SURAHS.map((s) => `<option value="${s[0]}" ${s[0] === sel ? 'selected' : ''}>${s[0]}. سورة ${s[1]} (${s[2]} آية)</option>`).join('');
+      }
+      function formatSurahLabel(id) {
+        const s = getSurahById(id);
+        return s ? `${s[0]}. سورة ${s[1]}` : String(id || '');
+      }
 
       const SURAH_EFF_PAGES = (() => {
         const pageSurahs = {};
@@ -1576,6 +1584,7 @@
           b.innerHTML = '<span>تنبيه: التطبيق متوقف حالياً في وضع الصيانة عن بقية المستخدمين.</span>';
           el.parentNode.insertBefore(b, el);
         }
+        try {
         if (activeTab === 'dashboard') renderDashboard(el);
         else if (activeTab === 'parent_portal') renderParentPortal(el);
         else if (activeTab === 'grades') renderGrades(el);
@@ -1600,6 +1609,10 @@
         else if (activeTab === 'audit') renderAuditLog(el);
         else if (activeTab === 'updates') renderUpdates(el);
         else if (activeTab === 'settings') renderSettings(el);
+        } catch (err) {
+          console.error('Render error in tab', activeTab, err);
+          el.innerHTML = `<div class="card"><p style="color:#C0392B; font-weight:700;">تعذر عرض هذا القسم: ${escapeHtml(err && err.message ? err.message : 'خطأ غير متوقع')}</p></div>`;
+        }
       }
 
       // =========================================================================
@@ -4191,23 +4204,46 @@
         }
         const scopedCenters = getScopedCenters();
         const scopedStudents = getScopedStudents();
+        const isGlobal = isGlobalScopeUser();
         const today = new Date().toISOString().split('T')[0];
 
         const visiblePlans = (db.plans || []).filter((p) => {
-          if (isGlobalScopeUser()) return true;
+          if (isGlobal) return true;
+          if (currentUser.role === 'teacher' && currentUser.circleName) {
+            if (p.circleName && p.circleName !== currentUser.circleName) return false;
+          }
           if (!p.centerId) return true;
           return p.centerId === currentUser.centerId;
         });
+
+        const scopeTypeLabels = {
+          all: 'خطة عامة (جميع المراكز)',
+          center: 'خطة مركز',
+          circle: 'خطة حلقة',
+          teacher: 'خطة معلم',
+          student: 'خطة طالب'
+        };
 
         el.innerHTML = `
           <div class="card">
             <div class="card-header">
               <div class="card-title">إضافة خطة جديدة (للحفظ أو المراجعة أو التثبيت)</div>
+              ${currentUser.role === 'general_manager' ? '<button type="button" id="pl-btn-perms" class="btn btn-outline btn-sm">صلاحيات الوصول للخطط (للمستخدمين)</button>' : ''}
             </div>
             <form id="plan-form">
-              <div class="grid-3">
+              <div class="grid-4" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px;">
                 <div class="form-group">
-                  <label class="form-label">نوع الخطة (الفترة)</label>
+                  <label class="form-label">نوع الخطة (المستوى المستهدف)</label>
+                  <select id="pl-scope-type" class="form-control">
+                    ${isGlobal ? '<option value="all">خطة عامة (جميع المراكز)</option>' : ''}
+                    ${currentUser.role !== 'teacher' ? '<option value="center">خطة مركز</option>' : ''}
+                    <option value="circle" selected>خطة حلقة</option>
+                    ${currentUser.role !== 'teacher' ? '<option value="teacher">خطة معلم</option>' : ''}
+                    <option value="student">خطة طالب</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">الفترة الزمنية للخطة</label>
                   <select id="pl-period" class="form-control">
                     <option value="سنوية">سنوية</option>
                     <option value="نصفية">نصفية</option>
@@ -4234,23 +4270,24 @@
               </div>
 
               <div class="grid-3">
-                <div class="form-group">
+                <div class="form-group" id="pl-center-wrap">
                   <label class="form-label">المركز</label>
                   <select id="pl-center" class="form-control">
-                    ${isGlobalScopeUser() ? '<option value="">جميع المراكز</option>' : ''}
+                    ${isGlobal ? '<option value="">جميع المراكز</option>' : ''}
                     ${scopedCenters.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
                   </select>
                 </div>
-                <div class="form-group">
-                  <label class="form-label">الحلقة (اختياري)</label>
+                <div class="form-group" id="pl-circle-wrap">
+                  <label class="form-label">الحلقة</label>
                   <select id="pl-circle" class="form-control"><option value="">جميع الحلقات</option></select>
                 </div>
-                <div class="form-group">
-                  <label class="form-label">الطالب (اختياري)</label>
-                  <select id="pl-student" class="form-control">
-                    <option value="">خطة عامة للحلقة/المركز</option>
-                    ${scopedStudents.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${escapeHtml(s.id)})</option>`).join('')}
-                  </select>
+                <div class="form-group" id="pl-teacher-wrap" style="display:none;">
+                  <label class="form-label">المعلم</label>
+                  <select id="pl-teacher" class="form-control"></select>
+                </div>
+                <div class="form-group" id="pl-student-wrap" style="display:none;">
+                  <label class="form-label">الطالب</label>
+                  <select id="pl-student" class="form-control"></select>
                 </div>
               </div>
 
@@ -4308,6 +4345,14 @@
             <div class="card-header">
               <div class="card-title">الخطط المعتمدة (${visiblePlans.length})</div>
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <select id="pl-filter-scope" class="form-control" style="width:auto;">
+                  <option value="">كل الأنواع</option>
+                  <option value="all">خطة عامة</option>
+                  <option value="center">خطة مركز</option>
+                  <option value="circle">خطة حلقة</option>
+                  <option value="teacher">خطة معلم</option>
+                  <option value="student">خطة طالب</option>
+                </select>
                 <select id="pl-filter-period" class="form-control" style="width:auto;">
                   <option value="">كل الفترات</option>
                   <option value="سنوية">سنوية</option>
@@ -4328,6 +4373,7 @@
               <table>
                 <thead>
                   <tr>
+                    <th>نوع الخطة</th>
                     <th>الفترة</th>
                     <th>المجال</th>
                     <th>العنوان / النطاق المستهدف</th>
@@ -4344,22 +4390,100 @@
           </div>
         `;
 
+        const permsBtn = document.getElementById('pl-btn-perms');
+        if (permsBtn) {
+          permsBtn.addEventListener('click', function () {
+            const nonGmUsers = (db.users || []).filter((u) => u.role !== 'general_manager');
+            openModal(`
+              <h3 style="color:var(--emerald); margin-bottom:10px;">إدارة صلاحية الوصول لبند الخطط</h3>
+              <p style="font-size:0.88rem; color:var(--text-muted); margin-bottom:12px;">حدّد المستخدمين المسموح لهم بإنشاء وإدارة الخطط:</p>
+              <form id="modal-plan-perms-form">
+                <div style="max-height:320px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
+                  ${nonGmUsers.length ? nonGmUsers.map((u) => {
+                    const allowed = (u.permissions && typeof u.permissions.manage_plans === 'boolean')
+                      ? u.permissions.manage_plans
+                      : !!defaultPermsForRole(u.role).manage_plans;
+                    return `
+                      <label class="perm-item" style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border:1px solid var(--border); border-radius:8px;">
+                        <span><strong>${escapeHtml(u.fullName)}</strong> <small style="color:var(--text-muted);">(${ROLE_LABELS[u.role] || u.role})</small></span>
+                        <input type="checkbox" class="mp-user-cb" data-uid="${u.id}" ${allowed ? 'checked' : ''} />
+                      </label>
+                    `;
+                  }).join('') : '<p>لا يوجد مستخدمون آخرون حالياً.</p>'}
+                </div>
+                <div style="display:flex; gap:10px; justify-content:flex-end;">
+                  <button type="button" id="mp-cancel" class="btn btn-outline">إلغاء</button>
+                  <button type="submit" class="btn btn-primary">حفظ الصلاحيات</button>
+                </div>
+              </form>
+            `);
+            document.getElementById('mp-cancel').addEventListener('click', closeModal);
+            document.getElementById('modal-plan-perms-form').addEventListener('submit', function (ev) {
+              ev.preventDefault();
+              document.querySelectorAll('.mp-user-cb').forEach((cb) => {
+                const u = db.users.find((x) => x.id === cb.getAttribute('data-uid'));
+                if (u) {
+                  if (!u.permissions) u.permissions = defaultPermsForRole(u.role);
+                  u.permissions.manage_plans = cb.checked;
+                }
+              });
+              saveDB();
+              closeModal();
+              logOperation('تحديث صلاحيات الخطط', 'تحديث صلاحية الوصول لبند الخطط للمستخدمين');
+              showToast('تم حفظ صلاحيات الوصول للخطط بنجاح');
+            });
+          });
+        }
+
+        const scopeTypeSel = document.getElementById('pl-scope-type');
+        const centerWrap = document.getElementById('pl-center-wrap');
+        const circleWrap = document.getElementById('pl-circle-wrap');
+        const teacherWrap = document.getElementById('pl-teacher-wrap');
+        const studentWrap = document.getElementById('pl-student-wrap');
         const centerSel = document.getElementById('pl-center');
         const circleSel = document.getElementById('pl-circle');
-        function refreshPlanCircles() {
+        const teacherSel = document.getElementById('pl-teacher');
+        const studentSel = document.getElementById('pl-student');
+
+        function refreshPlanTargets() {
+          const st = scopeTypeSel.value;
           const cid = centerSel.value;
+
+          centerWrap.style.display = (st === 'all') ? 'none' : '';
+          circleWrap.style.display = (st === 'circle' || st === 'student') ? '' : 'none';
+          teacherWrap.style.display = (st === 'teacher') ? '' : 'none';
+          studentWrap.style.display = (st === 'student') ? '' : 'none';
+
           let circles = (db.circleDetails || []).filter((c) => !cid || c.centerId === cid);
           if (currentUser.role === 'teacher' && currentUser.circleName) {
             circles = circles.filter((c) => c.name === currentUser.circleName);
             circleSel.innerHTML = circles.map((c) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('') ||
               `<option value="${escapeHtml(currentUser.circleName)}">${escapeHtml(currentUser.circleName)}</option>`;
-            return;
+          } else {
+            circleSel.innerHTML = (st === 'student' ? '<option value="">كل الحلقات</option>' : '') +
+              circles.map((c) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
           }
-          circleSel.innerHTML = '<option value="">جميع الحلقات</option>' +
-            circles.map((c) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
+
+          const teachersList = [
+            ...(db.teachers || []).filter((t) => !cid || t.centerId === cid).map((t) => t.fullName),
+            ...(db.users || []).filter((u) => u.role === 'teacher' && (!cid || u.centerId === cid)).map((u) => u.fullName)
+          ].filter(Boolean);
+          const uniqueTeachers = Array.from(new Set(teachersList));
+          teacherSel.innerHTML = uniqueTeachers.length
+            ? uniqueTeachers.map((nm) => `<option value="${escapeHtml(nm)}">${escapeHtml(nm)}</option>`).join('')
+            : '<option value="">لا يوجد معلمون مسجلون</option>';
+
+          const selectedCircle = circleSel.value;
+          const filteredStu = scopedStudents.filter((s) => (!cid || s.centerId === cid) && (!selectedCircle || s.circleName === selectedCircle));
+          studentSel.innerHTML = filteredStu.length
+            ? filteredStu.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${escapeHtml(s.id)})</option>`).join('')
+            : '<option value="">لا يوجد طلاب</option>';
         }
-        centerSel.addEventListener('change', refreshPlanCircles);
-        refreshPlanCircles();
+
+        scopeTypeSel.addEventListener('change', refreshPlanTargets);
+        centerSel.addEventListener('change', refreshPlanTargets);
+        circleSel.addEventListener('change', refreshPlanTargets);
+        refreshPlanTargets();
 
         const fsEl = document.getElementById('pl-from-surah');
         const faEl = document.getElementById('pl-from-ayah');
@@ -4407,25 +4531,30 @@
         autoCompleteToSurah();
 
         function renderPlansTable() {
+          const fScope = document.getElementById('pl-filter-scope').value;
           const fPer = document.getElementById('pl-filter-period').value;
           const fDom = document.getElementById('pl-filter-domain').value;
           const rows = visiblePlans.slice().reverse().filter((p) => {
+            const pScope = p.scopeType || (p.studentId ? 'student' : (p.circleName ? 'circle' : (p.centerId ? 'center' : 'all')));
+            if (fScope && pScope !== fScope) return false;
             if (fPer && p.periodType !== fPer) return false;
             if (fDom && p.domain !== fDom) return false;
             return true;
           });
           const tbody = document.getElementById('pl-tbody');
           if (!rows.length) {
-            tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;">لا توجد خطط مطابقة حالياً</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;">لا توجد خطط مطابقة حالياً</td></tr>';
             return;
           }
           tbody.innerHTML = rows.map((p) => {
+            const pScope = p.scopeType || (p.studentId ? 'student' : (p.circleName ? 'circle' : (p.centerId ? 'center' : 'all')));
             const cName = p.centerId ? (db.centers.find((c) => c.id === p.centerId)?.name || 'مركز') : 'جميع المراكز';
             const stu = p.studentId ? db.students.find((s) => s.id === p.studentId) : null;
-            const targetDesc = stu ? stu.fullName : (p.circleName ? cName + ' - ' + p.circleName : cName);
+            const targetDesc = stu ? stu.fullName : (p.teacherName ? cName + ' - أ. ' + p.teacherName : (p.circleName ? cName + ' - ' + p.circleName : cName));
             const rangeHtml = `${formatSurahLabel(p.fromSurahId)} (${p.fromAyah}) ← ${formatSurahLabel(p.toSurahId)} (${p.toAyah})`;
             return `
               <tr>
+                <td><span class="badge badge-outline">${escapeHtml(scopeTypeLabels[pScope] || 'خطة')}</span></td>
                 <td><span class="badge badge-gold">${escapeHtml(p.periodType)}</span></td>
                 <td><span class="badge badge-success">${escapeHtml(p.domain)}</span></td>
                 <td><strong>${escapeHtml(p.title)}</strong><br><small style="color:var(--text-muted);">${escapeHtml(targetDesc)}</small></td>
@@ -4462,27 +4591,39 @@
           }));
         }
 
+        document.getElementById('pl-filter-scope').addEventListener('change', renderPlansTable);
         document.getElementById('pl-filter-period').addEventListener('change', renderPlansTable);
         document.getElementById('pl-filter-domain').addEventListener('change', renderPlansTable);
         renderPlansTable();
 
         document.getElementById('plan-form').addEventListener('submit', function (e) {
           e.preventDefault();
+          const scopeType = scopeTypeSel.value;
           const periodType = document.getElementById('pl-period').value;
           const domain = document.getElementById('pl-domain').value;
           const customTitle = document.getElementById('pl-title').value.trim();
           const fSurah = Number(fsEl.value);
           const tSurah = Number(tsEl.value);
-          const title = customTitle || ('خطة ' + periodType + ' - ' + domain + ' (' + (getSurahById(fSurah)?.[1] || '') + ' ← ' + (getSurahById(tSurah)?.[1] || '') + ')');
+          const centerVal = scopeType === 'all' ? '' : centerSel.value;
+          const circleVal = (scopeType === 'circle' || scopeType === 'student') ? circleSel.value : '';
+          const teacherVal = scopeType === 'teacher' ? teacherSel.value : '';
+          const studentVal = scopeType === 'student' ? studentSel.value : '';
+
+          const title = customTitle || (
+            (scopeTypeLabels[scopeType] || 'خطة') + ' (' + periodType + ' - ' + domain + ': ' +
+            (getSurahById(fSurah)?.[1] || '') + ' ← ' + (getSurahById(tSurah)?.[1] || '') + ')'
+          );
           const plan = {
             id: 'pl_' + Date.now(),
+            scopeType,
             periodType,
             domain,
             direction: dirEl.value,
             title,
-            centerId: centerSel.value,
-            circleName: circleSel.value,
-            studentId: document.getElementById('pl-student').value,
+            centerId: centerVal,
+            circleName: circleVal,
+            teacherName: teacherVal,
+            studentId: studentVal,
             fromSurahId: fSurah,
             fromAyah: Number(faEl.value) || 1,
             toSurahId: tSurah,
