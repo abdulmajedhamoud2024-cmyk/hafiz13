@@ -611,6 +611,22 @@
         const s = getSurahById(id);
         return s ? `${s[0]}. سورة ${s[1]}` : String(id || '');
       }
+      function getPlanTargetName(p) {
+        if (!p) return '';
+        const cName = p.centerId ? getCenterName(p.centerId) : 'جميع المراكز';
+        if (p.studentId) return 'الطالب: ' + getStudentName(p.studentId);
+        if (p.teacherName) return 'المعلم: ' + p.teacherName + (p.centerId ? ' (' + cName + ')' : '');
+        if (p.circleName) return 'الحلقة: ' + p.circleName + (p.centerId ? ' (' + cName + ')' : '');
+        return p.centerId ? ('المركز: ' + cName) : 'جميع المراكز';
+      }
+      function formatPlanTitleWithTarget(p) {
+        if (!p) return '';
+        const tName = getPlanTargetName(p);
+        const rawTitle = p.title || '';
+        const pureTarget = p.studentId ? getStudentName(p.studentId) : (p.teacherName || p.circleName || (p.centerId ? getCenterName(p.centerId) : ''));
+        if (pureTarget && rawTitle.includes(pureTarget)) return rawTitle;
+        return rawTitle + (tName ? ' — ' + tName : '');
+      }
 
       const SURAH_EFF_PAGES = (() => {
         const pageSurahs = {};
@@ -3355,7 +3371,7 @@
               (!p.studentId && !p.circleName && (!p.centerId || p.centerId === stu.centerId))
             );
             if (!matched.length) return 'لا توجد خطط';
-            return matched.map((p) => p.periodType + ' (' + p.domain + ': ' + p.pages + 'ص - ' + (p.status || 'نشطة') + ')').join(' | ');
+            return matched.map((p) => p.periodType + ' (' + p.domain + ': ' + p.pages + 'ص - ' + (p.status || 'نشطة') + (p.createdBy ? ' - واضعها: ' + p.createdBy : '') + ')').join(' | ');
           }
 
           if (type === 'summary') {
@@ -3425,7 +3441,7 @@
               const sFrom = getSurahById(p.fromSurahId);
               const sTo = getSurahById(p.toSurahId);
               const rangeTxt = (sFrom ? sFrom[0] + '. ' + sFrom[1] : p.fromSurahId) + ' (' + p.fromAyah + ') ← ' + (sTo ? sTo[0] + '. ' + sTo[1] : p.toSurahId) + ' (' + p.toAyah + ')';
-              return [p.periodType, p.domain, p.title, stuName, rangeTxt, p.pages + ' صفحة', p.startDate, p.endDate, p.status || 'نشطة', p.createdBy || '-'];
+              return [p.periodType, p.domain, formatPlanTitleWithTarget(p), stuName, rangeTxt, p.pages + ' صفحة', p.startDate, p.endDate, p.status || 'نشطة', p.createdBy || '-'];
             });
           } else {
             currentHeaders = ['التاريخ', 'الطالب', 'نوع الحضور / الغياب', 'سبب الغياب', 'المسجل'];
@@ -3449,16 +3465,22 @@
                 <div style="font-weight:700; color:var(--emerald); margin-bottom:8px;">الخطط المرتبطة بنطاق التقرير (${allPlans.length})</div>
                 <div class="table-responsive">
                   <table>
-                    <thead><tr><th>الفترة</th><th>المجال</th><th>العنوان</th><th>من سورة ← إلى سورة</th><th>الصفحات</th><th>المدة</th><th>الحالة</th></tr></thead>
+                    <thead><tr><th>الفترة</th><th>المجال</th><th>العنوان</th><th>لمن وُضعت (المستهدف)</th><th>واضع الخطة</th><th>من سورة ← إلى سورة</th><th>الصفحات</th><th>المدة</th><th>الحالة</th></tr></thead>
                     <tbody>
                       ${allPlans.map((p) => {
                         const sFrom = getSurahById(p.fromSurahId);
                         const sTo = getSurahById(p.toSurahId);
                         const rangeTxt = (sFrom ? sFrom[0] + '. ' + sFrom[1] : p.fromSurahId) + ' (' + p.fromAyah + ') ← ' + (sTo ? sTo[0] + '. ' + sTo[1] : p.toSurahId) + ' (' + p.toAyah + ')';
+                        const cName = p.centerId ? getCenterName(p.centerId) : 'جميع المراكز';
+                        const targetLbl = p.studentId
+                          ? ('الطالب: ' + getStudentName(p.studentId))
+                          : (p.teacherName ? ('المعلم: ' + p.teacherName + ' (' + cName + ')') : (p.circleName ? ('الحلقة: ' + p.circleName + ' (' + cName + ')') : cName));
                         return `<tr>
                           <td><span class="badge badge-gold">${escapeHtml(p.periodType)}</span></td>
                           <td>${escapeHtml(p.domain)}</td>
-                          <td><strong>${escapeHtml(p.title)}</strong></td>
+                          <td><strong>${escapeHtml(formatPlanTitleWithTarget(p))}</strong></td>
+                          <td><strong>${escapeHtml(targetLbl)}</strong></td>
+                          <td>${escapeHtml(p.createdBy || '-')}</td>
                           <td>${escapeHtml(rangeTxt)}</td>
                           <td>${p.pages} ص</td>
                           <td>${escapeHtml(p.startDate)} ← ${escapeHtml(p.endDate)}</td>
@@ -4557,7 +4579,7 @@
                 <td><span class="badge badge-outline">${escapeHtml(scopeTypeLabels[pScope] || 'خطة')}</span></td>
                 <td><span class="badge badge-gold">${escapeHtml(p.periodType)}</span></td>
                 <td><span class="badge badge-success">${escapeHtml(p.domain)}</span></td>
-                <td><strong>${escapeHtml(p.title)}</strong><br><small style="color:var(--text-muted);">${escapeHtml(targetDesc)}</small></td>
+                <td><strong>${escapeHtml(p.title)}</strong><br><small style="color:var(--text-muted);">${escapeHtml(targetDesc)} | واضع الخطة: ${escapeHtml(p.createdBy || '-')}</small></td>
                 <td>${rangeHtml}</td>
                 <td><strong>${p.pages}</strong> ص</td>
                 <td>${escapeHtml(p.startDate)}<br><small>إلى ${escapeHtml(p.endDate)}</small></td>
@@ -4609,8 +4631,11 @@
           const teacherVal = scopeType === 'teacher' ? teacherSel.value : '';
           const studentVal = scopeType === 'student' ? studentSel.value : '';
 
+          const targetNameForTitle = studentVal
+            ? getStudentName(studentVal)
+            : (teacherVal || circleVal || (centerVal ? getCenterName(centerVal) : 'جميع المراكز'));
           const title = customTitle || (
-            (scopeTypeLabels[scopeType] || 'خطة') + ' (' + periodType + ' - ' + domain + ': ' +
+            (scopeTypeLabels[scopeType] || 'خطة') + ': ' + targetNameForTitle + ' (' + periodType + ' - ' + domain + ': ' +
             (getSurahById(fSurah)?.[1] || '') + ' ← ' + (getSurahById(tSurah)?.[1] || '') + ')'
           );
           const plan = {
