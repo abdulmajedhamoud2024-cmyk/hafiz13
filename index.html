@@ -926,7 +926,11 @@
             logoDataUrl: '',
             coverDataUrl: '',
             maintenanceMode: false,
-            maintenanceMessage: 'التطبيق متوقف حالياً لأعمال الصيانة والتحديث، يرجى المحاولة لاحقاً.'
+            maintenanceMessage: 'التطبيق متوقف حالياً لأعمال الصيانة والتحديث، يرجى المحاولة لاحقاً.',
+            whatsappReportsEnabled: false,
+            whatsappPeriod: 'أسبوعي',
+            whatsappSendTime: '16:00',
+            whatsappLastAutoRun: ''
           },
           schemaVersion: 2,
           centers: [
@@ -1021,6 +1025,11 @@
               });
             });
           }
+          if (!parsed.settings) parsed.settings = {};
+          if (typeof parsed.settings.whatsappReportsEnabled !== 'boolean') parsed.settings.whatsappReportsEnabled = false;
+          if (!parsed.settings.whatsappPeriod) parsed.settings.whatsappPeriod = 'أسبوعي';
+          if (!parsed.settings.whatsappSendTime) parsed.settings.whatsappSendTime = '16:00';
+          if (!parsed.settings.whatsappLastAutoRun) parsed.settings.whatsappLastAutoRun = '';
           parsed.schemaVersion = 2;
           return parsed;
         } catch (e) {
@@ -1484,6 +1493,7 @@
           user.fullName + ' (' + (ROLE_LABELS[user.role] || user.role) + ')';
         updateMyPresence(true);
         fetchPresenceMap();
+        setTimeout(checkWhatsAppScheduleTrigger, 1200);
         renderNav();
         renderActiveView();
       }
@@ -1653,7 +1663,7 @@
       function getVisibleNavItems() {
         const items = [
           { id: 'dashboard', label: 'لوحة التحكم', show: true },
-          { id: 'parent_portal', label: 'متابعة ولي الأمر', show: currentUser.role === 'parent' || hasPerm('gm_only') },
+          { id: 'parent_portal', label: currentUser.role === 'parent' ? 'متابعة ولي الأمر' : 'أولياء الأمور ومراسلة الواتس', show: currentUser.role === 'parent' || hasPerm('gm_only') || (!!(db.settings && db.settings.whatsappReportsEnabled) && ['center_manager', 'supervisor', 'teacher'].includes(currentUser.role)) },
           { id: 'tasks', label: 'قائمة المهام', show: true },
           { id: 'plans', label: 'الخطط', show: hasPerm('manage_plans') },
           { id: 'centers', label: 'إدارة المراكز', show: hasPerm('manage_centers') },
@@ -1888,17 +1898,201 @@
       // =========================================================================
       // 7B. PARENT PORTAL (بند ولي الأمر لمتابعة الطالب التابع له)
       // =========================================================================
+      function normalizeWhatsAppPhone(raw) {
+        let digits = String(raw || '').replace(/[^\d]/g, '');
+        if (!digits) return '';
+        if (digits.startsWith('00')) digits = digits.slice(2);
+        if (digits.startsWith('0') && digits.length >= 9) digits = '967' + digits.slice(1);
+        else if (digits.length === 9 && digits.startsWith('7')) digits = '967' + digits;
+        return digits;
+      }
+
+      function getStudentParentPhone(stu) {
+        if (!stu) return '';
+        if (stu.parentPhone) return stu.parentPhone;
+        const pUser = (db.users || []).find((u) => u.role === 'parent' && u.studentId === stu.id && u.phone);
+        return pUser ? pUser.phone : '';
+      }
+
+      function buildDetailedWhatsAppReport(stu, periodLabel) {
+        const daysMap = { 'يومي': 1, 'أسبوعي': 7, 'شهري': 30, 'ربعي': 90, 'نصفي': 180, 'سنوي': 365 };
+        const days = daysMap[periodLabel] || 7;
+        const cutoff = new Date();
+        cutoff.setDate(cutoff.getDate() - days);
+        cutoff.setHours(0, 0, 0, 0);
+        const inRange = (dStr) => {
+          if (!dStr) return false;
+          return new Date(dStr + 'T00:00:00') >= cutoff;
+        };
+
+        const nm = (db.newMemorization || []).filter((m) => m.studentId === stu.id && inRange(m.date));
+        const rsAll = (db.reviewSard || []).filter((m) => m.studentId === stu.id && inRange(m.date));
+        const revOnly = rsAll.filter((m) => !m.kind || m.kind === 'مراجعة');
+        const tathbitOnly = rsAll.filter((m) => m.kind && m.kind !== 'مراجعة');
+        const atts = (db.attendance || []).filter((a) => a.studentId === stu.id && inRange(a.date));
+        const gr = (db.grades || []).filter((g) => g.studentId === stu.id);
+        const stuPlans = (db.plans || []).filter((p) =>
+          p.studentId === stu.id ||
+          (!p.studentId && p.circleName === stu.circleName && (!p.centerId || p.centerId === stu.centerId))
+        );
+
+        const nmPages = calculateUniqueCoveredPages(nm);
+        const revPages = calculateUniqueCoveredPages(revOnly);
+        const tathbitPages = calculateUniqueCoveredPages(tathbitOnly);
+        const juzCount = (nmPages / 20).toFixed(2);
+        const rangeText = getStudentOverallSurahRange(nm, 'لا يوجد تسجيل جديد في هذه الفترة');
+        const presentCnt = atts.filter((a) => a.status === 'حاضر').length;
+        const absentCnt = atts.filter((a) => a.status !== 'حاضر').length;
+        const lastG = gr.length ? computeGradeMetrics(gr[gr.length - 1]) : null;
+
+        const lines = [
+          '*تقرير ولي الأمر (' + periodLabel + ') — ' + ((db.settings && db.settings.appName) || 'رفيق الحافظ V4') + '*',
+          'التاريخ: ' + new Date().toLocaleDateString('ar-YE'),
+          'الطالب: *' + stu.fullName + '* (' + stu.id + ')',
+          'المركز/الحلقة: ' + getCenterName(stu.centerId) + ' — ' + stu.circleName,
+          '',
+          '*1. الحفظ الجديد:* ' + nmPages + ' صفحة (' + juzCount + ' جزء)',
+          'النطاق: ' + rangeText,
+          '*2. المراجعة:* ' + revPages + ' صفحة',
+          '*3. التثبيت والسرد:* ' + tathbitPages + ' صفحة',
+          '*4. الحضور والغياب:* حضور (' + presentCnt + ') | غياب/تأخر (' + absentCnt + ')'
+        ];
+        if (lastG) {
+          lines.push('*5. آخر تقييم (من 200):* ' + lastG.total + ' / 200 — المعدل: ' + lastG.avgText + ' (' + lastG.rating + ')');
+          lines.push('   (الحفظ: ' + lastG.mem + ' | المراجعة: ' + lastG.rev + ' | التلاوة: ' + lastG.rec + ' | الأداء: ' + lastG.perf + ' | الحضور: ' + lastG.att + ' | السلوك: ' + lastG.beh + ' | الدروس: ' + lastG.les + ')');
+        }
+        if (stuPlans.length) {
+          lines.push('*6. الخطط المعتمدة:* ' + stuPlans.map((p) => p.periodType + ' (' + p.domain + ': ' + p.pages + ' ص)').join('، '));
+        }
+        lines.push('', 'مع تحيات إدارة المركز — رفيق الحافظ V4');
+        return lines.join('\n');
+      }
+
+      function openWhatsAppReportForStudent(stu, periodLabel) {
+        const rawPhone = getStudentParentPhone(stu);
+        const phone = normalizeWhatsAppPhone(rawPhone);
+        if (!phone) {
+          showToast('يرجى تسجيل رقم واتساب ولي أمر الطالب أولاً', true);
+          return false;
+        }
+        const msg = buildDetailedWhatsAppReport(stu, periodLabel || (db.settings && db.settings.whatsappPeriod) || 'أسبوعي');
+        const url = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg);
+        window.open(url, '_blank', 'noopener');
+        stu.lastWhatsappSent = new Date().toISOString().split('T')[0] + ' ' + new Date().toTimeString().slice(0, 5);
+        saveDB();
+        logOperation('إرسال تقرير واتساب لولي الأمر', stu.fullName + ' (' + phone + ')');
+        return true;
+      }
+
+      function getCurrentPeriodScheduleKey(periodLabel) {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        if (periodLabel === 'يومي') return y + '-' + m + '-' + d;
+        if (periodLabel === 'أسبوعي') {
+          const firstDay = new Date(y, 0, 1);
+          const week = Math.ceil((((now - firstDay) / 86400000) + firstDay.getDay() + 1) / 7);
+          return y + '-W' + week;
+        }
+        if (periodLabel === 'شهري') return y + '-' + m;
+        if (periodLabel === 'ربعي') return y + '-Q' + (Math.floor(now.getMonth() / 3) + 1);
+        if (periodLabel === 'نصفي') return y + '-H' + (now.getMonth() < 6 ? 1 : 2);
+        return String(y);
+      }
+
+      function checkWhatsAppScheduleTrigger() {
+        if (!currentUser || currentUser.role !== 'general_manager') return;
+        if (!db.settings || !db.settings.whatsappReportsEnabled) return;
+        const sendTime = db.settings.whatsappSendTime || '16:00';
+        const periodLabel = db.settings.whatsappPeriod || 'أسبوعي';
+        const nowHHMM = new Date().toTimeString().slice(0, 5);
+        const periodKey = periodLabel + ':' + getCurrentPeriodScheduleKey(periodLabel);
+        if (nowHHMM >= sendTime && db.settings.whatsappLastAutoRun !== periodKey) {
+          db.settings.whatsappLastAutoRun = periodKey;
+          saveDB();
+          const readyStu = (db.students || []).filter((s) => !!normalizeWhatsAppPhone(getStudentParentPhone(s)));
+          if (!readyStu.length) return;
+          openModal(`
+            <h3 style="color:var(--emerald); margin-bottom:10px;">موعد إرسال تقارير أولياء الأمور (${escapeHtml(periodLabel)})</h3>
+            <p style="font-size:0.88rem; color:var(--text-muted); margin-bottom:12px;">حان وقت الإرسال المحدد (${escapeHtml(sendTime)}). اضغط على إرسال لفتح واتساب برسالة التقرير المفصلة الجاهزة لكل ولي أمر:</p>
+            <div style="max-height:300px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
+              ${readyStu.map((s) => `
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px; border:1px solid var(--border); border-radius:8px;">
+                  <div><strong>${escapeHtml(s.fullName)}</strong><br><small style="color:var(--text-muted);">${escapeHtml(getStudentParentPhone(s))}</small></div>
+                  <button type="button" class="btn btn-primary btn-sm modal-wa-send-btn" data-sid="${s.id}">إرسال واتساب</button>
+                </div>
+              `).join('')}
+            </div>
+            <button type="button" id="modal-wa-close" class="btn btn-outline" style="width:100%;">إغلاق</button>
+          `);
+          document.getElementById('modal-wa-close').addEventListener('click', closeModal);
+          document.querySelectorAll('.modal-wa-send-btn').forEach((b) => b.addEventListener('click', function () {
+            const stu = db.students.find((x) => x.id === this.getAttribute('data-sid'));
+            if (stu && openWhatsAppReportForStudent(stu, periodLabel)) {
+              this.textContent = 'تم الفتح ✓';
+              this.disabled = true;
+            }
+          }));
+        }
+      }
+
       function renderParentPortal(el) {
-        const students = currentUser.role === 'parent'
+        const isParentUser = currentUser.role === 'parent';
+        const students = isParentUser
           ? db.students.filter((s) => s.id === currentUser.studentId)
-          : db.students;
+          : getScopedStudents();
+        const waEnabled = !!(db.settings && db.settings.whatsappReportsEnabled);
+        const defaultWaPeriod = (db.settings && db.settings.whatsappPeriod) || 'أسبوعي';
+        const defaultWaTime = (db.settings && db.settings.whatsappSendTime) || '16:00';
 
         if (!students.length) {
           el.innerHTML = `<div class="card"><div class="card-title">بوابة ولي الأمر</div><p style="margin-top:10px; color:var(--text-muted);">لا يوجد طالب مرتبط بهذا الحساب حالياً. يرجى مراجعة المدير العام لربط رقم الطالب.</p></div>`;
           return;
         }
 
-        el.innerHTML = students.map((stu) => {
+        const waSectionHtml = (!isParentUser && waEnabled) ? `
+          <div class="card no-print" style="margin-bottom:18px;">
+            <div class="card-header">
+              <div class="card-title">قائمة أولياء الأمور — المراسلة عبر الواتساب</div>
+              <span class="badge badge-success">مفعلة • الدورية: ${escapeHtml(defaultWaPeriod)} • الوقت: ${escapeHtml(defaultWaTime)}</span>
+            </div>
+            <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:12px;">سجّل رقم واتساب ولي الأمر لكل طالب وأرسل التقرير المفصل يدوياً أو حسب الضبط التلقائي المحدد من المدير العام.</p>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>الطالب</th><th>المركز / الحلقة</th><th>رقم واتساب ولي الأمر</th><th>دورية التقرير</th><th>آخر إرسال</th><th>إجراء</th></tr></thead>
+                <tbody>
+                  ${students.map((s) => `
+                    <tr>
+                      <td><strong>${escapeHtml(s.fullName)}</strong><br><small>${escapeHtml(s.id)}</small></td>
+                      <td>${escapeHtml(getCenterName(s.centerId))} — ${escapeHtml(s.circleName)}</td>
+                      <td>
+                        <div style="display:flex; gap:6px; align-items:center;">
+                          <input type="text" class="form-control wa-phone-inp" data-sid="${s.id}" value="${escapeHtml(getStudentParentPhone(s))}" placeholder="مثال: 771234567" style="min-width:130px;" />
+                          <button type="button" class="btn btn-outline btn-sm btn-save-wa-phone" data-sid="${s.id}">حفظ</button>
+                        </div>
+                      </td>
+                      <td>
+                        <select class="form-control wa-period-sel" data-sid="${s.id}" style="min-width:105px;">
+                          ${['يومي', 'أسبوعي', 'شهري', 'ربعي', 'نصفي', 'سنوي'].map((p) => `<option value="${p}" ${p === defaultWaPeriod ? 'selected' : ''}>${p}</option>`).join('')}
+                        </select>
+                      </td>
+                      <td><small style="color:var(--text-muted);">${escapeHtml(s.lastWhatsappSent || 'لم يرسل بعد')}</small></td>
+                      <td><button type="button" class="btn btn-primary btn-sm btn-send-wa-now" data-sid="${s.id}">إرسال واتساب</button></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ` : (!isParentUser && !waEnabled ? `
+          <div class="card no-print" style="margin-bottom:18px; border-right:4px solid var(--gold);">
+            <div class="card-title" style="margin-bottom:4px;">مراسلة أولياء الأمور عبر الواتساب معطلة حالياً</div>
+            <p style="font-size:0.86rem; color:var(--text-muted);">يمكن للمدير العام تفعيلها وضبط دورية ووقت الإرسال التلقائي من قسم «الإعدادات والحساب».</p>
+          </div>
+        ` : '');
+
+        el.innerHTML = waSectionHtml + students.map((stu) => {
           const nm = db.newMemorization.filter((m) => m.studentId === stu.id);
           const rs = db.reviewSard.filter((m) => m.studentId === stu.id);
           const atts = db.attendance.filter((a) => a.studentId === stu.id);
@@ -1959,6 +2153,34 @@
             </div>
           `;
         }).join('');
+
+        if (!isParentUser && waEnabled) {
+          el.querySelectorAll('.btn-save-wa-phone').forEach((btn) => btn.addEventListener('click', function () {
+            const sid = this.getAttribute('data-sid');
+            const inp = el.querySelector('.wa-phone-inp[data-sid="' + sid + '"]');
+            const stu = db.students.find((x) => x.id === sid);
+            if (!stu || !inp) return;
+            stu.parentPhone = inp.value.trim();
+            saveDB();
+            logOperation('تحديث رقم واتساب ولي الأمر', stu.fullName + ': ' + stu.parentPhone);
+            showToast('تم حفظ رقم واتساب ولي الأمر');
+          }));
+
+          el.querySelectorAll('.btn-send-wa-now').forEach((btn) => btn.addEventListener('click', function () {
+            const sid = this.getAttribute('data-sid');
+            const stu = db.students.find((x) => x.id === sid);
+            const inp = el.querySelector('.wa-phone-inp[data-sid="' + sid + '"]');
+            const perSel = el.querySelector('.wa-period-sel[data-sid="' + sid + '"]');
+            if (!stu) return;
+            if (inp && inp.value.trim() !== (stu.parentPhone || '')) {
+              stu.parentPhone = inp.value.trim();
+              saveDB();
+            }
+            if (openWhatsAppReportForStudent(stu, perSel ? perSel.value : defaultWaPeriod)) {
+              renderParentPortal(el);
+            }
+          }));
+        }
       }
 
       // =========================================================================
@@ -2866,6 +3088,10 @@
                     <input type="text" id="stu-fullname" class="form-control" placeholder="الاسم الرباعي كاملاً" required />
                   </div>
                 </div>
+                <div class="form-group" style="max-width:320px;">
+                  <label class="form-label">رقم واتساب ولي الأمر (اختياري)</label>
+                  <input type="text" id="stu-parent-phone" class="form-control" placeholder="مثال: 771234567" />
+                </div>
                 <button type="submit" class="btn btn-primary">حفظ الطالب</button>
               </form>
             </div>
@@ -2913,6 +3139,7 @@
               fullName,
               centerId: centerSel.value,
               circleName: circleSel.value,
+              parentPhone: (document.getElementById('stu-parent-phone')?.value || '').trim(),
               createdAt: new Date().toISOString().split('T')[0]
             };
             db.nextStudentSeq += 1;
@@ -5070,6 +5297,35 @@
             </div>
 
             <div class="card">
+              <div class="card-header">
+                <div class="card-title">مراسلة أولياء الأمور عبر الواتساب (تلقائي بتحكم المدير العام)</div>
+                <span class="badge ${db.settings.whatsappReportsEnabled ? 'badge-success' : 'badge-danger'}">${db.settings.whatsappReportsEnabled ? 'مفعلة' : 'معطلة (افتراضي)'}</span>
+              </div>
+              <form id="app-wa-form">
+                <div class="grid-3">
+                  <div class="form-group">
+                    <label class="form-label">تفعيل الميزة</label>
+                    <select id="set-wa-enabled" class="form-control">
+                      <option value="off" ${!db.settings.whatsappReportsEnabled ? 'selected' : ''}>معطلة (لا تتفعل تلقائياً)</option>
+                      <option value="on" ${db.settings.whatsappReportsEnabled ? 'selected' : ''}>مفعلة (إتاحة المراسلة والتقارير)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">دورية التقرير التلقائي</label>
+                    <select id="set-wa-period" class="form-control">
+                      ${['يومي', 'أسبوعي', 'شهري', 'ربعي', 'نصفي', 'سنوي'].map((p) => `<option value="${p}" ${(db.settings.whatsappPeriod || 'أسبوعي') === p ? 'selected' : ''}>${p}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">وقت الإرسال المحدد</label>
+                    <input type="time" id="set-wa-time" class="form-control" value="${escapeHtml(db.settings.whatsappSendTime || '16:00')}" required />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary">حفظ إعدادات الواتساب</button>
+              </form>
+            </div>
+
+            <div class="card">
               <div class="card-header"><div class="card-title">إعدادات التطبيق والشعار والغلاف الشخصي (للمدير العام فقط)</div></div>
               <form id="app-brand-form">
                 <div class="grid-2">
@@ -5202,6 +5458,22 @@
             if (ok) showToast('تم رفع كافة البيانات إلى Firebase بنجاح');
             else showToast('فشل الرفع؛ تأكد من رابط Firebase وقواعد الأمان (Rules)', true);
           });
+
+          const waForm = document.getElementById('app-wa-form');
+          if (waForm) {
+            waForm.addEventListener('submit', function (e) {
+              e.preventDefault();
+              const enabled = document.getElementById('set-wa-enabled').value === 'on';
+              db.settings.whatsappReportsEnabled = enabled;
+              db.settings.whatsappPeriod = document.getElementById('set-wa-period').value;
+              db.settings.whatsappSendTime = document.getElementById('set-wa-time').value || '16:00';
+              saveDB();
+              logOperation(enabled ? 'تفعيل مراسلة أولياء الأمور عبر الواتس' : 'تعطيل مراسلة أولياء الأمور عبر الواتس', db.settings.whatsappPeriod + ' - ' + db.settings.whatsappSendTime);
+              showToast(enabled ? 'تم تفعيل مراسلة أولياء الأمور عبر الواتساب' : 'تم تعطيل ميزة مراسلة الواتساب');
+              renderNav();
+              renderSettings(el);
+            });
+          }
 
           const maintForm = document.getElementById('app-maint-form');
           if (maintForm) {
@@ -5573,17 +5845,16 @@
         if (currentUser) updateMyPresence(false, true);
       });
 
-      if (getFirebaseUrl()) {
-        setInterval(() => {
-          if (navigator.onLine && getFirebaseUrl()) {
-            pullFromFirebase(true);
-            if (currentUser) {
-              updateMyPresence(true);
-              fetchPresenceMap();
-            }
+      setInterval(() => {
+        if (currentUser) checkWhatsAppScheduleTrigger();
+        if (navigator.onLine && getFirebaseUrl()) {
+          pullFromFirebase(true);
+          if (currentUser) {
+            updateMyPresence(true);
+            fetchPresenceMap();
           }
-        }, 15000);
-      }
+        }
+      }, 15000);
     })();
   </script>
 </body>
