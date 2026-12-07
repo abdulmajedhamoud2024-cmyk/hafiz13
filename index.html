@@ -1056,7 +1056,10 @@
           if (val) localStorage.setItem(PENDING_SYNC_KEY, '1');
           else localStorage.removeItem(PENDING_SYNC_KEY);
         } catch (e) {}
-        async function checkPublicParentReportView() {
+        updateNetStatusBadge();
+      }
+
+      async function checkPublicParentReportView() {
         const params = new URLSearchParams(location.search);
         const repId = params.get('report');
         if (!repId) return false;
@@ -1120,8 +1123,6 @@
         } catch (e) { return false; }
       }
 
-      updateNetStatusBadge();
-      }
       function updateNetStatusBadge() {
         const badge = document.getElementById('net-status-badge');
         if (!badge) return;
@@ -6180,9 +6181,13 @@
       });
 
       renderBranding();
-      checkPublicParentReportView().then((isSharedReport) => {
-        if (!isSharedReport) restoreSessionOnLoad();
-      });
+      if (new URLSearchParams(location.search).get('report')) {
+        checkPublicParentReportView().then((isSharedReport) => {
+          if (!isSharedReport) restoreSessionOnLoad();
+        });
+      } else {
+        restoreSessionOnLoad();
+      }
       if (getFirebaseUrl() && navigator.onLine) {
         pullFromFirebase(true);
       }
