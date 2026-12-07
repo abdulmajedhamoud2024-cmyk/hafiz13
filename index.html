@@ -1662,30 +1662,34 @@
       // =========================================================================
       function getVisibleNavItems() {
         const items = [
-          { id: 'dashboard', label: 'لوحة التحكم', show: true },
-          { id: 'parent_portal', label: currentUser.role === 'parent' ? 'متابعة ولي الأمر' : 'أولياء الأمور ومراسلة الواتس', show: currentUser.role === 'parent' || hasPerm('gm_only') || (!!(db.settings && db.settings.whatsappReportsEnabled) && ['center_manager', 'supervisor', 'teacher'].includes(currentUser.role)) },
-          { id: 'tasks', label: 'قائمة المهام', show: true },
-          { id: 'plans', label: 'الخطط', show: hasPerm('manage_plans') },
-          { id: 'centers', label: 'إدارة المراكز', show: hasPerm('manage_centers') },
-          { id: 'teachers', label: 'إدارة المعلمين', show: hasPerm('manage_teachers') },
-          { id: 'circles', label: 'الحلقات القرآنية', show: hasPerm('manage_circles') || (currentUser.role !== 'student' && currentUser.role !== 'parent') },
-          { id: 'registration', label: 'شؤون التسجيل', show: hasPerm('manage_registration') },
-          { id: 'students', label: 'الطلاب', show: currentUser.role !== 'student' && currentUser.role !== 'parent' },
-          { id: 'new_mem', label: 'تسجيل الحفظ الجديد', show: true },
-          { id: 'review_sard', label: 'المراجعة', show: true },
-          { id: 'tathbit_sard', label: 'التثبيت والسرد', show: true },
-          { id: 'attendance', label: 'الحضور والغياب', show: true },
-          { id: 'grades', label: 'الدرجات والتقييم', show: true },
-          { id: 'reports', label: 'التقارير الدورية', show: hasPerm('view_reports') },
-          { id: 'trash', label: 'سلة المهملات', show: hasPerm('manage_trash') },
-          { id: 'supervision', label: 'إدارة الإشراف والتوجيه', show: hasPerm('manage_supervision') },
-          { id: 'circulars', label: 'التعاميم والإعلانات', show: true },
-          { id: 'suggestions', label: 'المقترحات', show: true },
-          { id: 'public_messages', label: 'الرسائل العامة', show: hasPerm('view_public_messages') || hasPerm('send_public_messages') },
-          { id: 'private_messages', label: 'الرسائل الخاصة', show: hasPerm('use_private_messages') },
-          { id: 'audit', label: 'سجل العمليات', show: hasPerm('gm_only') },
-          { id: 'updates', label: 'التطوير والتحديث', show: hasPerm('gm_only') },
-          { id: 'settings', label: 'الإعدادات والحساب', show: true }
+          { id: 'dashboard', group: 'الرئيسية والمتابعة', label: 'لوحة التحكم', show: true },
+          { id: 'parent_portal', group: 'الرئيسية والمتابعة', label: currentUser.role === 'parent' ? 'متابعة ولي الأمر' : 'أولياء الأمور ومراسلة الواتس', show: currentUser.role === 'parent' || hasPerm('gm_only') || (!!(db.settings && db.settings.whatsappReportsEnabled) && ['center_manager', 'supervisor', 'teacher'].includes(currentUser.role)) },
+          { id: 'tasks', group: 'الرئيسية والمتابعة', label: 'قائمة المهام', show: true },
+          { id: 'plans', group: 'الرئيسية والمتابعة', label: 'الخطط', show: hasPerm('manage_plans') },
+
+          { id: 'new_mem', group: 'الحفظ والتقييم والتقارير', label: 'تسجيل الحفظ الجديد', show: true },
+          { id: 'review_sard', group: 'الحفظ والتقييم والتقارير', label: 'المراجعة', show: true },
+          { id: 'tathbit_sard', group: 'الحفظ والتقييم والتقارير', label: 'التثبيت والسرد', show: true },
+          { id: 'attendance', group: 'الحفظ والتقييم والتقارير', label: 'الحضور والغياب', show: true },
+          { id: 'grades', group: 'الحفظ والتقييم والتقارير', label: 'الدرجات والتقييم', show: true },
+          { id: 'reports', group: 'الحفظ والتقييم والتقارير', label: 'التقارير الدورية', show: hasPerm('view_reports') },
+
+          { id: 'centers', group: 'الإدارة والتوجيه', label: 'إدارة المراكز', show: hasPerm('manage_centers') },
+          { id: 'teachers', group: 'الإدارة والتوجيه', label: 'إدارة المعلمين', show: hasPerm('manage_teachers') },
+          { id: 'circles', group: 'الإدارة والتوجيه', label: 'الحلقات القرآنية', show: hasPerm('manage_circles') || (currentUser.role !== 'student' && currentUser.role !== 'parent') },
+          { id: 'registration', group: 'الإدارة والتوجيه', label: 'شؤون التسجيل', show: hasPerm('manage_registration') },
+          { id: 'students', group: 'الإدارة والتوجيه', label: 'الطلاب', show: currentUser.role !== 'student' && currentUser.role !== 'parent' },
+          { id: 'supervision', group: 'الإدارة والتوجيه', label: 'إدارة الإشراف والتوجيه', show: hasPerm('manage_supervision') },
+
+          { id: 'circulars', group: 'التواصل والإعلام', label: 'التعاميم والإعلانات', show: true },
+          { id: 'suggestions', group: 'التواصل والإعلام', label: 'المقترحات', show: true },
+          { id: 'public_messages', group: 'التواصل والإعلام', label: 'الرسائل العامة', show: hasPerm('view_public_messages') || hasPerm('send_public_messages') },
+          { id: 'private_messages', group: 'التواصل والإعلام', label: 'الرسائل الخاصة', show: hasPerm('use_private_messages') },
+
+          { id: 'trash', group: 'النظام والإعدادات', label: 'سلة المهملات', show: hasPerm('manage_trash') },
+          { id: 'audit', group: 'النظام والإعدادات', label: 'سجل العمليات', show: hasPerm('gm_only') },
+          { id: 'updates', group: 'النظام والإعدادات', label: 'التطوير والتحديث', show: hasPerm('gm_only') },
+          { id: 'settings', group: 'النظام والإعدادات', label: 'الإعدادات والحساب', show: true }
         ];
         return items.filter((i) => i.show);
       }
@@ -1695,20 +1699,52 @@
         const items = getVisibleNavItems();
         if (!items.some((i) => i.id === activeTab)) activeTab = 'dashboard';
 
-        nav.innerHTML = items.map((item) =>
-          '<button type="button" class="nav-item ' + (activeTab === item.id ? 'active' : '') + '" data-tab="' + item.id + '">' +
-          '<span>' + item.label + '</span></button>'
-        ).join('');
+        const prevQ = (document.getElementById('nav-quick-search')?.value || '').trim();
+        const groupsOrder = ['الرئيسية والمتابعة', 'الحفظ والتقييم والتقارير', 'الإدارة والتوجيه', 'التواصل والإعلام', 'النظام والإعدادات'];
 
-        nav.querySelectorAll('.nav-item').forEach((btn) => {
-          btn.addEventListener('click', function () {
-            activeTab = this.getAttribute('data-tab');
-            saveSession(currentUser.id, activeTab);
-            closeMobileSidebar();
-            renderNav();
-            renderActiveView();
+        function buildNavListHtml(q) {
+          const query = (q || '').trim().toLowerCase();
+          const filtered = query ? items.filter((i) => i.label.toLowerCase().includes(query) || i.group.toLowerCase().includes(query)) : items;
+          if (!filtered.length) return '<div style="padding:12px; color:rgba(255,255,255,0.65); font-size:0.84rem; text-align:center;">لا توجد نتائج مطابقة</div>';
+          let out = '';
+          groupsOrder.forEach((grp) => {
+            const gItems = filtered.filter((i) => i.group === grp);
+            if (!gItems.length) return;
+            out += '<div style="padding:10px 12px 4px; font-size:0.74rem; font-weight:700; color:var(--gold-light); opacity:0.9; letter-spacing:0.3px;">' + grp + '</div>';
+            out += gItems.map((item) =>
+              '<button type="button" class="nav-item ' + (activeTab === item.id ? 'active' : '') + '" data-tab="' + item.id + '">' +
+              '<span>' + item.label + '</span></button>'
+            ).join('');
           });
-        });
+          return out;
+        }
+
+        nav.innerHTML =
+          '<div style="padding:6px 10px 8px;">' +
+            '<input type="search" id="nav-quick-search" placeholder="ابحث للوصول السريع..." value="' + escapeHtml(prevQ) + '" style="width:100%; padding:7px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.22); background:rgba(255,255,255,0.1); color:#fff; font-size:0.84rem; outline:none;" />' +
+          '</div>' +
+          '<div id="nav-items-wrap">' + buildNavListHtml(prevQ) + '</div>';
+
+        function bindNavButtons() {
+          nav.querySelectorAll('.nav-item').forEach((btn) => {
+            btn.addEventListener('click', function () {
+              activeTab = this.getAttribute('data-tab');
+              saveSession(currentUser.id, activeTab);
+              closeMobileSidebar();
+              renderNav();
+              renderActiveView();
+            });
+          });
+        }
+        bindNavButtons();
+
+        const searchInp = document.getElementById('nav-quick-search');
+        if (searchInp) {
+          searchInp.addEventListener('input', function () {
+            document.getElementById('nav-items-wrap').innerHTML = buildNavListHtml(this.value);
+            bindNavButtons();
+          });
+        }
       }
 
       function closeMobileSidebar() {
@@ -1835,6 +1871,15 @@
             </div>
           </div>
 
+          <div class="card no-print" style="margin-bottom:18px;">
+            <div class="card-header"><div class="card-title">الوصول السريع لأقسام التطبيق</div></div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              ${getVisibleNavItems().filter((it) => it.id !== 'dashboard').map((it) =>
+                `<button type="button" class="btn btn-outline btn-sm dash-quick-btn" data-tab="${it.id}">${escapeHtml(it.label)}</button>`
+              ).join('')}
+            </div>
+          </div>
+
           <div class="grid-4" style="margin-bottom:18px;">
             <div class="kpi-card"><div class="kpi-label">عدد الطلاب</div><div class="kpi-value">${students.length}</div><div class="kpi-sub">في نطاق صلاحيتك</div></div>
             <div class="kpi-card"><div class="kpi-label">إجمالي الجلسات</div><div class="kpi-value">${totalSessions}</div><div class="kpi-sub">حفظ جديد + مراجعة وتثبيت</div></div>
@@ -1882,6 +1927,12 @@
             `).join('') : '<p style="color:var(--text-muted);">لا توجد أنشطة بعد.</p>'}
           </div>
         `;
+        el.querySelectorAll('.dash-quick-btn').forEach((b) => b.addEventListener('click', function () {
+          activeTab = this.getAttribute('data-tab');
+          saveSession(currentUser.id, activeTab);
+          renderNav();
+          renderActiveView();
+        }));
       }
 
       function moveToTrash(itemType, label, data) {
@@ -5226,10 +5277,32 @@
         }));
       }
 
+      let activeSettingsTab = 'account';
       function renderSettings(el) {
         const isGM = hasPerm('gm_only');
+        const settingsTabs = [
+          { id: 'account', label: 'الحساب والأمان' },
+          ...(isGM ? [
+            { id: 'whatsapp', label: 'الواتساب وأولياء الأمور' },
+            { id: 'users', label: 'المستخدمون والصلاحيات' },
+            { id: 'maintenance', label: 'الصيانة والسحابة والنسخ' },
+            { id: 'branding', label: 'المظهر والمراكز' },
+            { id: 'all', label: 'عرض الكل' }
+          ] : [])
+        ];
+        if (!settingsTabs.some((t) => t.id === activeSettingsTab)) activeSettingsTab = 'account';
 
         el.innerHTML = `
+          <div class="card no-print" style="margin-bottom:14px; padding:10px 14px;">
+            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+              <strong style="color:var(--emerald); margin-left:6px;">أقسام الإعدادات:</strong>
+              ${settingsTabs.map((t) => `
+                <button type="button" class="btn btn-sm ${activeSettingsTab === t.id ? 'btn-primary' : 'btn-outline'} settings-tab-btn" data-stab="${t.id}">${t.label}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="settings-panel" data-stab="account">
           <div class="grid-2">
             <div class="card">
               <div class="card-header"><div class="card-title">تغيير كلمة المرور الشخصية</div></div>
@@ -5249,8 +5322,10 @@
               <button type="button" id="btn-register-fp" class="btn btn-gold">تسجيل / تحديث بصمة الإصبع</button>
             </div>
           </div>
+          </div>
 
           ${isGM ? `
+            <div class="settings-panel" data-stab="maintenance">
             <div class="card">
               <div class="card-header">
                 <div class="card-title">الربط السحابي المشترك (Firebase Realtime Database)</div>
@@ -5296,6 +5371,9 @@
               </form>
             </div>
 
+            </div>
+
+            <div class="settings-panel" data-stab="whatsapp">
             <div class="card">
               <div class="card-header">
                 <div class="card-title">مراسلة أولياء الأمور عبر الواتساب (تلقائي بتحكم المدير العام)</div>
@@ -5325,6 +5403,9 @@
               </form>
             </div>
 
+            </div>
+
+            <div class="settings-panel" data-stab="branding">
             <div class="card">
               <div class="card-header"><div class="card-title">إعدادات التطبيق والشعار والغلاف الشخصي (للمدير العام فقط)</div></div>
               <form id="app-brand-form">
@@ -5357,6 +5438,9 @@
               </div>
             </div>
 
+            </div>
+
+            <div class="settings-panel" data-stab="users">
             <div class="card">
               <div class="card-header"><div class="card-title">إدارة المستخدمين وفتح الصلاحيات المخصصة (للمدير العام فقط)</div></div>
               <form id="add-user-form" style="margin-bottom:18px; padding-bottom:14px; border-bottom:1px solid var(--ivory);">
@@ -5413,8 +5497,26 @@
                 </table>
               </div>
             </div>
+            </div>
           ` : ''}
         `;
+
+        function applySettingsTabVisibility() {
+          el.querySelectorAll('.settings-panel').forEach((p) => {
+            const st = p.getAttribute('data-stab');
+            p.style.display = (activeSettingsTab === 'all' || activeSettingsTab === st) ? 'block' : 'none';
+          });
+          el.querySelectorAll('.settings-tab-btn').forEach((b) => {
+            const active = b.getAttribute('data-stab') === activeSettingsTab;
+            b.classList.toggle('btn-primary', active);
+            b.classList.toggle('btn-outline', !active);
+          });
+        }
+        el.querySelectorAll('.settings-tab-btn').forEach((b) => b.addEventListener('click', function () {
+          activeSettingsTab = this.getAttribute('data-stab');
+          applySettingsTabVisibility();
+        }));
+        applySettingsTabVisibility();
 
         document.getElementById('own-pass-form').addEventListener('submit', function (e) {
           e.preventDefault();
