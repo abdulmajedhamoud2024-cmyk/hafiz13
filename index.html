@@ -931,6 +931,8 @@
             maintenanceMode: false,
             maintenanceMessage: 'التطبيق متوقف حالياً لأعمال الصيانة والتحديث، يرجى المحاولة لاحقاً.',
             whatsappReportsEnabled: false,
+            parentChannel: 'whatsapp',
+            parentSendMode: 'both',
             whatsappPeriod: 'أسبوعي',
             whatsappSendTime: '16:00',
             whatsappReportFormat: 'text',
@@ -1032,6 +1034,8 @@
           }
           if (!parsed.settings) parsed.settings = {};
           if (typeof parsed.settings.whatsappReportsEnabled !== 'boolean') parsed.settings.whatsappReportsEnabled = false;
+          if (!parsed.settings.parentChannel) parsed.settings.parentChannel = 'whatsapp';
+          if (!parsed.settings.parentSendMode) parsed.settings.parentSendMode = 'both';
           if (!parsed.settings.whatsappPeriod) parsed.settings.whatsappPeriod = 'أسبوعي';
           if (!parsed.settings.whatsappSendTime) parsed.settings.whatsappSendTime = '16:00';
           if (!parsed.settings.whatsappReportFormat) parsed.settings.whatsappReportFormat = 'text';
@@ -1739,7 +1743,7 @@
       function getVisibleNavItems() {
         const items = [
           { id: 'dashboard', group: 'الرئيسية والمتابعة', label: 'لوحة التحكم', show: true },
-          { id: 'parent_portal', group: 'الرئيسية والمتابعة', label: currentUser.role === 'parent' ? 'متابعة ولي الأمر' : 'أولياء الأمور ومراسلة الواتس', show: currentUser.role === 'parent' || hasPerm('gm_only') || (!!(db.settings && db.settings.whatsappReportsEnabled) && hasPerm('whatsapp_parents')) },
+          { id: 'parent_portal', group: 'الرئيسية والمتابعة', label: currentUser.role === 'parent' ? 'متابعة ولي الأمر' : 'أولياء الأمور والمراسلة', show: currentUser.role === 'parent' || hasPerm('gm_only') || (!!(db.settings && db.settings.whatsappReportsEnabled) && hasPerm('whatsapp_parents')) },
           { id: 'tasks', group: 'الرئيسية والمتابعة', label: 'قائمة المهام', show: true },
           { id: 'plans', group: 'الرئيسية والمتابعة', label: 'الخطط', show: hasPerm('manage_plans') },
 
@@ -2176,16 +2180,39 @@
         return cleanBase + '?report=' + encodeURIComponent(repId);
       }
 
-      async function sendViaWhatsAppWebhook(phone, msg, reportData, shareUrl) {
+      function getParentChannelLabel(ch) {
+        if (ch === 'telegram') return 'تليجرام';
+        if (ch === 'messenger') return 'ماسنجر فيسبوك';
+        return 'واتساب';
+      }
+
+      function getStudentParentContact(stu, ch) {
+        const channel = ch || (stu && stu.parentChannel) || (db.settings && db.settings.parentChannel) || 'whatsapp';
+        if (channel === 'telegram') return (stu && stu.parentTelegram) || getStudentParentPhone(stu);
+        if (channel === 'messenger') return (stu && stu.parentMessenger) || '';
+        return getStudentParentPhone(stu);
+      }
+
+      function setStudentParentContact(stu, ch, val) {
+        const clean = (val || '').trim();
+        if (ch === 'telegram') stu.parentTelegram = clean;
+        else if (ch === 'messenger') stu.parentMessenger = clean;
+        else stu.parentPhone = clean;
+      }
+
+      async function sendViaWhatsAppWebhook(target, msg, reportData, shareUrl, channel) {
         const hook = (db.settings && db.settings.whatsappWebhookUrl || '').trim();
         if (!hook || !navigator.onLine) return false;
+        const ch = channel || 'whatsapp';
         try {
           const res = await fetchWithTimeout(hook, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              phone,
-              to: phone,
+              channel: ch,
+              phone: ch === 'whatsapp' ? target : '',
+              to: target,
+              target,
               message: msg,
               text: msg,
               reportUrl: shareUrl || '',
@@ -2207,13 +2234,30 @@
         window.location.assign(url);
       }
 
-      async function openWhatsAppReportForStudent(stu, periodLabel, formatType, silentAuto) {
-        const rawPhone = getStudentParentPhone(stu);
-        const phone = normalizeWhatsAppPhone(rawPhone);
-        if (!phone) {
-          if (!silentAuto) showToast('يرجى تسجيل رقم واتساب ولي أمر الطالب أولاً', true);
-          return false;
+      async function openWhatsAppReportForStudent(stu, periodLabel, formatType, silentAuto, channelOverride) {
+        const channel = channelOverride || (stu && stu.parentChannel) || (db.settings && db.settings.parentChannel) || 'whatsapp';
+        const chLabel = getParentChannelLabel(channel);
+        const rawContact = getStudentParentContact(stu, channel);
+        let target = rawContact.trim();
+
+        if (channel === 'whatsapp') {
+          target = normalizeWhatsAppPhone(rawContact);
+          if (!target) {
+            if (!silentAuto) showToast('يرجى تسجيل رقم واتساب ولي أمر الطالب أولاً', true);
+            return false;
+          }
+        } else if (channel === 'telegram') {
+          if (!target) {
+            if (!silentAuto) showToast('يرجى تسجيل معرّف أو رقم تليجرام ولي الأمر أولاً', true);
+            return false;
+          }
+        } else if (channel === 'messenger') {
+          if (!target) {
+            if (!silentAuto) showToast('يرجى تسجيل معرّف ماسنجر فيسبوك لولي الأمر أولاً', true);
+            return false;
+          }
         }
+
         const period = periodLabel || (db.settings && db.settings.whatsappPeriod) || 'أسبوعي';
         const fmt = formatType || (db.settings && db.settings.whatsappReportFormat) || 'text';
         const reportData = buildWhatsAppReportData(stu, period);
@@ -2222,22 +2266,44 @@
 
         const hookUrl = (db.settings && db.settings.whatsappWebhookUrl || '').trim();
         if (hookUrl) {
-          const sentAuto = await sendViaWhatsAppWebhook(phone, msg, reportData, shareUrl);
+          const sentAuto = await sendViaWhatsAppWebhook(target, msg, reportData, shareUrl, channel);
           if (sentAuto) {
-            stu.lastWhatsappSent = new Date().toISOString().split('T')[0] + ' ' + new Date().toTimeString().slice(0, 5) + ' (تلقائي)';
+            stu.lastWhatsappSent = new Date().toISOString().split('T')[0] + ' ' + new Date().toTimeString().slice(0, 5) + ' (' + chLabel + ' تلقائي)';
             saveDB();
-            logOperation('إرسال تقرير واتساب تلقائي عبر البوابة', stu.fullName + ' (' + phone + ')');
-            if (!silentAuto) showToast('تم إرسال التقرير تلقائياً لولي أمر ' + stu.fullName);
+            logOperation('إرسال تقرير ' + chLabel + ' تلقائي عبر البوابة', stu.fullName + ' (' + target + ')');
+            if (!silentAuto) showToast('تم إرسال التقرير تلقائياً عبر ' + chLabel + ' لولي أمر ' + stu.fullName);
             return true;
           }
           if (silentAuto) return false;
         }
 
         if (silentAuto) return false;
-        const url = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg);
-        stu.lastWhatsappSent = new Date().toISOString().split('T')[0] + ' ' + new Date().toTimeString().slice(0, 5);
+
+        let url = '';
+        if (channel === 'whatsapp') {
+          url = 'https://wa.me/' + target + '?text=' + encodeURIComponent(msg);
+        } else if (channel === 'telegram') {
+          if (target.startsWith('@') || /[a-zA-Z]/.test(target)) {
+            const uname = target.replace(/^@+/, '').replace(/^https?:\/\/t\.me\//i, '');
+            try { navigator.clipboard && navigator.clipboard.writeText(msg); } catch (e) {}
+            url = 'https://t.me/' + encodeURIComponent(uname);
+          } else {
+            const tgPhone = normalizeWhatsAppPhone(target);
+            try { navigator.clipboard && navigator.clipboard.writeText(msg); } catch (e) {}
+            url = 'https://t.me/+' + tgPhone;
+          }
+        } else if (channel === 'messenger') {
+          const mUser = target.replace(/^@+/, '').replace(/^https?:\/\/(www\.)?(m\.me|messenger\.com\/t|facebook\.com)\//i, '').replace(/\/+$/, '');
+          try { navigator.clipboard && navigator.clipboard.writeText(msg); } catch (e) {}
+          url = 'https://m.me/' + encodeURIComponent(mUser) + '?text=' + encodeURIComponent(msg);
+        }
+
+        stu.lastWhatsappSent = new Date().toISOString().split('T')[0] + ' ' + new Date().toTimeString().slice(0, 5) + ' (' + chLabel + ' يدوي)';
         saveDB();
-        logOperation('إرسال تقرير واتساب لولي الأمر', stu.fullName + ' (' + phone + ' - ' + fmt + ')');
+        logOperation('إرسال تقرير ' + chLabel + ' يدوي لولي الأمر', stu.fullName + ' (' + target + ' - ' + fmt + ')');
+        if (channel !== 'whatsapp') {
+          showToast('تم نسخ نص التقرير وفتح ' + chLabel + ' للإرسال');
+        }
         launchExternalWhatsAppUrl(url);
         return true;
       }
@@ -2262,6 +2328,8 @@
       async function checkWhatsAppScheduleTrigger() {
         if (!currentUser || currentUser.role !== 'general_manager') return;
         if (!db.settings || !db.settings.whatsappReportsEnabled) return;
+        const sendMode = db.settings.parentSendMode || 'both';
+        if (sendMode === 'manual') return;
         const sendTime = db.settings.whatsappSendTime || '16:00';
         const periodLabel = db.settings.whatsappPeriod || 'أسبوعي';
         const nowHHMM = new Date().toTimeString().slice(0, 5);
@@ -2269,38 +2337,47 @@
         if (nowHHMM >= sendTime && db.settings.whatsappLastAutoRun !== periodKey) {
           db.settings.whatsappLastAutoRun = periodKey;
           saveDB();
-          const readyStu = (db.students || []).filter((s) => !!normalizeWhatsAppPhone(getStudentParentPhone(s)));
+          const readyStu = (db.students || []).filter((s) => {
+            const ch = s.parentChannel || db.settings.parentChannel || 'whatsapp';
+            const contact = getStudentParentContact(s, ch);
+            return ch === 'whatsapp' ? !!normalizeWhatsAppPhone(contact) : !!(contact && contact.trim());
+          });
           if (!readyStu.length) return;
           const hookUrl = (db.settings.whatsappWebhookUrl || '').trim();
           if (hookUrl && navigator.onLine) {
             let okCount = 0;
             for (const s of readyStu) {
-              const ok = await openWhatsAppReportForStudent(s, periodLabel, db.settings.whatsappReportFormat || 'text', true);
+              const ch = s.parentChannel || db.settings.parentChannel || 'whatsapp';
+              const ok = await openWhatsAppReportForStudent(s, periodLabel, db.settings.whatsappReportFormat || 'text', true, ch);
               if (ok) okCount++;
             }
             if (okCount > 0) {
-              showToast('تم إرسال ' + okCount + ' تقرير تلقائياً لأولياء الأمور عبر بوابة الواتساب');
+              showToast('تم إرسال ' + okCount + ' تقرير تلقائياً لأولياء الأمور عبر البوابة');
               return;
             }
           }
           openModal(`
             <h3 style="color:var(--emerald); margin-bottom:10px;">موعد إرسال تقارير أولياء الأمور (${escapeHtml(periodLabel)})</h3>
-            <p style="font-size:0.88rem; color:var(--text-muted); margin-bottom:12px;">حان وقت الإرسال المحدد (${escapeHtml(sendTime)}). اضغط على إرسال لفتح واتساب برسالة التقرير المفصلة الجاهزة لكل ولي أمر:</p>
+            <p style="font-size:0.88rem; color:var(--text-muted); margin-bottom:12px;">حان وقت الإرسال المحدد (${escapeHtml(sendTime)}). اضغط على إرسال لفتح وسيلة التواصل برسالة التقرير المفصلة الجاهزة لكل ولي أمر:</p>
             <div style="max-height:300px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
-              ${readyStu.map((s) => `
+              ${readyStu.map((s) => {
+                const ch = s.parentChannel || db.settings.parentChannel || 'whatsapp';
+                const contact = getStudentParentContact(s, ch);
+                return `
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px; border:1px solid var(--border); border-radius:8px;">
-                  <div><strong>${escapeHtml(s.fullName)}</strong><br><small style="color:var(--text-muted);">${escapeHtml(getStudentParentPhone(s))}</small></div>
-                  <button type="button" class="btn btn-primary btn-sm modal-wa-send-btn" data-sid="${s.id}">إرسال واتساب</button>
-                </div>
-              `).join('')}
+                  <div><strong>${escapeHtml(s.fullName)}</strong><br><small style="color:var(--text-muted);">${escapeHtml(getParentChannelLabel(ch))}: ${escapeHtml(contact)}</small></div>
+                  <button type="button" class="btn btn-primary btn-sm modal-wa-send-btn" data-sid="${s.id}">إرسال (${escapeHtml(getParentChannelLabel(ch))})</button>
+                </div>`;
+              }).join('')}
             </div>
             <button type="button" id="modal-wa-close" class="btn btn-outline" style="width:100%;">إغلاق</button>
           `);
           document.getElementById('modal-wa-close').addEventListener('click', closeModal);
-          document.querySelectorAll('.modal-wa-send-btn').forEach((b) => b.addEventListener('click', function () {
+          document.querySelectorAll('.modal-wa-send-btn').forEach((b) => b.addEventListener('click', async function () {
             const stu = db.students.find((x) => x.id === this.getAttribute('data-sid'));
-            if (stu && openWhatsAppReportForStudent(stu, periodLabel)) {
-              this.textContent = 'تم الفتح ✓';
+            const ch = stu ? (stu.parentChannel || db.settings.parentChannel || 'whatsapp') : 'whatsapp';
+            if (stu && await openWhatsAppReportForStudent(stu, periodLabel, undefined, false, ch)) {
+              this.textContent = 'تم الإرسال ✓';
               this.disabled = true;
             }
           }));
@@ -2321,34 +2398,51 @@
           return;
         }
 
+        const defaultParentChannel = (db.settings && db.settings.parentChannel) || 'whatsapp';
+        const defaultSendMode = (db.settings && db.settings.parentSendMode) || 'both';
+        const sendModeLabel = defaultSendMode === 'manual' ? 'يدوي فقط' : (defaultSendMode === 'auto' ? 'تلقائي فقط' : 'يدوي وتلقائي');
         const waSectionHtml = (!isParentUser && waEnabled) ? `
           <div class="card no-print" style="margin-bottom:18px;">
             <div class="card-header">
-              <div class="card-title">قائمة أولياء الأمور — المراسلة عبر الواتساب</div>
-              <span class="badge badge-success">مفعلة • الدورية: ${escapeHtml(defaultWaPeriod)} • الوقت: ${escapeHtml(defaultWaTime)}</span>
+              <div class="card-title">قائمة أولياء الأمور — المراسلة والتقارير</div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                <span class="badge badge-success">مفعلة • ${escapeHtml(sendModeLabel)} • ${escapeHtml(defaultWaPeriod)} • ${escapeHtml(defaultWaTime)}</span>
+                ${defaultSendMode !== 'auto' ? `<button type="button" id="btn-send-all-parents-now" class="btn btn-primary btn-sm">إرسال للجميع الآن (يدوي)</button>` : ''}
+              </div>
             </div>
-            <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:12px;">سجّل رقم واتساب ولي الأمر لكل طالب وأرسل التقرير المفصل يدوياً أو حسب الضبط التلقائي المحدد من المدير العام.</p>
+            <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:12px;">اختر نوع وسيلة الإرسال (واتساب / تليجرام / ماسنجر فيسبوك) وأدخل بيانات تواصل ولي الأمر، ثم أرسل يدوياً أو اعتمد الإرسال التلقائي حسب الضبط.</p>
             <div class="table-responsive">
               <table>
-                <thead><tr><th>الطالب</th><th>المركز / الحلقة</th><th>رقم واتساب ولي الأمر</th><th>دورية التقرير</th><th>نوع التقرير المرفق</th><th>آخر إرسال</th><th>إجراء</th></tr></thead>
+                <thead><tr><th>الطالب</th><th>المركز / الحلقة</th><th>وسيلة الإرسال</th><th>رقم / معرّف ولي الأمر</th><th>دورية التقرير</th><th>نوع التقرير</th><th>آخر إرسال</th><th>إجراء</th></tr></thead>
                 <tbody>
-                  ${students.map((s) => `
+                  ${students.map((s) => {
+                    const stuCh = s.parentChannel || defaultParentChannel;
+                    const stuContact = getStudentParentContact(s, stuCh);
+                    const phText = stuCh === 'telegram' ? '@username أو 771234567' : (stuCh === 'messenger' ? 'معرّف فيسبوك أو m.me' : 'مثال: 771234567');
+                    return `
                     <tr>
                       <td><strong>${escapeHtml(s.fullName)}</strong><br><small>${escapeHtml(s.id)}</small></td>
                       <td>${escapeHtml(getCenterName(s.centerId))} — ${escapeHtml(s.circleName)}</td>
                       <td>
+                        <select class="form-control wa-channel-sel" data-sid="${s.id}" style="min-width:125px;">
+                          <option value="whatsapp" ${stuCh === 'whatsapp' ? 'selected' : ''}>واتساب</option>
+                          <option value="telegram" ${stuCh === 'telegram' ? 'selected' : ''}>تليجرام</option>
+                          <option value="messenger" ${stuCh === 'messenger' ? 'selected' : ''}>ماسنجر فيسبوك</option>
+                        </select>
+                      </td>
+                      <td>
                         <div style="display:flex; gap:6px; align-items:center;">
-                          <input type="text" class="form-control wa-phone-inp" data-sid="${s.id}" value="${escapeHtml(getStudentParentPhone(s))}" placeholder="مثال: 771234567" style="min-width:130px;" />
+                          <input type="text" class="form-control wa-phone-inp" data-sid="${s.id}" value="${escapeHtml(stuContact)}" placeholder="${phText}" style="min-width:140px;" />
                           <button type="button" class="btn btn-outline btn-sm btn-save-wa-phone" data-sid="${s.id}">حفظ</button>
                         </div>
                       </td>
                       <td>
-                        <select class="form-control wa-period-sel" data-sid="${s.id}" style="min-width:105px;">
+                        <select class="form-control wa-period-sel" data-sid="${s.id}" style="min-width:100px;">
                           ${['يومي', 'أسبوعي', 'شهري', 'ربعي', 'نصفي', 'سنوي'].map((p) => `<option value="${p}" ${p === defaultWaPeriod ? 'selected' : ''}>${p}</option>`).join('')}
                         </select>
                       </td>
                       <td>
-                        <select class="form-control wa-fmt-sel" data-sid="${s.id}" style="min-width:130px;">
+                        <select class="form-control wa-fmt-sel" data-sid="${s.id}" style="min-width:120px;">
                           <option value="text" ${((db.settings && db.settings.whatsappReportFormat) || 'text') === 'text' ? 'selected' : ''}>رسالة نصية مفصلة</option>
                           <option value="pdf" ${(db.settings && db.settings.whatsappReportFormat) === 'pdf' ? 'selected' : ''}>ملف PDF</option>
                           <option value="excel" ${(db.settings && db.settings.whatsappReportFormat) === 'excel' ? 'selected' : ''}>ملف Excel (.xls)</option>
@@ -2358,17 +2452,21 @@
                         </select>
                       </td>
                       <td><small style="color:var(--text-muted);">${escapeHtml(s.lastWhatsappSent || 'لم يرسل بعد')}</small></td>
-                      <td><button type="button" class="btn btn-primary btn-sm btn-send-wa-now" data-sid="${s.id}">إرسال واتساب</button></td>
-                    </tr>
-                  `).join('')}
+                      <td>
+                        ${defaultSendMode === 'auto'
+                          ? `<span class="badge badge-gold">تلقائي ${escapeHtml(defaultWaTime)}</span>`
+                          : `<button type="button" class="btn btn-primary btn-sm btn-send-wa-now" data-sid="${s.id}">إرسال (${escapeHtml(getParentChannelLabel(stuCh))})</button>`}
+                      </td>
+                    </tr>`;
+                  }).join('')}
                 </tbody>
               </table>
             </div>
           </div>
         ` : (!isParentUser && !waEnabled ? `
           <div class="card no-print" style="margin-bottom:18px; border-right:4px solid var(--gold);">
-            <div class="card-title" style="margin-bottom:4px;">مراسلة أولياء الأمور عبر الواتساب معطلة حالياً</div>
-            <p style="font-size:0.86rem; color:var(--text-muted);">يمكن للمدير العام تفعيلها وضبط دورية ووقت الإرسال التلقائي من قسم «الإعدادات والحساب».</p>
+            <div class="card-title" style="margin-bottom:4px;">مراسلة أولياء الأمور معطلة حالياً</div>
+            <p style="font-size:0.86rem; color:var(--text-muted);">يمكن للمدير العام تفعيلها واختيار وسيلة الإرسال (واتساب / تليجرام / ماسنجر) ونظام الإرسال اليدوي والتلقائي من «الإعدادات والحساب».</p>
           </div>
         ` : '');
 
@@ -2435,32 +2533,75 @@
         }).join('');
 
         if (!isParentUser && waEnabled) {
+          el.querySelectorAll('.wa-channel-sel').forEach((sel) => sel.addEventListener('change', function () {
+            const sid = this.getAttribute('data-sid');
+            const stu = db.students.find((x) => x.id === sid);
+            if (!stu) return;
+            stu.parentChannel = this.value;
+            saveDB();
+            renderParentPortal(el);
+          }));
+
           el.querySelectorAll('.btn-save-wa-phone').forEach((btn) => btn.addEventListener('click', function () {
             const sid = this.getAttribute('data-sid');
             const inp = el.querySelector('.wa-phone-inp[data-sid="' + sid + '"]');
+            const chSel = el.querySelector('.wa-channel-sel[data-sid="' + sid + '"]');
             const stu = db.students.find((x) => x.id === sid);
             if (!stu || !inp) return;
-            stu.parentPhone = inp.value.trim();
+            const ch = chSel ? chSel.value : (stu.parentChannel || defaultParentChannel);
+            stu.parentChannel = ch;
+            setStudentParentContact(stu, ch, inp.value.trim());
             saveDB();
-            logOperation('تحديث رقم واتساب ولي الأمر', stu.fullName + ': ' + stu.parentPhone);
-            showToast('تم حفظ رقم واتساب ولي الأمر');
+            logOperation('تحديث بيانات تواصل ولي الأمر (' + getParentChannelLabel(ch) + ')', stu.fullName + ': ' + inp.value.trim());
+            showToast('تم حفظ بيانات تواصل ولي الأمر (' + getParentChannelLabel(ch) + ')');
           }));
 
-          el.querySelectorAll('.btn-send-wa-now').forEach((btn) => btn.addEventListener('click', function () {
+          el.querySelectorAll('.btn-send-wa-now').forEach((btn) => btn.addEventListener('click', async function () {
             const sid = this.getAttribute('data-sid');
             const stu = db.students.find((x) => x.id === sid);
             const inp = el.querySelector('.wa-phone-inp[data-sid="' + sid + '"]');
+            const chSel = el.querySelector('.wa-channel-sel[data-sid="' + sid + '"]');
             const perSel = el.querySelector('.wa-period-sel[data-sid="' + sid + '"]');
             const fmtSel = el.querySelector('.wa-fmt-sel[data-sid="' + sid + '"]');
             if (!stu) return;
-            if (inp && inp.value.trim() !== (stu.parentPhone || '')) {
-              stu.parentPhone = inp.value.trim();
+            const ch = chSel ? chSel.value : (stu.parentChannel || defaultParentChannel);
+            stu.parentChannel = ch;
+            if (inp) {
+              setStudentParentContact(stu, ch, inp.value.trim());
               saveDB();
             }
-            if (openWhatsAppReportForStudent(stu, perSel ? perSel.value : defaultWaPeriod, fmtSel ? fmtSel.value : undefined)) {
+            const origText = this.textContent;
+            this.disabled = true;
+            this.textContent = 'جاري الإرسال...';
+            const ok = await openWhatsAppReportForStudent(stu, perSel ? perSel.value : defaultWaPeriod, fmtSel ? fmtSel.value : undefined, false, ch);
+            if (ok) {
               renderParentPortal(el);
+            } else {
+              this.disabled = false;
+              this.textContent = origText;
             }
           }));
+
+          const sendAllBtn = document.getElementById('btn-send-all-parents-now');
+          if (sendAllBtn) {
+            sendAllBtn.addEventListener('click', async function () {
+              const hookUrl = (db.settings && db.settings.whatsappWebhookUrl || '').trim();
+              if (!hookUrl) {
+                showToast('للإرسال الجماعي بنقرة واحدة يرجى إضافة رابط بوابة Webhook في الإعدادات، أو اضغط إرسال بجانب كل طالب.', true);
+                return;
+              }
+              this.disabled = true;
+              this.textContent = 'جاري الإرسال للجميع...';
+              let sentCount = 0;
+              for (const s of students) {
+                const ch = s.parentChannel || defaultParentChannel;
+                const ok = await openWhatsAppReportForStudent(s, defaultWaPeriod, db.settings.whatsappReportFormat || 'text', true, ch);
+                if (ok) sentCount++;
+              }
+              showToast(sentCount > 0 ? ('تم إرسال ' + sentCount + ' تقرير لأولياء الأمور بنجاح') : 'لم يتم الإرسال؛ تأكد من تسجيل بيانات التواصل وصلاحية البوابة', sentCount === 0);
+              renderParentPortal(el);
+            });
+          }
         }
       }
 
@@ -5514,7 +5655,7 @@
         const settingsTabs = [
           { id: 'account', label: 'الحساب والأمان' },
           ...(isGM ? [
-            { id: 'whatsapp', label: 'الواتساب وأولياء الأمور' },
+            { id: 'whatsapp', label: 'مراسلة أولياء الأمور' },
             { id: 'users', label: 'المستخدمون والصلاحيات' },
             { id: 'maintenance', label: 'الصيانة والسحابة والنسخ' },
             { id: 'branding', label: 'المظهر والمراكز' },
@@ -5609,7 +5750,7 @@
             <div class="settings-panel" data-stab="whatsapp">
             <div class="card">
               <div class="card-header">
-                <div class="card-title">مراسلة أولياء الأمور عبر الواتساب (تلقائي بتحكم المدير العام)</div>
+                <div class="card-title">مراسلة أولياء الأمور (واتساب • تليجرام • ماسنجر فيسبوك)</div>
                 <span class="badge ${db.settings.whatsappReportsEnabled ? 'badge-success' : 'badge-danger'}">${db.settings.whatsappReportsEnabled ? 'مفعلة' : 'معطلة (افتراضي)'}</span>
               </div>
               <form id="app-wa-form">
@@ -5622,33 +5763,51 @@
                     </select>
                   </div>
                   <div class="form-group">
+                    <label class="form-label">نوع وسيلة الإرسال الافتراضية</label>
+                    <select id="set-wa-channel" class="form-control">
+                      <option value="whatsapp" ${(db.settings.parentChannel || 'whatsapp') === 'whatsapp' ? 'selected' : ''}>واتساب (WhatsApp)</option>
+                      <option value="telegram" ${db.settings.parentChannel === 'telegram' ? 'selected' : ''}>تليجرام (Telegram)</option>
+                      <option value="messenger" ${db.settings.parentChannel === 'messenger' ? 'selected' : ''}>ماسنجر فيسبوك (Messenger)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">نظام الإرسال (يدوي / تلقائي)</label>
+                    <select id="set-wa-send-mode" class="form-control">
+                      <option value="both" ${(db.settings.parentSendMode || 'both') === 'both' ? 'selected' : ''}>يدوي وتلقائي معاً</option>
+                      <option value="manual" ${db.settings.parentSendMode === 'manual' ? 'selected' : ''}>يدوي فقط</option>
+                      <option value="auto" ${db.settings.parentSendMode === 'auto' ? 'selected' : ''}>تلقائي فقط (في الوقت المحدد)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group">
                     <label class="form-label">دورية التقرير التلقائي</label>
                     <select id="set-wa-period" class="form-control">
                       ${['يومي', 'أسبوعي', 'شهري', 'ربعي', 'نصفي', 'سنوي'].map((p) => `<option value="${p}" ${(db.settings.whatsappPeriod || 'أسبوعي') === p ? 'selected' : ''}>${p}</option>`).join('')}
                     </select>
                   </div>
                   <div class="form-group">
-                    <label class="form-label">وقت الإرسال المحدد</label>
+                    <label class="form-label">وقت الإرسال التلقائي</label>
                     <input type="time" id="set-wa-time" class="form-control" value="${escapeHtml(db.settings.whatsappSendTime || '16:00')}" required />
                   </div>
-                </div>
-                <div class="form-group" style="max-width:360px;">
-                  <label class="form-label">نوع التقرير المرفق لأولياء الأمور</label>
-                  <select id="set-wa-format" class="form-control">
-                    <option value="text" ${(db.settings.whatsappReportFormat || 'text') === 'text' ? 'selected' : ''}>رسالة نصية مفصلة (واتساب)</option>
-                    <option value="pdf" ${db.settings.whatsappReportFormat === 'pdf' ? 'selected' : ''}>ملف PDF</option>
-                    <option value="excel" ${db.settings.whatsappReportFormat === 'excel' ? 'selected' : ''}>ملف Excel (.xls)</option>
-                    <option value="csv" ${db.settings.whatsappReportFormat === 'csv' ? 'selected' : ''}>ملف CSV</option>
-                    <option value="text_pdf" ${db.settings.whatsappReportFormat === 'text_pdf' ? 'selected' : ''}>رسالة نصية + ملف PDF</option>
-                    <option value="text_excel" ${db.settings.whatsappReportFormat === 'text_excel' ? 'selected' : ''}>رسالة نصية + ملف Excel</option>
-                  </select>
+                  <div class="form-group">
+                    <label class="form-label">نوع التقرير المرفق لأولياء الأمور</label>
+                    <select id="set-wa-format" class="form-control">
+                      <option value="text" ${(db.settings.whatsappReportFormat || 'text') === 'text' ? 'selected' : ''}>رسالة نصية مفصلة</option>
+                      <option value="pdf" ${db.settings.whatsappReportFormat === 'pdf' ? 'selected' : ''}>ملف PDF</option>
+                      <option value="excel" ${db.settings.whatsappReportFormat === 'excel' ? 'selected' : ''}>ملف Excel (.xls)</option>
+                      <option value="csv" ${db.settings.whatsappReportFormat === 'csv' ? 'selected' : ''}>ملف CSV</option>
+                      <option value="text_pdf" ${db.settings.whatsappReportFormat === 'text_pdf' ? 'selected' : ''}>رسالة نصية + ملف PDF</option>
+                      <option value="text_excel" ${db.settings.whatsappReportFormat === 'text_excel' ? 'selected' : ''}>رسالة نصية + ملف Excel</option>
+                    </select>
+                  </div>
                 </div>
                 <div class="form-group">
-                  <label class="form-label">رابط بوابة الإرسال التلقائي الصامت (WhatsApp API / Webhook — اختياري)</label>
-                  <input type="url" id="set-wa-webhook" class="form-control" placeholder="https://your-whatsapp-webhook-or-api-url" value="${escapeHtml(db.settings.whatsappWebhookUrl || '')}" />
-                  <small style="color:var(--text-muted); font-size:0.78rem;">عند إدخال رابط بوابة WhatsApp API / Webhook يتم الإرسال تلقائياً في الخلفية دون تدخل المستخدم؛ وبدونه يُفتح واتساب مباشرة بنقرة واحدة بدون حظر النوافذ.</small>
+                  <label class="form-label">رابط بوابة الإرسال التلقائي الصامت (Webhook / API للواتساب أو تليجرام أو ماسنجر — اختياري)</label>
+                  <input type="url" id="set-wa-webhook" class="form-control" placeholder="https://your-webhook-or-worker-url" value="${escapeHtml(db.settings.whatsappWebhookUrl || '')}" />
+                  <small style="color:var(--text-muted); font-size:0.78rem;">عند إدخال رابط بوابة Webhook يتم الإرسال تلقائياً في الخلفية؛ وبدونه يُفتح التطبيق المختار (واتساب / تليجرام / ماسنجر) مباشرة برسالة التقرير.</small>
                 </div>
-                <button type="submit" class="btn btn-primary">حفظ إعدادات الواتساب</button>
+                <button type="submit" class="btn btn-primary">حفظ إعدادات مراسلة أولياء الأمور</button>
               </form>
             </div>
 
@@ -5817,13 +5976,15 @@
               e.preventDefault();
               const enabled = document.getElementById('set-wa-enabled').value === 'on';
               db.settings.whatsappReportsEnabled = enabled;
+              db.settings.parentChannel = document.getElementById('set-wa-channel')?.value || 'whatsapp';
+              db.settings.parentSendMode = document.getElementById('set-wa-send-mode')?.value || 'both';
               db.settings.whatsappPeriod = document.getElementById('set-wa-period').value;
               db.settings.whatsappSendTime = document.getElementById('set-wa-time').value || '16:00';
               db.settings.whatsappReportFormat = document.getElementById('set-wa-format').value || 'text';
               db.settings.whatsappWebhookUrl = (document.getElementById('set-wa-webhook')?.value || '').trim();
               saveDB();
-              logOperation(enabled ? 'تفعيل مراسلة أولياء الأمور عبر الواتس' : 'تعطيل مراسلة أولياء الأمور عبر الواتس', db.settings.whatsappPeriod + ' - ' + db.settings.whatsappSendTime);
-              showToast(enabled ? 'تم تفعيل مراسلة أولياء الأمور عبر الواتساب' : 'تم تعطيل ميزة مراسلة الواتساب');
+              logOperation(enabled ? 'تحديث إعدادات مراسلة أولياء الأمور' : 'تعطيل مراسلة أولياء الأمور', getParentChannelLabel(db.settings.parentChannel) + ' - ' + db.settings.parentSendMode + ' - ' + db.settings.whatsappPeriod + ' ' + db.settings.whatsappSendTime);
+              showToast(enabled ? 'تم حفظ وتفعيل إعدادات مراسلة أولياء الأمور (' + getParentChannelLabel(db.settings.parentChannel) + ')' : 'تم تعطيل ميزة مراسلة أولياء الأمور');
               renderNav();
               renderSettings(el);
             });
