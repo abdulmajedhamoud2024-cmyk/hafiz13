@@ -895,6 +895,9 @@
         { key: 'send_public_messages', label: 'إرسال الرسائل العامة' },
         { key: 'use_private_messages', label: 'الرسائل الخاصة بين المستخدمين' },
         { key: 'manage_plans', label: 'إدارة الخطط (سنوية/نصفية/ربعية/شهرية/أسبوعية)' },
+        { key: 'whatsapp_parents', label: 'مراسلة أولياء الأمور عبر الواتساب' },
+        { key: 'view_audit', label: 'عرض سجل العمليات والرقابة' },
+        { key: 'manage_updates', label: 'إدارة التطوير والتحديث' },
         { key: 'manage_settings', label: 'إدارة الإعدادات (وإيقاف التطبيق والمستخدمين)' }
       ];
 
@@ -903,15 +906,15 @@
           return PERMISSION_DEFS.reduce((acc, p) => { acc[p.key] = true; return acc; }, {});
         }
         if (role === 'center_manager') {
-          return { add_students: true, delete_students: false, manage_circles: true, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: true, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_plans: true, manage_settings: false };
+          return { add_students: true, delete_students: false, manage_circles: true, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: true, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_plans: true, whatsapp_parents: true, view_audit: false, manage_updates: false, manage_settings: false };
         }
         if (role === 'supervisor') {
-          return { add_students: true, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: false, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_plans: true, manage_settings: false };
+          return { add_students: true, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: true, manage_tasks: true, manage_centers: false, manage_teachers: false, manage_supervision: true, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_plans: true, whatsapp_parents: true, view_audit: false, manage_updates: false, manage_settings: false };
         }
         if (role === 'teacher') {
-          return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: true, record_review_sard: true, record_attendance: true, view_reports: true, manage_grades: true, manage_tasks: false, manage_trash: false, manage_centers: false, manage_teachers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_plans: true, manage_settings: false };
+          return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: true, record_review_sard: true, record_attendance: true, view_reports: true, manage_grades: true, manage_tasks: false, manage_trash: false, manage_centers: false, manage_teachers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: true, send_public_messages: false, use_private_messages: true, manage_plans: true, whatsapp_parents: true, view_audit: false, manage_updates: false, manage_settings: false };
         }
-        return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: false, manage_grades: false, manage_tasks: false, manage_trash: false, manage_centers: false, manage_teachers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: false, send_public_messages: false, use_private_messages: false, manage_plans: false, manage_settings: false };
+        return { add_students: false, delete_students: false, manage_circles: false, manage_registration: false, record_new_mem: false, record_review_sard: false, record_attendance: false, view_reports: false, manage_grades: false, manage_tasks: false, manage_trash: false, manage_centers: false, manage_teachers: false, manage_supervision: false, manage_circulars: false, receive_suggestions: false, view_public_messages: false, send_public_messages: false, use_private_messages: false, manage_plans: false, whatsapp_parents: false, view_audit: false, manage_updates: false, manage_settings: false };
       }
 
       const ATTENDANCE_STATUSES = ['حاضر', 'غائب', 'غائب بعذر', 'متأخر', 'مستأذن'];
@@ -1051,7 +1054,71 @@
           if (val) localStorage.setItem(PENDING_SYNC_KEY, '1');
           else localStorage.removeItem(PENDING_SYNC_KEY);
         } catch (e) {}
-        updateNetStatusBadge();
+        async function checkPublicParentReportView() {
+        const params = new URLSearchParams(location.search);
+        const repId = params.get('report');
+        if (!repId) return false;
+        const baseUrl = getFirebaseUrl();
+        if (!baseUrl) return false;
+        try {
+          const res = await fetchWithTimeout(baseUrl + '/rafiq_parent_reports/' + encodeURIComponent(repId) + '.json', { cache: 'no-store' }, 5000);
+          if (!res.ok) return false;
+          const d = await res.json();
+          if (!d || !d.studentName) return false;
+          document.getElementById('login-screen').classList.add('hidden');
+          document.getElementById('app-shell').classList.add('hidden');
+          const wrap = document.createElement('div');
+          wrap.style.cssText = 'max-width:780px; margin:24px auto; padding:18px; background:#fff; border-radius:16px; border:2px solid #D4AF37; box-shadow:0 8px 28px rgba(0,0,0,0.08);';
+          wrap.innerHTML = `
+            <div style="text-align:center; border-bottom:2px solid #0B3D2E; padding-bottom:12px; margin-bottom:16px;">
+              <h2 style="color:#0B3D2E; margin:0 0 6px;">${escapeHtml(d.appName || 'رفيق الحافظ V4')}</h2>
+              <div style="font-weight:700; color:#8A6212;">تقرير ولي الأمر (${escapeHtml(d.periodLabel || '')})</div>
+              <div style="font-size:0.86rem; color:#556660; margin-top:4px;">${escapeHtml(d.dateTimeDetailed || '')}</div>
+            </div>
+            <p style="font-size:0.96rem; margin-bottom:12px;">
+              <strong>الطالب:</strong> ${escapeHtml(d.studentName)} (${escapeHtml(d.studentId)})<br/>
+              <strong>المركز / الحلقة:</strong> ${escapeHtml(d.centerName)} — ${escapeHtml(d.circleName)}
+            </p>
+            <table style="width:100%; border-collapse:collapse; margin-bottom:16px;">
+              <tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right;">الحفظ الجديد</th><td style="border:1px solid #d9e2dc; padding:8px;">${d.nmPages} صفحة (${d.juzCount} جزء) — ${escapeHtml(d.rangeText)}</td></tr>
+              <tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right;">المراجعة</th><td style="border:1px solid #d9e2dc; padding:8px;">${d.revPages} صفحة</td></tr>
+              <tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right;">التثبيت والسرد</th><td style="border:1px solid #d9e2dc; padding:8px;">${d.tathbitPages} صفحة</td></tr>
+              <tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right;">الحضور والغياب</th><td style="border:1px solid #d9e2dc; padding:8px;">حضور: ${d.presentCnt} | غياب/تأخر: ${d.absentCnt}</td></tr>
+              ${d.lastG ? `<tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right;">آخر تقييم (من 200)</th><td style="border:1px solid #d9e2dc; padding:8px;">${d.lastG.total} / 200 (${d.lastG.avgText} — ${escapeHtml(d.lastG.rating)})</td></tr>` : ''}
+              ${d.plansText ? `<tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right;">الخطط المعتمدة</th><td style="border:1px solid #d9e2dc; padding:8px;">${escapeHtml(d.plansText)}</td></tr>` : ''}
+            </table>
+            <div style="background:#F7FAF8; padding:10px 14px; border-radius:10px; margin-bottom:16px; font-weight:700; color:#0B3D2E;">
+              مُعد التقرير: ${escapeHtml(d.creatorName || '')} (${escapeHtml(d.creatorRole || '')})
+            </div>
+            <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+              <button type="button" id="pr-dl-pdf" class="btn btn-primary">حفظ / طباعة PDF</button>
+              <button type="button" id="pr-dl-xls" class="btn btn-gold">تنزيل ملف Excel</button>
+              <button type="button" id="pr-dl-csv" class="btn btn-outline">تنزيل ملف CSV</button>
+            </div>
+          `;
+          document.body.appendChild(wrap);
+          document.getElementById('pr-dl-pdf').addEventListener('click', () => window.print());
+          document.getElementById('pr-dl-xls').addEventListener('click', () => {
+            const headers = ['الرقم', 'اسم الطالب', 'المركز والحلقة', 'الفترة', 'الحفظ الجديد', 'نطاق الحفظ', 'المراجعة', 'التثبيت', 'الحضور', 'الغياب', 'مُعد التقرير'];
+            const row = [d.studentId, d.studentName, d.centerName + ' - ' + d.circleName, d.periodLabel, d.nmPages, d.rangeText, d.revPages, d.tathbitPages, d.presentCnt, d.absentCnt, d.creatorName + ' (' + d.creatorRole + ')'];
+            const tHtml = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" dir="rtl"><head><meta charset="UTF-8"/></head><body><table border="1"><thead><tr>' +
+              headers.map((h) => '<th style="background:#0B3D2E;color:#fff;">' + escapeHtml(h) + '</th>').join('') +
+              '</tr></thead><tbody><tr>' + row.map((c) => '<td>' + escapeHtml(c) + '</td>').join('') + '</tr></tbody></table></body></html>';
+            const blob = new Blob(['\uFEFF' + tHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'تقرير-' + d.studentId + '.xls'; a.click();
+          });
+          document.getElementById('pr-dl-csv').addEventListener('click', () => {
+            const headers = ['الرقم', 'اسم الطالب', 'الفترة', 'الحفظ الجديد', 'نطاق الحفظ', 'المراجعة', 'التثبيت', 'الحضور', 'الغياب', 'مُعد التقرير'];
+            const row = [d.studentId, d.studentName, d.periodLabel, d.nmPages, d.rangeText, d.revPages, d.tathbitPages, d.presentCnt, d.absentCnt, d.creatorName + ' (' + d.creatorRole + ')'];
+            const csv = '\uFEFF' + [headers, row].map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'تقرير-' + d.studentId + '.csv'; a.click();
+          });
+          return true;
+        } catch (e) { return false; }
+      }
+
+      updateNetStatusBadge();
       }
       function updateNetStatusBadge() {
         const badge = document.getElementById('net-status-badge');
@@ -1669,7 +1736,7 @@
       function getVisibleNavItems() {
         const items = [
           { id: 'dashboard', group: 'الرئيسية والمتابعة', label: 'لوحة التحكم', show: true },
-          { id: 'parent_portal', group: 'الرئيسية والمتابعة', label: currentUser.role === 'parent' ? 'متابعة ولي الأمر' : 'أولياء الأمور ومراسلة الواتس', show: currentUser.role === 'parent' || hasPerm('gm_only') || (!!(db.settings && db.settings.whatsappReportsEnabled) && ['center_manager', 'supervisor', 'teacher'].includes(currentUser.role)) },
+          { id: 'parent_portal', group: 'الرئيسية والمتابعة', label: currentUser.role === 'parent' ? 'متابعة ولي الأمر' : 'أولياء الأمور ومراسلة الواتس', show: currentUser.role === 'parent' || hasPerm('gm_only') || (!!(db.settings && db.settings.whatsappReportsEnabled) && hasPerm('whatsapp_parents')) },
           { id: 'tasks', group: 'الرئيسية والمتابعة', label: 'قائمة المهام', show: true },
           { id: 'plans', group: 'الرئيسية والمتابعة', label: 'الخطط', show: hasPerm('manage_plans') },
 
@@ -1693,8 +1760,8 @@
           { id: 'private_messages', group: 'التواصل والإعلام', label: 'الرسائل الخاصة', show: hasPerm('use_private_messages') },
 
           { id: 'trash', group: 'النظام والإعدادات', label: 'سلة المهملات', show: hasPerm('manage_trash') },
-          { id: 'audit', group: 'النظام والإعدادات', label: 'سجل العمليات', show: hasPerm('gm_only') },
-          { id: 'updates', group: 'النظام والإعدادات', label: 'التطوير والتحديث', show: hasPerm('gm_only') },
+          { id: 'audit', group: 'النظام والإعدادات', label: 'سجل العمليات', show: hasPerm('view_audit') },
+          { id: 'updates', group: 'النظام والإعدادات', label: 'التطوير والتحديث', show: hasPerm('manage_updates') },
           { id: 'settings', group: 'النظام والإعدادات', label: 'الإعدادات والحساب', show: true }
         ];
         return items.filter((i) => i.show);
@@ -1995,16 +2062,24 @@
         return pUser ? pUser.phone : '';
       }
 
-      function buildDetailedWhatsAppReport(stu, periodLabel) {
+      function getDetailedArabicDateTime() {
+        const now = new Date();
+        try {
+          const datePart = now.toLocaleDateString('ar-YE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+          const timePart = now.toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' });
+          return datePart + ' — الساعة ' + timePart;
+        } catch (e) {
+          return now.toISOString().split('T')[0] + ' ' + now.toTimeString().slice(0, 5);
+        }
+      }
+
+      function buildWhatsAppReportData(stu, periodLabel) {
         const daysMap = { 'يومي': 1, 'أسبوعي': 7, 'شهري': 30, 'ربعي': 90, 'نصفي': 180, 'سنوي': 365 };
         const days = daysMap[periodLabel] || 7;
         const cutoff = new Date();
         cutoff.setDate(cutoff.getDate() - days);
         cutoff.setHours(0, 0, 0, 0);
-        const inRange = (dStr) => {
-          if (!dStr) return false;
-          return new Date(dStr + 'T00:00:00') >= cutoff;
-        };
+        const inRange = (dStr) => !!dStr && new Date(dStr + 'T00:00:00') >= cutoff;
 
         const nm = (db.newMemorization || []).filter((m) => m.studentId === stu.id && inRange(m.date));
         const rsAll = (db.reviewSard || []).filter((m) => m.studentId === stu.id && inRange(m.date));
@@ -2025,82 +2100,83 @@
         const presentCnt = atts.filter((a) => a.status === 'حاضر').length;
         const absentCnt = atts.filter((a) => a.status !== 'حاضر').length;
         const lastG = gr.length ? computeGradeMetrics(gr[gr.length - 1]) : null;
+        const creatorName = currentUser ? currentUser.fullName : 'الإدارة';
+        const creatorRole = currentUser ? (ROLE_LABELS[currentUser.role] || currentUser.role) : '';
 
+        return {
+          appName: (db.settings && db.settings.appName) || 'رفيق الحافظ V4',
+          dateTimeDetailed: getDetailedArabicDateTime(),
+          periodLabel,
+          studentId: stu.id,
+          studentName: stu.fullName,
+          centerName: getCenterName(stu.centerId),
+          circleName: stu.circleName,
+          nmPages,
+          juzCount,
+          rangeText,
+          revPages,
+          tathbitPages,
+          presentCnt,
+          absentCnt,
+          lastG,
+          plansText: stuPlans.length ? stuPlans.map((p) => p.periodType + ' (' + p.domain + ': ' + p.pages + ' ص)').join('، ') : '',
+          creatorName,
+          creatorRole
+        };
+      }
+
+      function buildDetailedWhatsAppReport(stu, periodLabel, shareUrl) {
+        const d = buildWhatsAppReportData(stu, periodLabel);
         const lines = [
-          '*تقرير ولي الأمر (' + periodLabel + ') — ' + ((db.settings && db.settings.appName) || 'رفيق الحافظ V4') + '*',
-          'التاريخ: ' + new Date().toLocaleDateString('ar-YE'),
-          'الطالب: *' + stu.fullName + '* (' + stu.id + ')',
-          'المركز/الحلقة: ' + getCenterName(stu.centerId) + ' — ' + stu.circleName,
+          '*تقرير ولي الأمر (' + d.periodLabel + ') — ' + d.appName + '*',
+          'التاريخ: ' + d.dateTimeDetailed,
+          'الطالب: *' + d.studentName + '* (' + d.studentId + ')',
+          'المركز/الحلقة: ' + d.centerName + ' — ' + d.circleName,
           '',
-          '*1. الحفظ الجديد:* ' + nmPages + ' صفحة (' + juzCount + ' جزء)',
-          'النطاق: ' + rangeText,
-          '*2. المراجعة:* ' + revPages + ' صفحة',
-          '*3. التثبيت والسرد:* ' + tathbitPages + ' صفحة',
-          '*4. الحضور والغياب:* حضور (' + presentCnt + ') | غياب/تأخر (' + absentCnt + ')'
+          '*1. الحفظ الجديد:* ' + d.nmPages + ' صفحة (' + d.juzCount + ' جزء)',
+          'النطاق: ' + d.rangeText,
+          '*2. المراجعة:* ' + d.revPages + ' صفحة',
+          '*3. التثبيت والسرد:* ' + d.tathbitPages + ' صفحة',
+          '*4. الحضور والغياب:* حضور (' + d.presentCnt + ') | غياب/تأخر (' + d.absentCnt + ')'
         ];
-        if (lastG) {
-          lines.push('*5. آخر تقييم (من 200):* ' + lastG.total + ' / 200 — المعدل: ' + lastG.avgText + ' (' + lastG.rating + ')');
-          lines.push('   (الحفظ: ' + lastG.mem + ' | المراجعة: ' + lastG.rev + ' | التلاوة: ' + lastG.rec + ' | الأداء: ' + lastG.perf + ' | الحضور: ' + lastG.att + ' | السلوك: ' + lastG.beh + ' | الدروس: ' + lastG.les + ')');
+        if (d.lastG) {
+          lines.push('*5. آخر تقييم (من 200):* ' + d.lastG.total + ' / 200 — المعدل: ' + d.lastG.avgText + ' (' + d.lastG.rating + ')');
+          lines.push('   (الحفظ: ' + d.lastG.mem + ' | المراجعة: ' + d.lastG.rev + ' | التلاوة: ' + d.lastG.rec + ' | الأداء: ' + d.lastG.perf + ' | الحضور: ' + d.lastG.att + ' | السلوك: ' + d.lastG.beh + ' | الدروس: ' + d.lastG.les + ')');
         }
-        if (stuPlans.length) {
-          lines.push('*6. الخطط المعتمدة:* ' + stuPlans.map((p) => p.periodType + ' (' + p.domain + ': ' + p.pages + ' ص)').join('، '));
+        if (d.plansText) {
+          lines.push('*6. الخطط المعتمدة:* ' + d.plansText);
         }
-        lines.push('', 'مع تحيات إدارة المركز — رفيق الحافظ V4');
+        if (shareUrl) {
+          lines.push('', '*رابط عرض وتنزيل التقرير (PDF / Excel / CSV):*', shareUrl);
+        }
+        lines.push('', '— مُعد التقرير: *' + d.creatorName + '* (' + d.creatorRole + ')', d.appName);
         return lines.join('\n');
       }
 
-      function exportStudentWhatsAppAttachment(stu, periodLabel, fmt) {
-        const daysMap = { 'يومي': 1, 'أسبوعي': 7, 'شهري': 30, 'ربعي': 90, 'نصفي': 180, 'سنوي': 365 };
-        const days = daysMap[periodLabel] || 7;
-        const cutoff = new Date();
-        cutoff.setDate(cutoff.getDate() - days);
-        cutoff.setHours(0, 0, 0, 0);
-        const inRange = (dStr) => !!dStr && new Date(dStr + 'T00:00:00') >= cutoff;
-        const nm = (db.newMemorization || []).filter((m) => m.studentId === stu.id && inRange(m.date));
-        const rs = (db.reviewSard || []).filter((m) => m.studentId === stu.id && inRange(m.date));
-        const atts = (db.attendance || []).filter((a) => a.studentId === stu.id && inRange(a.date));
-        const gr = (db.grades || []).filter((g) => g.studentId === stu.id);
-        const nmPages = calculateUniqueCoveredPages(nm);
-        const revPages = calculateUniqueCoveredPages(rs.filter((m) => !m.kind || m.kind === 'مراجعة'));
-        const tathbitPages = calculateUniqueCoveredPages(rs.filter((m) => m.kind && m.kind !== 'مراجعة'));
-        const rangeText = getStudentOverallSurahRange(nm, 'لا يوجد');
-        const lastG = gr.length ? computeGradeMetrics(gr[gr.length - 1]) : null;
+      function publishParentReportToCloud(reportData, preferredFmt) {
+        const baseUrl = getFirebaseUrl();
+        const canHostLink = location.protocol.startsWith('http');
+        if (!baseUrl || !navigator.onLine || !canHostLink) return null;
+        const repId = 'rep_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+        const payload = Object.assign({}, reportData, { preferredFmt: preferredFmt || 'text', createdAt: Date.now() });
+        fetch(baseUrl + '/rafiq_parent_reports/' + repId + '.json', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          keepalive: true
+        }).catch(() => {});
+        const cleanBase = location.href.split('?')[0].split('#')[0];
+        return cleanBase + '?report=' + encodeURIComponent(repId);
+      }
 
-        if (fmt === 'excel' || fmt === 'text_excel') {
-          const headers = ['الرقم', 'اسم الطالب', 'المركز والحلقة', 'الفترة', 'الحفظ الجديد (ص)', 'نطاق الحفظ', 'المراجعة (ص)', 'التثبيت والسرد (ص)', 'الحضور', 'الغياب', 'المجموع (200)', 'المعدل', 'التقدير'];
-          const row = [stu.id, stu.fullName, getCenterName(stu.centerId) + ' - ' + stu.circleName, periodLabel, nmPages, rangeText, revPages, tathbitPages, atts.filter(a => a.status === 'حاضر').length, atts.filter(a => a.status !== 'حاضر').length, lastG ? lastG.total : '-', lastG ? lastG.avgText : '-', lastG ? lastG.rating : '-'];
-          const tableHtml = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl"><head><meta charset="UTF-8"/></head><body><table border="1"><thead><tr>' +
-            headers.map((h) => '<th style="background:#0B3D2E;color:#fff;">' + escapeHtml(h) + '</th>').join('') +
-            '</tr></thead><tbody><tr>' + row.map((c) => '<td>' + escapeHtml(c) + '</td>').join('') + '</tr></tbody></table></body></html>';
-          const blob = new Blob(['\uFEFF' + tableHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = 'تقرير-' + stu.id + '-' + periodLabel + '.xls';
-          document.body.appendChild(a); a.click(); document.body.removeChild(a);
-        } else if (fmt === 'csv') {
-          const headers = ['الرقم', 'اسم الطالب', 'الفترة', 'الحفظ الجديد', 'نطاق الحفظ', 'المراجعة', 'التثبيت', 'الحضور', 'الغياب', 'المجموع', 'التقدير'];
-          const row = [stu.id, stu.fullName, periodLabel, nmPages, rangeText, revPages, tathbitPages, atts.filter(a => a.status === 'حاضر').length, atts.filter(a => a.status !== 'حاضر').length, lastG ? lastG.total : '-', lastG ? lastG.rating : '-'];
-          const csv = '\uFEFF' + [headers, row].map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
-          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = 'تقرير-' + stu.id + '-' + periodLabel + '.csv';
-          document.body.appendChild(a); a.click(); document.body.removeChild(a);
-        } else if (fmt === 'pdf' || fmt === 'text_pdf') {
-          const win = window.open('', '_blank');
-          if (win) {
-            win.document.write('<html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>تقرير ' + escapeHtml(stu.fullName) + '</title><style>body{font-family:Tahoma,Arial,sans-serif;padding:24px;color:#111;}h2{color:#0B3D2E;}table{width:100%;border-collapse:collapse;margin-top:14px;}th,td{border:1px solid #ccc;padding:8px;text-align:right;}th{background:#0B3D2E;color:#fff;}</style></head><body>' +
-              '<h2>تقرير الطالب (' + escapeHtml(periodLabel) + ') — ' + escapeHtml((db.settings && db.settings.appName) || 'رفيق الحافظ V4') + '</h2>' +
-              '<p><strong>الطالب:</strong> ' + escapeHtml(stu.fullName) + ' (' + escapeHtml(stu.id) + ') | <strong>المركز:</strong> ' + escapeHtml(getCenterName(stu.centerId)) + ' — ' + escapeHtml(stu.circleName) + '</p>' +
-              '<table><tr><th>الحفظ الجديد</th><td>' + nmPages + ' صفحة (' + escapeHtml(rangeText) + ')</td></tr>' +
-              '<tr><th>المراجعة</th><td>' + revPages + ' صفحة</td></tr>' +
-              '<tr><th>التثبيت والسرد</th><td>' + tathbitPages + ' صفحة</td></tr>' +
-              '<tr><th>الحضور والغياب</th><td>حضور: ' + atts.filter(a => a.status === 'حاضر').length + ' | غياب/تأخر: ' + atts.filter(a => a.status !== 'حاضر').length + '</td></tr>' +
-              (lastG ? '<tr><th>آخر تقييم (من 200)</th><td>' + lastG.total + ' / 200 (' + lastG.avgText + ' — ' + escapeHtml(lastG.rating) + ')</td></tr>' : '') +
-              '</table><script>window.print();<\/script></body></html>');
-            win.document.close();
-          }
-        }
+      function launchExternalWhatsAppUrl(url) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
       }
 
       function openWhatsAppReportForStudent(stu, periodLabel, formatType) {
@@ -2112,12 +2188,11 @@
         }
         const period = periodLabel || (db.settings && db.settings.whatsappPeriod) || 'أسبوعي';
         const fmt = formatType || (db.settings && db.settings.whatsappReportFormat) || 'text';
-        if (fmt !== 'text') {
-          exportStudentWhatsAppAttachment(stu, period, fmt);
-        }
-        const msg = buildDetailedWhatsAppReport(stu, period) + (fmt !== 'text' ? '\n\n(مرفق ملف التقرير بصيغة ' + fmt.toUpperCase() + ')' : '');
+        const reportData = buildWhatsAppReportData(stu, period);
+        const shareUrl = publishParentReportToCloud(reportData, fmt);
+        const msg = buildDetailedWhatsAppReport(stu, period, shareUrl);
         const url = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg);
-        window.open(url, '_blank', 'noopener');
+        launchExternalWhatsAppUrl(url);
         stu.lastWhatsappSent = new Date().toISOString().split('T')[0] + ' ' + new Date().toTimeString().slice(0, 5);
         saveDB();
         logOperation('إرسال تقرير واتساب لولي الأمر', stu.fullName + ' (' + phone + ' - ' + fmt + ')');
@@ -5229,8 +5304,8 @@
       // 14C. DEVELOPMENT & UPDATES MODULE (التطوير والتحديث - للمدير العام)
       // =========================================================================
       function renderUpdates(el) {
-        if (currentUser.role !== 'general_manager') {
-          el.innerHTML = '<div class="card"><p>هذا القسم خاص بالمدير العام فقط.</p></div>';
+        if (!hasPerm('manage_updates')) {
+          el.innerHTML = '<div class="card"><p>لا تملك صلاحية الوصول إلى التطوير والتحديث. يتيحها المدير العام من الإعدادات.</p></div>';
           return;
         }
         const updates = (db.appUpdates || []).slice().reverse();
@@ -5380,7 +5455,7 @@
       const SETTINGS_TAB_KEY = 'rafiq_active_settings_tab';
       let activeSettingsTab = localStorage.getItem(SETTINGS_TAB_KEY) || 'account';
       function renderSettings(el) {
-        const isGM = hasPerm('gm_only');
+        const isGM = hasPerm('gm_only') || hasPerm('manage_settings');
         const settingsTabs = [
           { id: 'account', label: 'الحساب والأمان' },
           ...(isGM ? [
@@ -6045,7 +6120,9 @@
       });
 
       renderBranding();
-      restoreSessionOnLoad();
+      checkPublicParentReportView().then((isSharedReport) => {
+        if (!isSharedReport) restoreSessionOnLoad();
+      });
       if (getFirebaseUrl() && navigator.onLine) {
         pullFromFirebase(true);
       }
