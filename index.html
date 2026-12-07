@@ -934,6 +934,7 @@
             whatsappPeriod: 'أسبوعي',
             whatsappSendTime: '16:00',
             whatsappReportFormat: 'text',
+            whatsappWebhookUrl: '',
             whatsappLastAutoRun: ''
           },
           schemaVersion: 2,
@@ -1034,6 +1035,7 @@
           if (!parsed.settings.whatsappPeriod) parsed.settings.whatsappPeriod = 'أسبوعي';
           if (!parsed.settings.whatsappSendTime) parsed.settings.whatsappSendTime = '16:00';
           if (!parsed.settings.whatsappReportFormat) parsed.settings.whatsappReportFormat = 'text';
+          if (!parsed.settings.whatsappWebhookUrl) parsed.settings.whatsappWebhookUrl = '';
           if (!parsed.settings.whatsappLastAutoRun) parsed.settings.whatsappLastAutoRun = '';
           parsed.schemaVersion = 2;
           return parsed;
@@ -2065,9 +2067,13 @@
       function getDetailedArabicDateTime() {
         const now = new Date();
         try {
-          const datePart = now.toLocaleDateString('ar-YE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+          const greg = now.toLocaleDateString('ar-YE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+          let hijri = '';
+          try {
+            hijri = ' (' + new Intl.DateTimeFormat('ar-SA-u-ca-islamic', { day: 'numeric', month: 'long', year: 'numeric' }).format(now) + ')';
+          } catch (eh) {}
           const timePart = now.toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' });
-          return datePart + ' — الساعة ' + timePart;
+          return greg + hijri + ' — الساعة ' + timePart;
         } catch (e) {
           return now.toISOString().split('T')[0] + ' ' + now.toTimeString().slice(0, 5);
         }
@@ -2169,21 +2175,42 @@
         return cleanBase + '?report=' + encodeURIComponent(repId);
       }
 
-      function launchExternalWhatsAppUrl(url) {
-        const a = document.createElement('a');
-        a.href = url;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
+      async function sendViaWhatsAppWebhook(phone, msg, reportData, shareUrl) {
+        const hook = (db.settings && db.settings.whatsappWebhookUrl || '').trim();
+        if (!hook || !navigator.onLine) return false;
+        try {
+          const res = await fetchWithTimeout(hook, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              phone,
+              to: phone,
+              message: msg,
+              text: msg,
+              reportUrl: shareUrl || '',
+              studentId: reportData.studentId,
+              studentName: reportData.studentName,
+              period: reportData.periodLabel,
+              date: reportData.dateTimeDetailed,
+              creator: reportData.creatorName + ' (' + reportData.creatorRole + ')'
+            })
+          }, 6000);
+          return res.ok;
+        } catch (e) {
+          return false;
+        }
       }
 
-      function openWhatsAppReportForStudent(stu, periodLabel, formatType) {
+      function launchExternalWhatsAppUrl(url) {
+        // Use direct same-tab navigation so mobile browsers NEVER trigger popup blocker
+        window.location.assign(url);
+      }
+
+      async function openWhatsAppReportForStudent(stu, periodLabel, formatType, silentAuto) {
         const rawPhone = getStudentParentPhone(stu);
         const phone = normalizeWhatsAppPhone(rawPhone);
         if (!phone) {
-          showToast('يرجى تسجيل رقم واتساب ولي أمر الطالب أولاً', true);
+          if (!silentAuto) showToast('يرجى تسجيل رقم واتساب ولي أمر الطالب أولاً', true);
           return false;
         }
         const period = periodLabel || (db.settings && db.settings.whatsappPeriod) || 'أسبوعي';
@@ -2191,11 +2218,26 @@
         const reportData = buildWhatsAppReportData(stu, period);
         const shareUrl = publishParentReportToCloud(reportData, fmt);
         const msg = buildDetailedWhatsAppReport(stu, period, shareUrl);
+
+        const hookUrl = (db.settings && db.settings.whatsappWebhookUrl || '').trim();
+        if (hookUrl) {
+          const sentAuto = await sendViaWhatsAppWebhook(phone, msg, reportData, shareUrl);
+          if (sentAuto) {
+            stu.lastWhatsappSent = new Date().toISOString().split('T')[0] + ' ' + new Date().toTimeString().slice(0, 5) + ' (تلقائي)';
+            saveDB();
+            logOperation('إرسال تقرير واتساب تلقائي عبر البوابة', stu.fullName + ' (' + phone + ')');
+            if (!silentAuto) showToast('تم إرسال التقرير تلقائياً لولي أمر ' + stu.fullName);
+            return true;
+          }
+          if (silentAuto) return false;
+        }
+
+        if (silentAuto) return false;
         const url = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg);
-        launchExternalWhatsAppUrl(url);
         stu.lastWhatsappSent = new Date().toISOString().split('T')[0] + ' ' + new Date().toTimeString().slice(0, 5);
         saveDB();
         logOperation('إرسال تقرير واتساب لولي الأمر', stu.fullName + ' (' + phone + ' - ' + fmt + ')');
+        launchExternalWhatsAppUrl(url);
         return true;
       }
 
@@ -2216,7 +2258,7 @@
         return String(y);
       }
 
-      function checkWhatsAppScheduleTrigger() {
+      async function checkWhatsAppScheduleTrigger() {
         if (!currentUser || currentUser.role !== 'general_manager') return;
         if (!db.settings || !db.settings.whatsappReportsEnabled) return;
         const sendTime = db.settings.whatsappSendTime || '16:00';
@@ -2228,6 +2270,18 @@
           saveDB();
           const readyStu = (db.students || []).filter((s) => !!normalizeWhatsAppPhone(getStudentParentPhone(s)));
           if (!readyStu.length) return;
+          const hookUrl = (db.settings.whatsappWebhookUrl || '').trim();
+          if (hookUrl && navigator.onLine) {
+            let okCount = 0;
+            for (const s of readyStu) {
+              const ok = await openWhatsAppReportForStudent(s, periodLabel, db.settings.whatsappReportFormat || 'text', true);
+              if (ok) okCount++;
+            }
+            if (okCount > 0) {
+              showToast('تم إرسال ' + okCount + ' تقرير تلقائياً لأولياء الأمور عبر بوابة الواتساب');
+              return;
+            }
+          }
           openModal(`
             <h3 style="color:var(--emerald); margin-bottom:10px;">موعد إرسال تقارير أولياء الأمور (${escapeHtml(periodLabel)})</h3>
             <p style="font-size:0.88rem; color:var(--text-muted); margin-bottom:12px;">حان وقت الإرسال المحدد (${escapeHtml(sendTime)}). اضغط على إرسال لفتح واتساب برسالة التقرير المفصلة الجاهزة لكل ولي أمر:</p>
@@ -5588,6 +5642,11 @@
                     <option value="text_excel" ${db.settings.whatsappReportFormat === 'text_excel' ? 'selected' : ''}>رسالة نصية + ملف Excel</option>
                   </select>
                 </div>
+                <div class="form-group">
+                  <label class="form-label">رابط بوابة الإرسال التلقائي الصامت (WhatsApp API / Webhook — اختياري)</label>
+                  <input type="url" id="set-wa-webhook" class="form-control" placeholder="https://your-whatsapp-webhook-or-api-url" value="${escapeHtml(db.settings.whatsappWebhookUrl || '')}" />
+                  <small style="color:var(--text-muted); font-size:0.78rem;">عند إدخال رابط بوابة WhatsApp API / Webhook يتم الإرسال تلقائياً في الخلفية دون تدخل المستخدم؛ وبدونه يُفتح واتساب مباشرة بنقرة واحدة بدون حظر النوافذ.</small>
+                </div>
                 <button type="submit" class="btn btn-primary">حفظ إعدادات الواتساب</button>
               </form>
             </div>
@@ -5760,6 +5819,7 @@
               db.settings.whatsappPeriod = document.getElementById('set-wa-period').value;
               db.settings.whatsappSendTime = document.getElementById('set-wa-time').value || '16:00';
               db.settings.whatsappReportFormat = document.getElementById('set-wa-format').value || 'text';
+              db.settings.whatsappWebhookUrl = (document.getElementById('set-wa-webhook')?.value || '').trim();
               saveDB();
               logOperation(enabled ? 'تفعيل مراسلة أولياء الأمور عبر الواتس' : 'تعطيل مراسلة أولياء الأمور عبر الواتس', db.settings.whatsappPeriod + ' - ' + db.settings.whatsappSendTime);
               showToast(enabled ? 'تم تفعيل مراسلة أولياء الأمور عبر الواتساب' : 'تم تعطيل ميزة مراسلة الواتساب');
