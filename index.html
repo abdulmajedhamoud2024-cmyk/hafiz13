@@ -536,6 +536,7 @@
         </div>
 
         <div class="topbar-left">
+          <span class="badge badge-success" id="net-status-badge" style="font-size:0.78rem;">متصل</span>
           <button type="button" id="btn-sync-cloud" class="btn btn-outline btn-sm">مزامنة السحابة</button>
           <button type="button" id="btn-install-pwa" class="btn btn-gold btn-sm">تثبيت على الهاتف</button>
           <span class="badge badge-emerald" id="current-user-badge"></span>
@@ -1027,20 +1028,69 @@
         }
       }
 
+      const PENDING_SYNC_KEY = 'rafiq_pending_offline_sync';
       let db = loadDB();
       let isSyncing = false;
 
+      function hasPendingOfflineSync() {
+        try { return localStorage.getItem(PENDING_SYNC_KEY) === '1'; } catch (e) { return false; }
+      }
+      function setPendingOfflineSync(val) {
+        try {
+          if (val) localStorage.setItem(PENDING_SYNC_KEY, '1');
+          else localStorage.removeItem(PENDING_SYNC_KEY);
+        } catch (e) {}
+        updateNetStatusBadge();
+      }
+      function updateNetStatusBadge() {
+        const badge = document.getElementById('net-status-badge');
+        if (!badge) return;
+        const online = navigator.onLine;
+        const pending = hasPendingOfflineSync();
+        if (!online) {
+          badge.className = 'badge badge-gold';
+          badge.textContent = pending ? 'وضع بدون نت (محفوظ محلياً • بانتظار المزامنة)' : 'وضع بدون نت (محفوظ محلياً)';
+        } else if (pending) {
+          badge.className = 'badge badge-gold';
+          badge.textContent = 'متصل • جاري مزامنة التعديلات...';
+        } else {
+          badge.className = 'badge badge-success';
+          badge.textContent = 'متصل • يعمل بدون نت أيضاً';
+        }
+      }
+
+      async function fetchWithTimeout(url, options, timeoutMs) {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 4500) : null;
+        try {
+          const opts = Object.assign({}, options || {});
+          if (ctrl) opts.signal = ctrl.signal;
+          return await fetch(url, opts);
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      }
+
       async function pushToFirebase() {
         const baseUrl = getFirebaseUrl();
-        if (!baseUrl) return false;
+        if (!baseUrl || !navigator.onLine) {
+          setPendingOfflineSync(true);
+          return false;
+        }
         try {
-          const res = await fetch(baseUrl + '/rafiq_db.json', {
+          const res = await fetchWithTimeout(baseUrl + '/rafiq_db.json', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(db)
-          });
-          return res.ok;
+          }, 5000);
+          if (res.ok) {
+            setPendingOfflineSync(false);
+            return true;
+          }
+          setPendingOfflineSync(true);
+          return false;
         } catch (e) {
+          setPendingOfflineSync(true);
           return false;
         }
       }
@@ -1048,9 +1098,21 @@
       async function pullFromFirebase(silent) {
         const baseUrl = getFirebaseUrl();
         if (!baseUrl || isSyncing) return false;
+        if (!navigator.onLine) {
+          updateNetStatusBadge();
+          if (!silent) showToast('أنت في وضع عدم الاتصال — جميع البيانات والتقارير تعمل ومحفوظة محلياً');
+          return false;
+        }
         isSyncing = true;
         try {
-          const res = await fetch(baseUrl + '/rafiq_db.json', { cache: 'no-store' });
+          if (hasPendingOfflineSync()) {
+            const pushed = await pushToFirebase();
+            if (!pushed) {
+              if (!silent) showToast('تعذر رفع التعديلات المحلية للسحابة، ستبقى محفوظة محلياً', true);
+              return false;
+            }
+          }
+          const res = await fetchWithTimeout(baseUrl + '/rafiq_db.json', { cache: 'no-store' }, 4500);
           if (!res.ok) throw new Error('HTTP ' + res.status);
           const remote = await res.json();
           if (remote && Array.isArray(remote.users) && remote.users.length > 0) {
@@ -1125,7 +1187,13 @@
         } catch (e) {
           showToast('تعذر حفظ البيانات في الذاكرة المحلية', true);
         }
-        pushToFirebase();
+        if (getFirebaseUrl()) {
+          if (!navigator.onLine) {
+            setPendingOfflineSync(true);
+          } else {
+            pushToFirebase();
+          }
+        }
       }
 
       function logOperation(action, details) {
@@ -1350,7 +1418,7 @@
         const uname = document.getElementById('login-username').value.trim();
         const pass = document.getElementById('login-password').value;
         const errEl = document.getElementById('login-error');
-        if (getFirebaseUrl()) {
+        if (getFirebaseUrl() && navigator.onLine) {
           await pullFromFirebase(true);
         }
         const found = db.users.find((u) => u.username === uname && u.password === pass);
@@ -5357,10 +5425,29 @@
         pullFromFirebase(false);
       });
 
+      updateNetStatusBadge();
+      window.addEventListener('online', async () => {
+        updateNetStatusBadge();
+        if (getFirebaseUrl()) {
+          if (hasPendingOfflineSync()) {
+            const ok = await pushToFirebase();
+            if (ok) showToast('عاد الاتصال بالإنترنت وتمت مزامنة تعديلاتك المحلية بنجاح');
+          } else {
+            pullFromFirebase(true);
+          }
+        }
+      });
+      window.addEventListener('offline', () => {
+        updateNetStatusBadge();
+        showToast('أنت في وضع عدم الاتصال — جميع البيانات والتقارير تعمل وتحفظ محلياً');
+      });
+
       renderBranding();
       restoreSessionOnLoad();
-      if (getFirebaseUrl()) {
+      if (getFirebaseUrl() && navigator.onLine) {
         pullFromFirebase(true);
+      }
+      if (getFirebaseUrl()) {
         setInterval(() => {
           if (navigator.onLine && getFirebaseUrl()) pullFromFirebase(true);
         }, 25000);
