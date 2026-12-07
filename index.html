@@ -1071,6 +1071,94 @@
         }
       }
 
+      const PRESENCE_KEY = 'rafiq_presence_cache';
+      let presenceMap = (() => {
+        try { return JSON.parse(localStorage.getItem(PRESENCE_KEY) || '{}'); } catch (e) { return {}; }
+      })();
+
+      function isUserOnlineNow(uid) {
+        if (currentUser && uid === currentUser.id) return true;
+        const p = presenceMap && presenceMap[uid];
+        if (!p || p.online !== true) return false;
+        return (Date.now() - Number(p.lastSeen || 0)) < 65000;
+      }
+
+      function formatLastSeenShort(ts) {
+        if (!ts) return '';
+        try {
+          const d = new Date(Number(ts));
+          return d.toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' });
+        } catch (e) { return ''; }
+      }
+
+      function formatPresenceBadge(uid) {
+        if (isUserOnlineNow(uid)) {
+          return '<span class="badge badge-success">● متصل الآن</span>';
+        }
+        const p = presenceMap && presenceMap[uid];
+        const ls = p && p.lastSeen ? (' • آخر ظهور ' + formatLastSeenShort(p.lastSeen)) : '';
+        return '<span class="badge" style="background:#EEF1F0; color:#5A6B63;">○ غير متصل' + escapeHtml(ls) + '</span>';
+      }
+
+      async function updateMyPresence(isOnline, useKeepalive) {
+        if (!currentUser) return;
+        const payload = {
+          online: !!isOnline,
+          lastSeen: Date.now(),
+          fullName: currentUser.fullName,
+          role: currentUser.role
+        };
+        presenceMap[currentUser.id] = payload;
+        try { localStorage.setItem(PRESENCE_KEY, JSON.stringify(presenceMap)); } catch (e) {}
+        const baseUrl = getFirebaseUrl();
+        if (!baseUrl || !navigator.onLine) return;
+        const url = baseUrl + '/rafiq_presence/' + encodeURIComponent(currentUser.id) + '.json';
+        try {
+          if (useKeepalive) {
+            fetch(url, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+              keepalive: true
+            }).catch(() => {});
+          } else {
+            await fetchWithTimeout(url, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            }, 3500);
+          }
+        } catch (e) {}
+      }
+
+      async function fetchPresenceMap() {
+        const baseUrl = getFirebaseUrl();
+        if (!baseUrl || !navigator.onLine) return;
+        try {
+          const res = await fetchWithTimeout(baseUrl + '/rafiq_presence.json', { cache: 'no-store' }, 3500);
+          if (!res.ok) return;
+          const remote = await res.json();
+          if (remote && typeof remote === 'object') {
+            presenceMap = remote;
+            if (currentUser) {
+              presenceMap[currentUser.id] = {
+                online: true,
+                lastSeen: Date.now(),
+                fullName: currentUser.fullName,
+                role: currentUser.role
+              };
+            }
+            try { localStorage.setItem(PRESENCE_KEY, JSON.stringify(presenceMap)); } catch (e) {}
+            const modalOpen = !document.getElementById('modal-root').classList.contains('hidden');
+            const activeTag = document.activeElement ? document.activeElement.tagName : '';
+            const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag);
+            if (!modalOpen && !isTyping && currentUser && (activeTab === 'dashboard' || activeTab === 'settings')) {
+              renderActiveView();
+            }
+          }
+        } catch (e) {}
+      }
+
       async function pushToFirebase() {
         const baseUrl = getFirebaseUrl();
         if (!baseUrl || !navigator.onLine) {
@@ -1394,6 +1482,8 @@
         document.getElementById('app-shell').classList.remove('hidden');
         document.getElementById('current-user-badge').textContent =
           user.fullName + ' (' + (ROLE_LABELS[user.role] || user.role) + ')';
+        updateMyPresence(true);
+        fetchPresenceMap();
         renderNav();
         renderActiveView();
       }
@@ -1458,6 +1548,7 @@
       });
 
       document.getElementById('btn-logout').addEventListener('click', function () {
+        updateMyPresence(false);
         logOperation('تسجيل خروج', 'خروج يدوي من النظام');
         clearSession();
         currentUser = null;
@@ -1744,6 +1835,26 @@
               <div class="progress-bar-bg" style="margin-top:6px;"><div class="progress-bar-fill" style="width:${pct}%;"></div></div>
             </div>
           </div>
+
+          ${(currentUser.role === 'general_manager' || currentUser.role === 'center_manager' || currentUser.role === 'supervisor') ? (() => {
+            const scopedUsers = (db.users || []).filter((u) => currentUser.role === 'general_manager' || !u.centerId || u.centerId === currentUser.centerId);
+            const onlineList = scopedUsers.filter((u) => isUserOnlineNow(u.id));
+            return `
+              <div class="card" style="margin-bottom:18px;">
+                <div class="card-header">
+                  <div class="card-title">حالة تواجد المستخدمين في التطبيق (${onlineList.length} متصل الآن من أصل ${scopedUsers.length})</div>
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                  ${scopedUsers.map((u) => `
+                    <div style="display:flex; align-items:center; gap:8px; padding:6px 10px; border:1px solid var(--border); border-radius:10px; background:#fff;">
+                      <span><strong>${escapeHtml(u.fullName)}</strong> <small style="color:var(--text-muted);">(${ROLE_LABELS[u.role] || u.role})</small></span>
+                      ${formatPresenceBadge(u.id)}
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          })() : ''}
 
           <div class="card">
             <div class="card-header"><div class="card-title">آخر الأنشطة المزمنة</div></div>
@@ -4180,7 +4291,7 @@
                 <div class="form-group">
                   <label class="form-label">إلى المستخدم</label>
                   <select id="priv-to" class="form-control" required>
-                    ${otherUsers.map((u) => `<option value="${u.id}">${escapeHtml(u.fullName)} (${escapeHtml(ROLE_LABELS[u.role] || u.role)})</option>`).join('')}
+                    ${otherUsers.map((u) => `<option value="${u.id}">${escapeHtml(u.fullName)} (${escapeHtml(ROLE_LABELS[u.role] || u.role)}) — ${isUserOnlineNow(u.id) ? 'متصل الآن' : 'غير متصل'}</option>`).join('')}
                   </select>
                 </div>
                 <div class="form-group"><label class="form-label">الموضوع</label><input type="text" id="priv-subject" class="form-control" required /></div>
@@ -5019,7 +5130,7 @@
 
               <div class="table-responsive">
                 <table>
-                  <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>الحالة</th><th>إجراءات المدير العام</th></tr></thead>
+                  <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>التواجد</th><th>الحالة</th><th>إجراءات المدير العام</th></tr></thead>
                   <tbody>
                     ${db.users.map((u) => {
                       const susp = isUserSuspended(u);
@@ -5031,6 +5142,7 @@
                         <td><strong>${escapeHtml(u.fullName)}</strong>${susp.suspended && susp.reason ? `<br><small style="color:var(--text-muted);">${escapeHtml(susp.reason)}</small>` : ''}</td>
                         <td>${escapeHtml(u.username)}</td>
                         <td><span class="badge badge-gold">${ROLE_LABELS[u.role] || u.role}</span></td>
+                        <td>${formatPresenceBadge(u.id)}</td>
                         <td><span class="badge ${!susp.suspended ? 'badge-success' : 'badge-danger'}">${statusText}</span></td>
                         <td style="display:flex; gap:6px; flex-wrap:wrap;">
                           <button type="button" class="btn btn-outline btn-sm btn-edit-user" data-uid="${u.id}">تعديل / الصلاحيات / كلمة المرور</button>
@@ -5447,10 +5559,30 @@
       if (getFirebaseUrl() && navigator.onLine) {
         pullFromFirebase(true);
       }
+      document.addEventListener('visibilitychange', () => {
+        if (!currentUser) return;
+        if (document.visibilityState === 'visible') {
+          updateMyPresence(true);
+          fetchPresenceMap();
+        }
+      });
+      window.addEventListener('pagehide', () => {
+        if (currentUser) updateMyPresence(false, true);
+      });
+      window.addEventListener('beforeunload', () => {
+        if (currentUser) updateMyPresence(false, true);
+      });
+
       if (getFirebaseUrl()) {
         setInterval(() => {
-          if (navigator.onLine && getFirebaseUrl()) pullFromFirebase(true);
-        }, 25000);
+          if (navigator.onLine && getFirebaseUrl()) {
+            pullFromFirebase(true);
+            if (currentUser) {
+              updateMyPresence(true);
+              fetchPresenceMap();
+            }
+          }
+        }, 15000);
       }
     })();
   </script>
