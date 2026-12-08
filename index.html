@@ -937,7 +937,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.54';
+      const APP_VERSION = '4.55';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -7328,7 +7328,7 @@
         if (quickSave) {
           quickSave.addEventListener('click', () => {
             const k = (document.getElementById('ai-quick-key').value || '').trim();
-            if (!k || !k.startsWith('AIza') || k.length < 30) { showToast('مفتاح Gemini غير صحيح: يجب أن يبدأ بـ AIzaSy... من Google AI Studio', true); return; }
+            if (!k || (!(k.startsWith('AIza') || k.startsWith('AQ.')) || k.length < 25)) { showToast('مفتاح Gemini غير صحيح: يجب أن يبدأ بـ AIza أو AQ. من Google AI Studio', true); return; }
             localStorage.setItem('rafiq_gemini_key', k);
             showToast('تم حفظ مفتاح Gemini بنجاح ✓');
             renderActiveView();
@@ -7861,7 +7861,7 @@
             gemForm.addEventListener('submit', function (e) {
               e.preventDefault();
               const k = document.getElementById('set-gemini-key').value.trim();
-              if (k && (!k.startsWith('AIza') || k.length < 30)) { showToast('مفتاح Gemini غير صحيح: يجب أن يبدأ بـ AIzaSy...', true); return; }
+              if (k && (!(k.startsWith('AIza') || k.startsWith('AQ.')) || k.length < 25)) { showToast('مفتاح Gemini غير صحيح: يجب أن يبدأ بـ AIza أو AQ.', true); return; }
               const m = document.getElementById('set-gemini-model').value;
               const sh = document.getElementById('set-gemini-share').value;
               localStorage.setItem('rafiq_gemini_key', k);
