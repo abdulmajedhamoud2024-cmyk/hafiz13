@@ -950,7 +950,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.60';
+      const APP_VERSION = '4.61';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1700,6 +1700,143 @@
         return `<span class="avatar-initials" style="width:${sz}px; height:${sz}px; font-size:${fs}px;">${escapeHtml(ch)}</span>`;
       }
 
+      function sortArabicByName(items, getName) {
+        return (Array.isArray(items) ? items : []).slice().sort((a, b) =>
+          String(getName(a) || '').localeCompare(String(getName(b) || ''), 'ar')
+        );
+      }
+
+      function groupItemsByCircle(items, getCenterId, getCircleName, getName) {
+        const groupsMap = new Map();
+        (Array.isArray(items) ? items : []).forEach((item) => {
+          const cId = getCenterId(item) || '';
+          const cName = cId ? getCenterName(cId) : 'غير محدد';
+          const cir = (getCircleName(item) || '').trim() || 'عام بالمركز';
+          const key = cName + ' — ' + cir;
+          if (!groupsMap.has(key)) groupsMap.set(key, { key, centerName: cName, circleName: cir, items: [] });
+          groupsMap.get(key).items.push(item);
+        });
+        const sortedGroups = Array.from(groupsMap.values()).sort((a, b) => a.key.localeCompare(b.key, 'ar'));
+        sortedGroups.forEach((g) => { g.items = sortArabicByName(g.items, getName); });
+        return sortedGroups;
+      }
+
+      function buildGroupedStudentOptions(students) {
+        const groups = groupItemsByCircle(students, (s) => s.centerId, (s) => s.circleName, (s) => s.fullName);
+        if (!groups.length) return '';
+        return groups.map((g) =>
+          `<optgroup label="${escapeHtml(g.key)} (${g.items.length})">` +
+          g.items.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${escapeHtml(s.id)})</option>`).join('') +
+          `</optgroup>`
+        ).join('');
+      }
+
+      function openPhotoEditorModal(img, callback) {
+        const existing = document.getElementById('photo-editor-overlay');
+        if (existing) existing.remove();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'photo-editor-overlay';
+        overlay.style.cssText = 'position:fixed; inset:0; background:rgba(7,42,31,0.78); z-index:9999; display:flex; align-items:center; justify-content:center; padding:14px;';
+        overlay.innerHTML = `
+          <div style="background:#fff; border-radius:16px; border:2px solid var(--gold); max-width:410px; width:100%; padding:16px; box-shadow:0 16px 40px rgba(0,0,0,0.3); text-align:center;">
+            <h3 style="color:var(--emerald); margin:0 0 8px; font-size:1.05rem;">تعديل وقص وتدوير الصورة</h3>
+            <p style="font-size:0.8rem; color:var(--text-muted); margin:0 0 10px;">اسحب الصورة لتحريكها داخل الإطار، واستخدم أزرار التدوير والتكبير للقص المناسب.</p>
+            <div style="position:relative; width:250px; height:250px; margin:0 auto 12px; border-radius:14px; overflow:hidden; background:#142820; border:2px solid var(--gold); touch-action:none; cursor:grab;">
+              <canvas id="pe-canvas" width="250" height="250" style="display:block; width:250px; height:250px;"></canvas>
+              <div style="pointer-events:none; position:absolute; inset:10px; border-radius:50%; border:2px dashed rgba(232,204,140,0.92); box-shadow:0 0 0 999px rgba(0,0,0,0.34);"></div>
+            </div>
+            <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+              <button type="button" id="pe-rot-left" class="btn btn-outline btn-sm">↺ تدوير يسار 90°</button>
+              <button type="button" id="pe-rot-right" class="btn btn-outline btn-sm">↻ تدوير يمين 90°</button>
+              <button type="button" id="pe-flip" class="btn btn-outline btn-sm">⇄ قلب</button>
+              <button type="button" id="pe-reset" class="btn btn-outline btn-sm">إعادة ضبط</button>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:14px; padding:0 8px;">
+              <span style="font-size:0.82rem; font-weight:700; color:var(--emerald);">تكبير / قص:</span>
+              <input type="range" id="pe-zoom" min="1" max="3" step="0.05" value="1" style="flex:1;" />
+            </div>
+            <div style="display:flex; gap:10px; justify-content:flex-end;">
+              <button type="button" id="pe-cancel" class="btn btn-outline">إلغاء</button>
+              <button type="button" id="pe-save" class="btn btn-primary">اعتماد وحفظ الصورة</button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(overlay);
+
+        const canvas = document.getElementById('pe-canvas');
+        const ctx = canvas.getContext('2d');
+        const zoomInp = document.getElementById('pe-zoom');
+        let angle = 0;
+        let flipX = 1;
+        let zoom = 1;
+        let offsetX = 0;
+        let offsetY = 0;
+
+        function drawPreview(targetCtx, size) {
+          targetCtx.clearRect(0, 0, size, size);
+          targetCtx.fillStyle = '#FFFFFF';
+          targetCtx.fillRect(0, 0, size, size);
+          const rad = (angle * Math.PI) / 180;
+          const swapped = Math.abs(angle % 180) === 90;
+          const baseW = swapped ? img.height : img.width;
+          const baseH = swapped ? img.width : img.height;
+          const baseScale = Math.max(size / baseW, size / baseH);
+          const scale = baseScale * zoom;
+          const ratio = size / 250;
+          targetCtx.save();
+          targetCtx.translate(size / 2 + offsetX * ratio, size / 2 + offsetY * ratio);
+          targetCtx.rotate(rad);
+          targetCtx.scale(flipX * scale, scale);
+          targetCtx.drawImage(img, -img.width / 2, -img.height / 2);
+          targetCtx.restore();
+        }
+        drawPreview(ctx, 250);
+
+        let dragging = false;
+        let startX = 0;
+        let startY = 0;
+        canvas.addEventListener('pointerdown', (e) => {
+          dragging = true;
+          startX = e.clientX - offsetX;
+          startY = e.clientY - offsetY;
+          canvas.setPointerCapture(e.pointerId);
+        });
+        canvas.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          offsetX = e.clientX - startX;
+          offsetY = e.clientY - startY;
+          drawPreview(ctx, 250);
+        });
+        canvas.addEventListener('pointerup', () => { dragging = false; });
+        canvas.addEventListener('pointercancel', () => { dragging = false; });
+
+        document.getElementById('pe-rot-left').addEventListener('click', () => { angle = (angle - 90 + 360) % 360; drawPreview(ctx, 250); });
+        document.getElementById('pe-rot-right').addEventListener('click', () => { angle = (angle + 90) % 360; drawPreview(ctx, 250); });
+        document.getElementById('pe-flip').addEventListener('click', () => { flipX *= -1; drawPreview(ctx, 250); });
+        document.getElementById('pe-reset').addEventListener('click', () => {
+          angle = 0; flipX = 1; zoom = 1; offsetX = 0; offsetY = 0; zoomInp.value = '1';
+          drawPreview(ctx, 250);
+        });
+        zoomInp.addEventListener('input', () => {
+          zoom = Number(zoomInp.value || 1);
+          drawPreview(ctx, 250);
+        });
+        document.getElementById('pe-cancel').addEventListener('click', () => {
+          overlay.remove();
+        });
+        document.getElementById('pe-save').addEventListener('click', () => {
+          const out = document.createElement('canvas');
+          out.width = 240;
+          out.height = 240;
+          drawPreview(out.getContext('2d'), 240);
+          let dataUrl = '';
+          try { dataUrl = out.toDataURL('image/jpeg', 0.85); } catch (err) {}
+          overlay.remove();
+          callback(dataUrl);
+        });
+      }
+
       function compressProfilePhotoFile(file, callback) {
         if (!file) { callback(''); return; }
         const chk = validateSafeUploadFile(file, ['.jpg', '.jpeg', '.png', '.webp', '.gif'], 8);
@@ -1708,23 +1845,7 @@
         reader.onload = function (ev) {
           const img = new Image();
           img.onload = function () {
-            const maxDim = 220;
-            let w = img.width || maxDim;
-            let h = img.height || maxDim;
-            if (w > maxDim || h > maxDim) {
-              if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
-              else { w = Math.round((w * maxDim) / h); h = maxDim; }
-            }
-            const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, w, h);
-            try {
-              callback(canvas.toDataURL('image/jpeg', 0.8));
-            } catch (err) {
-              callback(ev.target.result || '');
-            }
+            openPhotoEditorModal(img, callback);
           };
           img.onerror = function () { callback(''); };
           img.src = ev.target.result;
@@ -2889,12 +3010,24 @@
                 ${defaultSendMode !== 'auto' ? `<button type="button" id="btn-send-all-parents-now" class="btn btn-primary btn-sm">إرسال للجميع الآن (يدوي)</button>` : ''}
               </div>
             </div>
-            <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:12px;">اختر نوع وسيلة الإرسال (واتساب / تليجرام / ماسنجر فيسبوك) وأدخل بيانات تواصل ولي الأمر، ثم أرسل يدوياً أو اعتمد الإرسال التلقائي حسب الضبط.</p>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+              <p style="font-size:0.86rem; color:var(--text-muted); margin:0;">مرتب حسب الحلقات أبجدياً — اختر وسيلة الإرسال وأدخل بيانات ولي الأمر، ثم أرسل يدوياً أو اعتمد التلقائي.</p>
+              <select id="pp-circle-filter" class="form-control" style="max-width:260px;">
+                <option value="">كل الحلقات (${students.length})</option>
+                ${groupItemsByCircle(students, (s) => s.centerId, (s) => s.circleName, (s) => s.fullName).map((g) => `<option value="${escapeHtml(g.key)}">${escapeHtml(g.key)} (${g.items.length})</option>`).join('')}
+              </select>
+            </div>
             <div class="table-responsive">
               <table>
                 <thead><tr><th>الطالب</th><th>المركز / الحلقة</th><th>وسيلة الإرسال</th><th>رقم / معرّف ولي الأمر</th><th>دورية التقرير</th><th>نوع التقرير</th><th>آخر إرسال</th><th>إجراء</th></tr></thead>
                 <tbody>
-                  ${students.map((s) => {
+                  ${groupItemsByCircle(students, (s) => s.centerId, (s) => s.circleName, (s) => s.fullName).map((grp) => `
+                    <tr class="pp-group-hdr" data-grp="${escapeHtml(grp.key)}" style="background:#EEF6F1;">
+                      <td colspan="8" style="font-weight:800; color:var(--emerald); padding:8px 10px; border-right:4px solid var(--gold);">
+                        ${escapeHtml(grp.key)} <span class="badge badge-gold" style="margin-right:6px;">${grp.items.length} طالب</span>
+                      </td>
+                    </tr>
+                  ` + grp.items.map((s) => {
                     const stuCh = s.parentChannel || defaultParentChannel;
                     const stuContact = getStudentParentContact(s, stuCh);
                     const phText = stuCh === 'telegram' ? '@username أو 771234567' : (stuCh === 'messenger' ? 'معرّف فيسبوك أو m.me' : 'مثال: 771234567');
@@ -2937,7 +3070,7 @@
                           : `<button type="button" class="btn btn-primary btn-sm btn-send-wa-now" data-sid="${s.id}">إرسال (${escapeHtml(getParentChannelLabel(stuCh))})</button>`}
                       </td>
                     </tr>`;
-                  }).join('')}
+                  }).join('')).join('')}
                 </tbody>
               </table>
             </div>
@@ -2949,7 +3082,8 @@
           </div>
         ` : '');
 
-        el.innerHTML = waSectionHtml + students.map((stu) => {
+        const sortedStudentsForCards = groupItemsByCircle(students, (s) => s.centerId, (s) => s.circleName, (s) => s.fullName).flatMap((g) => g.items);
+        el.innerHTML = waSectionHtml + sortedStudentsForCards.map((stu) => {
           const nm = db.newMemorization.filter((m) => m.studentId === stu.id);
           const rs = db.reviewSard.filter((m) => m.studentId === stu.id);
           const atts = db.attendance.filter((a) => a.studentId === stu.id);
@@ -3011,6 +3145,21 @@
           `;
         }).join('');
 
+        const ppFilter = document.getElementById('pp-circle-filter');
+        if (ppFilter) {
+          ppFilter.addEventListener('change', function () {
+            const val = this.value;
+            let currentGrp = '';
+            el.querySelectorAll('tbody tr').forEach((tr) => {
+              if (tr.classList.contains('pp-group-hdr')) {
+                currentGrp = tr.getAttribute('data-grp') || '';
+                tr.style.display = (!val || currentGrp === val) ? '' : 'none';
+              } else {
+                tr.style.display = (!val || currentGrp === val) ? '' : 'none';
+              }
+            });
+          });
+        }
         if (!isParentUser && waEnabled) {
           el.querySelectorAll('.wa-channel-sel').forEach((sel) => sel.addEventListener('change', function () {
             const sid = this.getAttribute('data-sid');
@@ -3141,7 +3290,7 @@
         const canGrade = hasPerm('manage_grades');
         const students = getScopedStudents();
         const records = getScopedList(db.grades).slice().reverse();
-        const stuOpts = students.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${s.id})</option>`).join('');
+        const stuOpts = buildGroupedStudentOptions(students);
 
         el.innerHTML = `
           ${canGrade ? `
@@ -3620,27 +3769,44 @@
           </div>
 
           <div class="card">
-            <div class="card-header"><div class="card-title">قائمة المعلمين (${teachers.length})</div></div>
-            <div class="table-responsive">
-              <table>
-                <thead><tr><th>الاسم</th><th>المركز</th><th>الحلقة</th><th>الهاتف</th><th>المؤهل</th><th>الحالة</th><th class="no-print">إجراء</th></tr></thead>
-                <tbody>
-                  ${teachers.length ? teachers.map((t) => `
-                    <tr>
-                      <td><div style="display:flex; align-items:center; gap:8px;">${renderAvatarHtml(t.photoDataUrl, t.fullName, 30)}<strong>${escapeHtml(t.fullName)}</strong></div></td>
-                      <td>${escapeHtml(getCenterName(t.centerId))}</td>
-                      <td>${escapeHtml(t.circleName || '-')}</td>
-                      <td>${escapeHtml(t.phone || '-')}</td>
-                      <td>${escapeHtml(t.qualification || '-')}</td>
-                      <td><span class="badge ${t.status === 'نشط' || t.status === 'متفرغ' ? 'badge-success' : 'badge-warning'}">${escapeHtml(t.status || 'نشط')}</span></td>
-                      <td class="no-print" style="display:flex; gap:6px; flex-wrap:wrap;">
-                        <button type="button" class="btn btn-outline btn-sm btn-edit-tch" data-tid="${t.id}">تعديل / نقل</button>
-                        <button type="button" class="btn btn-danger btn-sm btn-del-tch" data-tid="${t.id}">حذف</button>
-                      </td>
-                    </tr>
-                  `).join('') : '<tr><td colspan="7" style="text-align:center;">لا يوجد معلمون مسجلون بعد</td></tr>'}
-                </tbody>
-              </table>
+            <div class="card-header">
+              <div class="card-title">قائمة المعلمين — مرتبة حسب المراكز والحلقات (${teachers.length})</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <select id="tch-filter-grp" class="form-control" style="max-width:230px;">
+                  <option value="">كل المراكز والحلقات</option>
+                  ${groupItemsByCircle(teachers, (t) => t.centerId, (t) => t.circleName, (t) => t.fullName).map((g) => `<option value="${escapeHtml(g.key)}">${escapeHtml(g.key)} (${g.items.length})</option>`).join('')}
+                </select>
+                <input type="search" id="tch-search" class="form-control" placeholder="بحث باسم المعلم..." style="max-width:200px;" />
+              </div>
+            </div>
+            <div id="tch-grouped-container">
+              ${teachers.length ? groupItemsByCircle(teachers, (t) => t.centerId, (t) => t.circleName, (t) => t.fullName).map((grp) => `
+                <details class="tch-grp-block" data-grp="${escapeHtml(grp.key)}" open style="margin-bottom:12px; border:1px solid #d9e2dc; border-radius:12px; overflow:hidden;">
+                  <summary style="background:#EEF6F1; color:var(--emerald); padding:10px 14px; font-weight:800; cursor:pointer; display:flex; justify-content:space-between; align-items:center;">
+                    <span>${escapeHtml(grp.key)}</span>
+                    <span class="badge badge-gold">${grp.items.length} معلم</span>
+                  </summary>
+                  <div class="table-responsive">
+                    <table>
+                      <thead><tr><th>الاسم</th><th>الهاتف</th><th>المؤهل</th><th>الحالة</th><th class="no-print">إجراء</th></tr></thead>
+                      <tbody>
+                        ${grp.items.map((t) => `
+                          <tr class="tch-row" data-name="${escapeHtml((t.fullName || '').toLowerCase())}">
+                            <td><div style="display:flex; align-items:center; gap:8px;">${renderAvatarHtml(t.photoDataUrl, t.fullName, 30)}<strong>${escapeHtml(t.fullName)}</strong></div></td>
+                            <td>${escapeHtml(t.phone || '-')}</td>
+                            <td>${escapeHtml(t.qualification || '-')}</td>
+                            <td><span class="badge ${t.status === 'نشط' || t.status === 'متفرغ' ? 'badge-success' : 'badge-warning'}">${escapeHtml(t.status || 'نشط')}</span></td>
+                            <td class="no-print" style="display:flex; gap:6px; flex-wrap:wrap;">
+                              <button type="button" class="btn btn-outline btn-sm btn-edit-tch" data-tid="${t.id}">تعديل / نقل</button>
+                              <button type="button" class="btn btn-danger btn-sm btn-del-tch" data-tid="${t.id}">حذف</button>
+                            </td>
+                          </tr>
+                        `).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              `).join('') : '<p style="text-align:center; color:var(--text-muted);">لا يوجد معلمون مسجلون بعد</p>'}
             </div>
           </div>
         `;
@@ -3654,6 +3820,24 @@
         }
         cSel.addEventListener('change', syncTchCircles);
         syncTchCircles();
+
+        function filterTeachersView() {
+          const gVal = document.getElementById('tch-filter-grp')?.value || '';
+          const q = (document.getElementById('tch-search')?.value || '').trim().toLowerCase();
+          el.querySelectorAll('.tch-grp-block').forEach((blk) => {
+            const grpMatch = !gVal || blk.getAttribute('data-grp') === gVal;
+            let visibleRows = 0;
+            blk.querySelectorAll('.tch-row').forEach((tr) => {
+              const nameMatch = !q || (tr.getAttribute('data-name') || '').includes(q);
+              const show = grpMatch && nameMatch;
+              tr.style.display = show ? '' : 'none';
+              if (show) visibleRows += 1;
+            });
+            blk.style.display = (grpMatch && visibleRows > 0) ? 'block' : 'none';
+          });
+        }
+        document.getElementById('tch-filter-grp')?.addEventListener('change', filterTeachersView);
+        document.getElementById('tch-search')?.addEventListener('input', filterTeachersView);
 
         const tchPhotoInp = document.getElementById('tch-photo-file');
         if (tchPhotoInp) {
@@ -4133,17 +4317,16 @@
 
           <div class="card">
             <div class="card-header">
-              <div class="card-title">قائمة الطلاب (${students.length})</div>
-              <input type="search" id="stu-search" class="form-control" placeholder="بحث بالاسم أو الرقم..." style="max-width:260px;" />
+              <div class="card-title">قوائم طلاب الحلقات (${students.length})</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <select id="stu-circle-filter" class="form-control" style="max-width:240px;">
+                  <option value="">كل الحلقات والمراكز</option>
+                  ${groupItemsByCircle(students, (s) => s.centerId, (s) => s.circleName, (s) => s.fullName).map((g) => `<option value="${escapeHtml(g.key)}">${escapeHtml(g.key)} (${g.items.length})</option>`).join('')}
+                </select>
+                <input type="search" id="stu-search" class="form-control" placeholder="بحث بالاسم أو الرقم..." style="max-width:220px;" />
+              </div>
             </div>
-            <div class="table-responsive">
-              <table>
-                <thead>
-                  <tr><th>الرقم</th><th>اسم الطالب الرباعي</th><th>المركز</th><th>الحلقة</th><th>تاريخ التسجيل</th>${showActionCol ? '<th class="no-print">إجراء</th>' : ''}</tr>
-                </thead>
-                <tbody id="students-tbody"></tbody>
-              </table>
-            </div>
+            <div id="students-grouped-wrap"></div>
           </div>
         `;
 
@@ -4194,26 +4377,49 @@
           });
         }
 
-        function renderRows(q) {
-          const query = (q || '').trim().toLowerCase();
-          const filtered = students.filter((s) => !query || s.fullName.toLowerCase().includes(query) || s.id.toLowerCase().includes(query));
-          const tbody = document.getElementById('students-tbody');
-          tbody.innerHTML = filtered.length ? filtered.map((s) => `
-            <tr>
-              <td><span class="badge badge-gold">${escapeHtml(s.id)}</span></td>
-              <td><div style="display:flex; align-items:center; gap:8px;">${renderAvatarHtml(s.photoDataUrl, s.fullName, 30)}<strong>${escapeHtml(s.fullName)}</strong></div></td>
-              <td>${escapeHtml(getCenterName(s.centerId))}</td>
-              <td>${escapeHtml(s.circleName)}</td>
-              <td>${escapeHtml(s.createdAt)}</td>
-              ${showActionCol ? `<td class="no-print" style="display:flex; gap:6px; flex-wrap:wrap;">
-                ${canEdit ? `<button type="button" class="btn btn-outline btn-sm btn-edit-stu" data-id="${s.id}">تعديل / نقل</button>` : ''}
-                ${canDel ? `<button type="button" class="btn btn-danger btn-sm btn-del-stu" data-id="${s.id}">حذف</button>` : ''}
-              </td>` : ''}
-            </tr>
-          `).join('') : `<tr><td colspan="${showActionCol ? 6 : 5}" style="text-align:center;">لا يوجد طلاب</td></tr>`;
+        function renderRows() {
+          const query = (document.getElementById('stu-search')?.value || '').trim().toLowerCase();
+          const cirFilter = document.getElementById('stu-circle-filter')?.value || '';
+          const filtered = students.filter((s) => {
+            const matchQ = !query || (s.fullName || '').toLowerCase().includes(query) || (s.id || '').toLowerCase().includes(query);
+            const gKey = getCenterName(s.centerId) + ' — ' + ((s.circleName || '').trim() || 'عام بالمركز');
+            const matchCir = !cirFilter || gKey === cirFilter;
+            return matchQ && matchCir;
+          });
+          const groups = groupItemsByCircle(filtered, (s) => s.centerId, (s) => s.circleName, (s) => s.fullName);
+          const wrap = document.getElementById('students-grouped-wrap');
+          wrap.innerHTML = groups.length ? groups.map((grp) => `
+            <details open style="margin-bottom:14px; border:1px solid #d9e2dc; border-radius:12px; overflow:hidden;">
+              <summary style="background:#EEF6F1; color:var(--emerald); padding:10px 14px; font-weight:800; cursor:pointer; display:flex; justify-content:space-between; align-items:center;">
+                <span>${escapeHtml(grp.key)}</span>
+                <span class="badge badge-gold">${grp.items.length} طالب</span>
+              </summary>
+              <div class="table-responsive">
+                <table>
+                  <thead>
+                    <tr><th>#</th><th>الرقم</th><th>اسم الطالب الرباعي</th><th>تاريخ التسجيل</th>${showActionCol ? '<th class="no-print">إجراء</th>' : ''}</tr>
+                  </thead>
+                  <tbody>
+                    ${grp.items.map((s, idx) => `
+                      <tr>
+                        <td>${idx + 1}</td>
+                        <td><span class="badge badge-gold">${escapeHtml(s.id)}</span></td>
+                        <td><div style="display:flex; align-items:center; gap:8px;">${renderAvatarHtml(s.photoDataUrl, s.fullName, 30)}<strong>${escapeHtml(s.fullName)}</strong></div></td>
+                        <td>${escapeHtml(s.createdAt)}</td>
+                        ${showActionCol ? `<td class="no-print" style="display:flex; gap:6px; flex-wrap:wrap;">
+                          ${canEdit ? `<button type="button" class="btn btn-outline btn-sm btn-edit-stu" data-id="${s.id}">تعديل / نقل</button>` : ''}
+                          ${canDel ? `<button type="button" class="btn btn-danger btn-sm btn-del-stu" data-id="${s.id}">حذف</button>` : ''}
+                        </td>` : ''}
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          `).join('') : '<p style="text-align:center; color:var(--text-muted); padding:14px;">لا يوجد طلاب مطابقون للبحث</p>';
 
           if (canEdit) {
-            tbody.querySelectorAll('.btn-edit-stu').forEach((btn) => btn.addEventListener('click', function () {
+            wrap.querySelectorAll('.btn-edit-stu').forEach((btn) => btn.addEventListener('click', function () {
               const id = this.getAttribute('data-id');
               const s = db.students.find((x) => x.id === id);
               if (!s) return;
@@ -4289,7 +4495,7 @@
           }
 
           if (canDel) {
-            tbody.querySelectorAll('.btn-del-stu').forEach((btn) => btn.addEventListener('click', function () {
+            wrap.querySelectorAll('.btn-del-stu').forEach((btn) => btn.addEventListener('click', function () {
               const id = this.getAttribute('data-id');
               const target = db.students.find((x) => x.id === id);
               if (target) moveToTrash('student', target.fullName + ' (' + target.id + ')', target);
@@ -4301,8 +4507,9 @@
             }));
           }
         }
-        renderRows('');
-        document.getElementById('stu-search').addEventListener('input', function () { renderRows(this.value); });
+        renderRows();
+        document.getElementById('stu-search').addEventListener('input', renderRows);
+        document.getElementById('stu-circle-filter').addEventListener('change', renderRows);
       }
 
       // =========================================================================
@@ -4335,7 +4542,7 @@
         const canRecord = hasPerm('record_new_mem');
         const students = getScopedStudents();
         const records = getScopedList(db.newMemorization).slice().sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
-        const stuOpts = students.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${s.id})</option>`).join('');
+        const stuOpts = buildGroupedStudentOptions(students);
         const surahOpts = REVERSE_SURAHS.map((s) => `<option value="${s[0]}">${s[0]}. سورة ${s[1]} (${s[2]} آية)</option>`).join('');
 
         el.innerHTML = `
@@ -4490,7 +4697,7 @@
           .filter((r) => !r.kind || r.kind === 'مراجعة')
           .slice()
           .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
-        const stuOpts = students.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${s.id})</option>`).join('');
+        const stuOpts = buildGroupedStudentOptions(students);
         const surahOpts = REVERSE_SURAHS.map((s) => `<option value="${s[0]}">${s[0]}. سورة ${s[1]} (${s[2]} آية)</option>`).join('');
 
         el.innerHTML = `
@@ -4646,7 +4853,7 @@
           .filter((r) => r.kind && r.kind !== 'مراجعة')
           .slice()
           .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
-        const stuOpts = students.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${s.id})</option>`).join('');
+        const stuOpts = buildGroupedStudentOptions(students);
         const surahOpts = REVERSE_SURAHS.map((s) => `<option value="${s[0]}">${s[0]}. سورة ${s[1]} (${s[2]} آية)</option>`).join('');
 
         el.innerHTML = `
@@ -4804,7 +5011,7 @@
         const canRecord = hasPerm('record_attendance');
         const students = getScopedStudents();
         const records = getScopedList(db.attendance).slice().sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')));
-        const stuOpts = students.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${s.id})</option>`).join('');
+        const stuOpts = buildGroupedStudentOptions(students);
 
         el.innerHTML = `
           ${canRecord ? `
@@ -8659,34 +8866,52 @@
                 <button type="submit" class="btn btn-primary">إنشاء الحساب</button>
               </form>
 
-              <div class="table-responsive">
-                <table>
-                  <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>التواجد</th><th>الحالة</th><th>إجراءات المدير العام</th></tr></thead>
-                  <tbody>
-                    ${db.users.map((u) => {
-                      const susp = isUserSuspended(u);
-                      const statusText = !susp.suspended
-                        ? 'نشط'
-                        : (susp.type === 'temporary' ? 'موقوف حتى ' + escapeHtml(susp.until) : 'موقوف دائماً');
-                      return `
-                      <tr>
-                        <td><div style="display:flex; align-items:center; gap:8px;">${renderAvatarHtml(u.photoDataUrl, u.fullName, 30)}<div><strong>${escapeHtml(u.fullName)}</strong>${u.centerId ? `<br><small style="color:var(--text-muted);">${escapeHtml(getCenterName(u.centerId))}${u.circleName ? ' — ' + escapeHtml(u.circleName) : ''}</small>` : ''}${susp.suspended && susp.reason ? `<br><small style="color:#C0392B;">${escapeHtml(susp.reason)}</small>` : ''}</div></div></td>
-                        <td>${escapeHtml(u.username)}</td>
-                        <td><span class="badge badge-gold">${ROLE_LABELS[u.role] || u.role}</span></td>
-                        <td>${formatPresenceBadge(u.id)}</td>
-                        <td><span class="badge ${!susp.suspended ? 'badge-success' : 'badge-danger'}">${statusText}</span></td>
-                        <td style="display:flex; gap:6px; flex-wrap:wrap;">
-                          <button type="button" class="btn btn-outline btn-sm btn-edit-user" data-uid="${u.id}">تعديل / الصلاحيات / كلمة المرور</button>
-                          ${u.id !== currentUser.id ? (!susp.suspended
-                            ? `<button type="button" class="btn btn-outline btn-sm btn-suspend-user" data-uid="${u.id}" style="border-color:#C0392B; color:#C0392B;">إيقاف المستخدم</button>`
-                            : `<button type="button" class="btn btn-primary btn-sm btn-reactivate-user" data-uid="${u.id}">إعادة الاستمرار</button>`) : ''}
-                          ${u.id !== currentUser.id ? `<button type="button" class="btn btn-danger btn-sm btn-del-user" data-uid="${u.id}">حذف</button>` : ''}
-                        </td>
-                      </tr>`;
-                    }).join('')}
-                  </tbody>
-                </table>
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <div style="font-weight:700; color:var(--emerald);">قائمة المستخدمين مصنفة حسب الوظيفة (${db.users.length})</div>
+                <select id="usr-role-filter" class="form-control" style="max-width:220px;">
+                  <option value="">كل الوظائف والأدوار</option>
+                  ${Object.keys(ROLE_LABELS).map((rk) => `<option value="${rk}">${ROLE_LABELS[rk]}</option>`).join('')}
+                </select>
               </div>
+              ${Object.keys(ROLE_LABELS).map((rk) => {
+                const roleUsers = sortArabicByName(db.users.filter((u) => u.role === rk), (u) => u.fullName);
+                if (!roleUsers.length) return '';
+                return `
+                  <details class="usr-role-grp" data-role="${rk}" open style="margin-bottom:12px; border:1px solid #d9e2dc; border-radius:12px; overflow:hidden;">
+                    <summary style="background:#EEF6F1; color:var(--emerald); padding:10px 14px; font-weight:800; cursor:pointer; display:flex; justify-content:space-between; align-items:center;">
+                      <span>${ROLE_LABELS[rk]}</span>
+                      <span class="badge badge-gold">${roleUsers.length}</span>
+                    </summary>
+                    <div class="table-responsive">
+                      <table>
+                        <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>التواجد</th><th>الحالة</th><th>إجراءات المدير العام</th></tr></thead>
+                        <tbody>
+                          ${roleUsers.map((u) => {
+                            const susp = isUserSuspended(u);
+                            const statusText = !susp.suspended
+                              ? 'نشط'
+                              : (susp.type === 'temporary' ? 'موقوف حتى ' + escapeHtml(susp.until) : 'موقوف دائماً');
+                            return `
+                            <tr>
+                              <td><div style="display:flex; align-items:center; gap:8px;">${renderAvatarHtml(u.photoDataUrl, u.fullName, 30)}<div><strong>${escapeHtml(u.fullName)}</strong>${u.centerId ? `<br><small style="color:var(--text-muted);">${escapeHtml(getCenterName(u.centerId))}${u.circleName ? ' — ' + escapeHtml(u.circleName) : ''}</small>` : ''}${susp.suspended && susp.reason ? `<br><small style="color:#C0392B;">${escapeHtml(susp.reason)}</small>` : ''}</div></div></td>
+                              <td>${escapeHtml(u.username)}</td>
+                              <td>${formatPresenceBadge(u.id)}</td>
+                              <td><span class="badge ${!susp.suspended ? 'badge-success' : 'badge-danger'}">${statusText}</span></td>
+                              <td style="display:flex; gap:6px; flex-wrap:wrap;">
+                                <button type="button" class="btn btn-outline btn-sm btn-edit-user" data-uid="${u.id}">تعديل / نقل / صلاحيات</button>
+                                ${u.id !== currentUser.id ? (!susp.suspended
+                                  ? `<button type="button" class="btn btn-outline btn-sm btn-suspend-user" data-uid="${u.id}" style="border-color:#C0392B; color:#C0392B;">إيقاف</button>`
+                                  : `<button type="button" class="btn btn-primary btn-sm btn-reactivate-user" data-uid="${u.id}">إعادة تفعيل</button>`) : ''}
+                                ${u.id !== currentUser.id ? `<button type="button" class="btn btn-danger btn-sm btn-del-user" data-uid="${u.id}">حذف</button>` : ''}
+                              </td>
+                            </tr>`;
+                          }).join('')}
+                        </tbody>
+                      </table>
+                    </div>
+                  </details>
+                `;
+              }).join('')}
             </div>
             </div>
           ` : ''}
@@ -9067,6 +9292,15 @@
             syncRoleCodeLabel();
           }
 
+          const usrRoleFilter = document.getElementById('usr-role-filter');
+          if (usrRoleFilter) {
+            usrRoleFilter.addEventListener('change', function () {
+              const rv = this.value;
+              el.querySelectorAll('.usr-role-grp').forEach((g) => {
+                g.style.display = (!rv || g.getAttribute('data-role') === rv) ? 'block' : 'none';
+              });
+            });
+          }
           let newNuPhoto = '';
           const nuPhotoInp = document.getElementById('nu-photo-file');
           if (nuPhotoInp) {
