@@ -950,7 +950,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.63';
+      const APP_VERSION = '4.64';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1262,12 +1262,39 @@
                 <strong>المركز / الحلقة:</strong> ${escapeHtml(d.centerName)} — ${escapeHtml(d.circleName)}
               </p>
             </div>
+            <table style="width:100%; border-collapse:collapse; margin-bottom:16px; border-radius:10px; overflow:hidden;">
+              <thead>
+                <tr>
+                  <th style="border:1px solid #d9e2dc; padding:9px; background:#0B3D2E; color:#E8CC8C; text-align:right;">المجال</th>
+                  <th style="border:1px solid #d9e2dc; padding:9px; background:#0B3D2E; color:#E8CC8C; text-align:right;">من سورة ← إلى سورة</th>
+                  <th style="border:1px solid #d9e2dc; padding:9px; background:#0B3D2E; color:#E8CC8C; text-align:center;">عدد الصفحات</th>
+                  <th style="border:1px solid #d9e2dc; padding:9px; background:#0B3D2E; color:#E8CC8C; text-align:center;">التقدير</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th style="border:1px solid #d9e2dc; padding:9px; background:#F2F8F4; color:#0B3D2E; text-align:right;">الحفظ الجديد</th>
+                  <td style="border:1px solid #d9e2dc; padding:9px;">${escapeHtml(d.rangeText || 'لا يوجد تسجيل')}</td>
+                  <td style="border:1px solid #d9e2dc; padding:9px; text-align:center; font-weight:700; color:#0B3D2E;">${d.nmPages} صفحة <small style="color:#667;">(${d.juzCount} جزء)</small></td>
+                  <td style="border:1px solid #d9e2dc; padding:9px; text-align:center;"><span class="badge badge-gold">${escapeHtml(d.nmGrade || '—')}</span></td>
+                </tr>
+                <tr>
+                  <th style="border:1px solid #d9e2dc; padding:9px; background:#F2F8F4; color:#0B3D2E; text-align:right;">المراجعة</th>
+                  <td style="border:1px solid #d9e2dc; padding:9px;">${escapeHtml(d.revRange || 'لا يوجد تسجيل')}</td>
+                  <td style="border:1px solid #d9e2dc; padding:9px; text-align:center; font-weight:700; color:#0B3D2E;">${d.revPages} صفحة</td>
+                  <td style="border:1px solid #d9e2dc; padding:9px; text-align:center;"><span class="badge badge-gold">${escapeHtml(d.revGrade || '—')}</span></td>
+                </tr>
+                <tr>
+                  <th style="border:1px solid #d9e2dc; padding:9px; background:#F2F8F4; color:#0B3D2E; text-align:right;">التثبيت والسرد</th>
+                  <td style="border:1px solid #d9e2dc; padding:9px;">${escapeHtml(d.tathbitRange || 'لا يوجد تسجيل')}</td>
+                  <td style="border:1px solid #d9e2dc; padding:9px; text-align:center; font-weight:700; color:#0B3D2E;">${d.tathbitPages} صفحة</td>
+                  <td style="border:1px solid #d9e2dc; padding:9px; text-align:center;"><span class="badge badge-gold">${escapeHtml(d.tathbitGrade || '—')}</span></td>
+                </tr>
+              </tbody>
+            </table>
             <table style="width:100%; border-collapse:collapse; margin-bottom:16px;">
-              <tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right;">الحفظ الجديد</th><td style="border:1px solid #d9e2dc; padding:8px;">${d.nmPages} صفحة (${d.juzCount} جزء) — ${escapeHtml(d.rangeText)}</td></tr>
-              <tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right;">المراجعة</th><td style="border:1px solid #d9e2dc; padding:8px;">${d.revPages} صفحة</td></tr>
-              <tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right;">التثبيت والسرد</th><td style="border:1px solid #d9e2dc; padding:8px;">${d.tathbitPages} صفحة</td></tr>
-              <tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right;">الحضور والغياب</th><td style="border:1px solid #d9e2dc; padding:8px;">حضور: ${d.presentCnt} | غياب/تأخر: ${d.absentCnt}</td></tr>
-              ${d.lastG ? `<tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right;">آخر تقييم (من 200)</th><td style="border:1px solid #d9e2dc; padding:8px;">${d.lastG.total} / 200 (${d.lastG.avgText} — ${escapeHtml(d.lastG.rating)})</td></tr>` : ''}
+              <tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right; width:34%;">الحضور والغياب</th><td style="border:1px solid #d9e2dc; padding:8px;">حضور: <strong>${d.presentCnt}</strong> | غياب/تأخر: <strong>${d.absentCnt}</strong></td></tr>
+              ${d.lastG ? `<tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right;">آخر تقييم (من 200)</th><td style="border:1px solid #d9e2dc; padding:8px;"><strong>${d.lastG.total} / 200</strong> (${d.lastG.avgText} — ${escapeHtml(d.lastG.rating)})</td></tr>` : ''}
               ${d.plansText ? `<tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right;">الخطط المعتمدة</th><td style="border:1px solid #d9e2dc; padding:8px;">${escapeHtml(d.plansText)}</td></tr>` : ''}
             </table>
             <div style="background:#F7FAF8; padding:10px 14px; border-radius:10px; margin-bottom:16px; font-weight:700; color:#0B3D2E;">
@@ -1729,6 +1756,57 @@
           g.items.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${escapeHtml(s.id)})</option>`).join('') +
           `</optgroup>`
         ).join('');
+      }
+
+      function attachCenterCircleStudentCascade(stuSelectId) {
+        const stuSel = document.getElementById(stuSelectId);
+        if (!stuSel || stuSel.dataset.cascadeAttached === '1') return;
+        const students = sortArabicByName(getScopedStudents(), (s) => s.fullName);
+        if (!students.length) return;
+        stuSel.dataset.cascadeAttached = '1';
+
+        const centerIds = Array.from(new Set(students.map((s) => s.centerId).filter(Boolean)));
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;';
+
+        const cSel = document.createElement('select');
+        cSel.className = 'form-control';
+        cSel.style.fontSize = '0.84rem';
+        cSel.innerHTML = '<option value="">كل المراكز (' + centerIds.length + ')</option>' +
+          centerIds.map((cid) => `<option value="${cid}">${escapeHtml(getCenterName(cid))}</option>`).join('');
+
+        const cirSel = document.createElement('select');
+        cirSel.className = 'form-control';
+        cirSel.style.fontSize = '0.84rem';
+
+        wrap.appendChild(cSel);
+        wrap.appendChild(cirSel);
+        stuSel.parentNode.insertBefore(wrap, stuSel);
+
+        function syncCirclesForCenter() {
+          const cid = cSel.value;
+          const matching = students.filter((s) => !cid || s.centerId === cid);
+          const circles = Array.from(new Set(matching.map((s) => (s.circleName || '').trim() || 'عام بالمركز'))).sort((a, b) => a.localeCompare(b, 'ar'));
+          cirSel.innerHTML = '<option value="">كل الحلقات (' + circles.length + ')</option>' +
+            circles.map((cir) => `<option value="${escapeHtml(cir)}">${escapeHtml(cir)}</option>`).join('');
+          syncStudentsForCircle();
+        }
+
+        function syncStudentsForCircle() {
+          const cid = cSel.value;
+          const cir = cirSel.value;
+          const prevVal = stuSel.value;
+          const filtered = students.filter((s) => {
+            const sCir = (s.circleName || '').trim() || 'عام بالمركز';
+            return (!cid || s.centerId === cid) && (!cir || sCir === cir);
+          });
+          stuSel.innerHTML = filtered.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${escapeHtml(s.id)})</option>`).join('');
+          if (filtered.some((s) => s.id === prevVal)) stuSel.value = prevVal;
+        }
+
+        cSel.addEventListener('change', syncCirclesForCenter);
+        cirSel.addEventListener('change', syncStudentsForCircle);
+        syncCirclesForCenter();
       }
 
       function openPhotoEditorModal(img, callback) {
@@ -2292,6 +2370,7 @@
         else if (activeTab === 'updates') renderUpdates(el);
         else if (activeTab === 'security') renderSecurityCenter(el);
         else if (activeTab === 'settings') renderSettings(el);
+          ['gr-stu', 'nm-stu', 'rs-stu', 'ts-stu', 'att-stu'].forEach((sid) => attachCenterCircleStudentCascade(sid));
           enhanceCardsIntoAccordions(el, activeTab);
         } catch (err) {
           console.error('Render error in tab', activeTab, err);
@@ -2586,7 +2665,12 @@
         const revPages = calculateUniqueCoveredPages(revOnly);
         const tathbitPages = calculateUniqueCoveredPages(tathbitOnly);
         const juzCount = (nmPages / 20).toFixed(2);
-        const rangeText = getStudentOverallSurahRange(nm, 'لا يوجد تسجيل جديد في هذه الفترة');
+        const rangeText = getStudentOverallSurahRange(nm, 'لا يوجد تسجيل');
+        const nmGrade = nm.length ? (nm[nm.length - 1].grade || '—') : '—';
+        const revRange = getStudentOverallSurahRange(revOnly, 'لا يوجد تسجيل');
+        const revGrade = revOnly.length ? (revOnly[revOnly.length - 1].grade || '—') : '—';
+        const tathbitRange = getStudentOverallSurahRange(tathbitOnly, 'لا يوجد تسجيل');
+        const tathbitGrade = tathbitOnly.length ? (tathbitOnly[tathbitOnly.length - 1].grade || '—') : '—';
         const presentCnt = atts.filter((a) => a.status === 'حاضر').length;
         const absentCnt = atts.filter((a) => a.status !== 'حاضر').length;
         const lastG = gr.length ? computeGradeMetrics(gr[gr.length - 1]) : null;
@@ -2605,8 +2689,13 @@
           nmPages,
           juzCount,
           rangeText,
+          nmGrade,
           revPages,
+          revRange,
+          revGrade,
           tathbitPages,
+          tathbitRange,
+          tathbitGrade,
           presentCnt,
           absentCnt,
           lastG,
@@ -2624,10 +2713,9 @@
           'الطالب: *' + d.studentName + '* (' + d.studentId + ')',
           'المركز/الحلقة: ' + d.centerName + ' — ' + d.circleName,
           '',
-          '*1. الحفظ الجديد:* ' + d.nmPages + ' صفحة (' + d.juzCount + ' جزء)',
-          'النطاق: ' + d.rangeText,
-          '*2. المراجعة:* ' + d.revPages + ' صفحة',
-          '*3. التثبيت والسرد:* ' + d.tathbitPages + ' صفحة',
+          '*1. الحفظ الجديد:* ' + d.rangeText + ' | ' + d.nmPages + ' صفحة (' + d.juzCount + ' جزء) | التقدير: ' + d.nmGrade,
+          '*2. المراجعة:* ' + d.revRange + ' | ' + d.revPages + ' صفحة | التقدير: ' + d.revGrade,
+          '*3. التثبيت والسرد:* ' + d.tathbitRange + ' | ' + d.tathbitPages + ' صفحة | التقدير: ' + d.tathbitGrade,
           '*4. الحضور والغياب:* حضور (' + d.presentCnt + ') | غياب/تأخر (' + d.absentCnt + ')'
         ];
         if (d.lastG) {
