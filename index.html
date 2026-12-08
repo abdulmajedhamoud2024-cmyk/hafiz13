@@ -441,6 +441,17 @@
       }
       .mobile-bottom-btn.active { color: var(--emerald); background: #E8F5EF; }
     }
+    .comp-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; border-bottom: 2px solid var(--border); padding-bottom: 10px; }
+    .comp-tab-btn { padding: 8px 14px; border-radius: 10px; border: 1.5px solid var(--border); background: #fff; color: var(--emerald); font-weight: 800; font-size: 0.88rem; cursor: pointer; font-family: inherit; }
+    .comp-tab-btn.active { background: var(--emerald); color: #fff; border-color: var(--emerald); }
+    .cert-sheet {
+      background: #fffdf7; border: 8px double #b47b1e; border-radius: 14px;
+      padding: 28px 26px; margin: 16px auto; max-width: 820px; position: relative;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.08); text-align: center;
+      page-break-after: always; break-after: page;
+    }
+    .cert-sheet:last-child { page-break-after: auto; break-after: auto; }
+    .cert-header-img { max-width: 100%; max-height: 150px; object-fit: contain; margin: 0 auto 14px; display: block; border-radius: 8px; }
     @media print {
       @page { size: A4 landscape; margin: 10mm; }
       html, body { background: #fff !important; color: #000 !important; width: 100% !important; max-width: 100% !important; overflow: visible !important; }
@@ -583,7 +594,7 @@
       <nav class="mobile-bottom-nav no-print" id="mobile-bottom-nav" aria-label="التنقل السريع">
         <button type="button" class="mobile-bottom-btn" data-mnav="dashboard">🏠<span>الرئيسية</span></button>
         <button type="button" class="mobile-bottom-btn" data-mnav="__prev__">↩️<span>رجوع</span></button>
-        <button type="button" class="mobile-bottom-btn" data-mnav="new_memorization">📖<span>الحفظ</span></button>
+        <button type="button" class="mobile-bottom-btn" data-mnav="new_mem">📖<span>الحفظ</span></button>
         <button type="button" class="mobile-bottom-btn" data-mnav="parent_portal">💬<span>أولياء الأمور</span></button>
         <button type="button" class="mobile-bottom-btn" data-mnav="__menu__">☰<span>القائمة</span></button>
       </nav>
@@ -924,6 +935,7 @@
         { key: 'send_public_messages', label: 'إرسال الرسائل العامة' },
         { key: 'use_private_messages', label: 'الرسائل الخاصة بين المستخدمين' },
         { key: 'manage_plans', label: 'إدارة الخطط (سنوية/نصفية/ربعية/شهرية/أسبوعية)' },
+        { key: 'manage_competitions', label: 'إدارة المسابقات القرآنية والنتائج والشهائد' },
         { key: 'whatsapp_parents', label: 'مراسلة أولياء الأمور عبر الواتساب' },
         { key: 'view_audit', label: 'عرض سجل العمليات والرقابة' },
         { key: 'manage_updates', label: 'إدارة التطوير والتحديث' },
@@ -989,6 +1001,32 @@
           publicMessages: [],
           privateMessages: [],
           plans: [],
+          competitions: [
+            {
+              id: 'comp_1',
+              title: 'المسابقة القرآنية السنوية',
+              year: String(new Date().getFullYear()),
+              registrationOpen: true,
+              resultsPublic: false,
+              criteria: [
+                { id: 'c_mem', label: 'درجة الحفظ', max: 50 },
+                { id: 'c_rec', label: 'درجة التلاوة', max: 30 },
+                { id: 'c_perf', label: 'درجة الأداء', max: 20 }
+              ],
+              certHeaderDataUrl: '',
+              certTitle: 'شهادة تقدير وتفوق قرآني',
+              certIntro: 'تشهد إدارة المسابقة القرآنية بأن المتسابق/ـة المذكور أدناه قد شارك وأتم اختبارات المسابقة بنجاح وتفوق:',
+              certDateLabel: new Date().toISOString().split('T')[0],
+              certSigner1: 'مدير المسابقة / المدير العام',
+              certSigner2: 'رئيس لجنة التحكيم',
+              certFooter: 'نسأل الله له التوفيق والثبات على حفظ كتابه الكريم',
+              certShowCategory: true,
+              certShowEntity: true,
+              certShowScore: true,
+              certShowRank: true
+            }
+          ],
+          competitionRegistrations: [],
           appUpdates: [],
           // ONLY the General Manager account exists initially. No default demo user passwords.
           users: [
@@ -1052,6 +1090,10 @@
           if (!parsed.publicMessages) parsed.publicMessages = [];
           if (!parsed.privateMessages) parsed.privateMessages = [];
           if (!parsed.plans) parsed.plans = [];
+          if (!Array.isArray(parsed.competitions) || !parsed.competitions.length) {
+            parsed.competitions = defaultDB().competitions;
+          }
+          if (!Array.isArray(parsed.competitionRegistrations)) parsed.competitionRegistrations = [];
           if (!parsed.appUpdates) parsed.appUpdates = [];
           if (!parsed.circleDetails) {
             parsed.circleDetails = [];
@@ -1332,6 +1374,8 @@
             if (!remote.publicMessages) remote.publicMessages = [];
             if (!remote.privateMessages) remote.privateMessages = [];
             if (!remote.plans) remote.plans = [];
+            if (!Array.isArray(remote.competitions) || !remote.competitions.length) remote.competitions = defaultDB().competitions;
+            if (!Array.isArray(remote.competitionRegistrations)) remote.competitionRegistrations = [];
             if (!remote.appUpdates) remote.appUpdates = [];
             if (!remote.circleDetails) remote.circleDetails = [];
 
@@ -1346,6 +1390,24 @@
             }
 
             db = remote;
+            try {
+              const pubRes = await fetchWithTimeout(baseUrl + '/rafiq_comp_regs.json', { cache: 'no-store' }, 4000);
+              if (pubRes.ok) {
+                const pubObj = await pubRes.json();
+                if (pubObj && typeof pubObj === 'object') {
+                  const existingIds = new Set((db.competitionRegistrations || []).map((x) => x.id));
+                  let addedPub = false;
+                  Object.values(pubObj).forEach((reg) => {
+                    if (reg && reg.id && !existingIds.has(reg.id)) {
+                      db.competitionRegistrations.push(reg);
+                      existingIds.add(reg.id);
+                      addedPub = true;
+                    }
+                  });
+                  if (addedPub) pushToFirebase().catch(() => {});
+                }
+              }
+            } catch (e) {}
             localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
             renderBranding();
             if (currentUser) {
@@ -1796,6 +1858,7 @@
           { id: 'parent_portal', group: 'الرئيسية والمتابعة', label: currentUser.role === 'parent' ? 'متابعة ولي الأمر' : 'أولياء الأمور والمراسلة', show: currentUser.role === 'parent' || hasPerm('gm_only') || (!!(db.settings && db.settings.whatsappReportsEnabled) && hasPerm('whatsapp_parents')) },
           { id: 'tasks', group: 'الرئيسية والمتابعة', label: 'قائمة المهام', show: true },
           { id: 'plans', group: 'الرئيسية والمتابعة', label: 'الخطط', show: hasPerm('manage_plans') },
+          { id: 'competitions', group: 'الإدارة والتوجيه', label: 'المسابقات القرآنية', show: hasPerm('manage_competitions') },
 
           { id: 'new_mem', group: 'الحفظ والتقييم والتقارير', label: 'تسجيل الحفظ الجديد', show: true },
           { id: 'review_sard', group: 'الحفظ والتقييم والتقارير', label: 'المراجعة', show: true },
@@ -1897,6 +1960,7 @@
           parent_portal: 'بوابة ولي الأمر لمتابعة الطالب',
           tasks: 'قائمة المهام والمتابعة',
           plans: 'إدارة الخطط (سنوية / نصفية / ربعية / شهرية / أسبوعية)',
+          competitions: 'المسابقات القرآنية (التسجيل • النتائج • الشهائد)',
           centers: 'إدارة المراكز القرآنية',
           teachers: 'إدارة المعلمين والهيئة التعليمية',
           grades: 'الدرجات الشهرية والربعية',
@@ -1950,6 +2014,7 @@
         else if (activeTab === 'trash') renderTrash(el);
         else if (activeTab === 'tasks') renderTasks(el);
         else if (activeTab === 'plans') renderPlans(el);
+        else if (activeTab === 'competitions') renderCompetitions(el);
         else if (activeTab === 'centers') renderCenters(el);
         else if (activeTab === 'teachers') renderTeachers(el);
         else if (activeTab === 'circles') renderCircles(el);
@@ -5764,6 +5829,830 @@
 
       const SETTINGS_TAB_KEY = 'rafiq_active_settings_tab';
       let activeSettingsTab = localStorage.getItem(SETTINGS_TAB_KEY) || 'account';
+
+      // =========================================================================
+      // 17B. QURAN COMPETITIONS MODULE (المسابقات القرآنية)
+      // =========================================================================
+      const COMPETITION_CATEGORIES = [
+        'جزء واحد',
+        '5 أجزاء',
+        '10 أجزاء',
+        '15 جزءاً',
+        '20 جزءاً',
+        'المصحف كاملاً (30 جزءاً)',
+        'متن تحفة الأطفال',
+        'متن الجزرية',
+        'قراءة عاصم (حفص وشعبة)',
+        'قراءة نافع (قالون وورش)',
+        'قراءة ابن كثير (البزي وقنبل)',
+        'قراءة أبي عمرو (الدوري والسوسي)',
+        'قراءة ابن عامر (هشام وابن ذكوان)',
+        'قراءة حمزة (خلف وخلاد)',
+        'قراءة الكسائي (أبو الحارث والدوري)',
+        'قراءة أبي جعفر (ابن وردان وابن جمّاز)',
+        'قراءة يعقوب (رويس وروح)',
+        'قراءة خلف العاشر (إسحاق وإدريس)',
+        'القراءات السبع',
+        'القراءات العشر الصغرى',
+        'القراءات العشر الكبرى'
+      ];
+
+      let activeCompTab = 'reg';
+      let activeCompId = '';
+
+      function compressImageFileToDataUrl(file, maxW = 900, quality = 0.72) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = function (ev) {
+            const img = new Image();
+            img.onload = function () {
+              const scale = Math.min(1, maxW / Math.max(1, img.width));
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.round(img.width * scale);
+              canvas.height = Math.round(img.height * scale);
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+              resolve(canvas.toDataURL('image/jpeg', quality));
+            };
+            img.onerror = () => resolve(ev.target.result);
+            img.src = ev.target.result;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function computeCompScoreMetrics(reg, comp) {
+        const criteria = (comp && Array.isArray(comp.criteria)) ? comp.criteria : [];
+        const scores = (reg && reg.scores) ? reg.scores : {};
+        let total = 0;
+        let maxTotal = 0;
+        criteria.forEach((c) => {
+          total += Number(scores[c.id] || 0);
+          maxTotal += Number(c.max || 0);
+        });
+        const avg = maxTotal > 0 ? Number(((total / maxTotal) * 100).toFixed(2)) : 0;
+        let rating = 'لم يُرصد';
+        if (maxTotal > 0 && Object.keys(scores).length > 0) {
+          if (avg >= 90) rating = 'ممتاز';
+          else if (avg >= 80) rating = 'جيد جداً';
+          else if (avg >= 70) rating = 'جيد';
+          else if (avg >= 60) rating = 'مقبول';
+          else rating = 'يحتاج تحسين';
+        }
+        return { total: Number(total.toFixed(2)), maxTotal, avg, rating };
+      }
+
+      function syncCompetitionToCloud(comp) {
+        const baseUrl = getFirebaseUrl();
+        if (!baseUrl || !navigator.onLine || !comp) return;
+        const regs = (db.competitionRegistrations || []).filter((r) => r.compId === comp.id);
+        const metaPayload = {
+          id: comp.id,
+          title: comp.title,
+          year: comp.year,
+          registrationOpen: comp.registrationOpen !== false,
+          resultsPublic: !!comp.resultsPublic,
+          criteria: comp.criteria || [],
+          updatedAt: Date.now()
+        };
+        fetch(baseUrl + '/rafiq_comp_meta/' + encodeURIComponent(comp.id) + '.json', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(metaPayload)
+        }).catch(() => {});
+
+        const resultsPayload = {
+          compId: comp.id,
+          title: comp.title,
+          resultsPublic: !!comp.resultsPublic,
+          criteria: comp.criteria || [],
+          updatedAt: Date.now(),
+          rows: comp.resultsPublic ? regs.map((r) => {
+            const m = computeCompScoreMetrics(r, comp);
+            return {
+              id: r.id,
+              fullName: r.fullName,
+              category: r.category,
+              entityName: r.entityName,
+              scores: r.scores || {},
+              total: m.total,
+              maxTotal: m.maxTotal,
+              avg: m.avg,
+              rating: m.rating
+            };
+          }) : []
+        };
+        fetch(baseUrl + '/rafiq_comp_results/' + encodeURIComponent(comp.id) + '.json', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(resultsPayload)
+        }).catch(() => {});
+      }
+
+      async function checkPublicCompetitionViews() {
+        const params = new URLSearchParams(location.search);
+        const regCompId = params.get('comp_reg');
+        const resCompId = params.get('comp_res');
+        if (!regCompId && !resCompId) return false;
+        const baseUrl = getFirebaseUrl();
+        if (!baseUrl) return false;
+
+        if (regCompId) {
+          let compMeta = null;
+          try {
+            const r = await fetchWithTimeout(baseUrl + '/rafiq_comp_meta/' + encodeURIComponent(regCompId) + '.json', { cache: 'no-store' }, 6000);
+            if (r.ok) compMeta = await r.json();
+          } catch (e) {}
+          if (!compMeta) {
+            compMeta = (db.competitions || []).find((c) => c.id === regCompId) || { id: regCompId, title: 'المسابقة القرآنية', registrationOpen: true };
+          }
+          document.getElementById('login-screen').classList.add('hidden');
+          document.getElementById('app-shell').classList.add('hidden');
+          const wrap = document.createElement('div');
+          wrap.style.cssText = 'max-width:760px; margin:20px auto; padding:20px; background:#fff; border-radius:16px; border:2px solid #D4AF37; box-shadow:0 8px 28px rgba(0,0,0,0.08);';
+          if (compMeta.registrationOpen === false) {
+            wrap.innerHTML = `<div style="text-align:center; padding:24px;"><h2 style="color:var(--emerald);">${escapeHtml(compMeta.title)}</h2><p style="margin-top:10px; color:var(--danger); font-weight:700;">عذراً، التسجيل في هذه المسابقة مغلق حالياً.</p></div>`;
+            document.body.appendChild(wrap);
+            return true;
+          }
+          wrap.innerHTML = `
+            <div style="text-align:center; border-bottom:2px solid #0B3D2E; padding-bottom:12px; margin-bottom:16px;">
+              <h2 style="color:#0B3D2E; margin:0 0 6px;">التسجيل في: ${escapeHtml(compMeta.title)}</h2>
+              <div style="font-size:0.86rem; color:#556660;">استمارة التسجيل الرسمية الإلكترونية — يرجى تعبئة جميع البيانات بدقة</div>
+            </div>
+            <form id="pub-comp-reg-form">
+              <div class="grid-2">
+                <div class="form-group"><label class="form-label">الاسم الرباعي *</label><input type="text" id="pub-creg-name" class="form-control" required placeholder="الاسم الرباعي كاملاً" /></div>
+                <div class="form-group"><label class="form-label">رقم الهاتف / الواتساب *</label><input type="text" id="pub-creg-phone" class="form-control" required placeholder="مثال: 771234567" /></div>
+                <div class="form-group"><label class="form-label">سنة الميلاد أو العمر</label><input type="text" id="pub-creg-birth" class="form-control" placeholder="مثال: 2010 أو 16 سنة" /></div>
+                <div class="form-group"><label class="form-label">مقدار الحفظ الحالي *</label><input type="text" id="pub-creg-mem" class="form-control" required placeholder="مثال: 15 جزءاً / المصحف كاملاً" /></div>
+                <div class="form-group">
+                  <label class="form-label">الفئة المشاركة فيها *</label>
+                  <select id="pub-creg-cat" class="form-control" required>
+                    ${COMPETITION_CATEGORIES.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-group"><label class="form-label">الجهة التي يمثلها *</label><input type="text" id="pub-creg-entity" class="form-control" required placeholder="اسم المركز / الدار / المدرسة" /></div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">صورة الإرسالية من الجهة التي يمثلها (إن وجدت)</label>
+                <input type="file" id="pub-creg-img" class="form-control" accept="image/*" />
+                <div id="pub-creg-img-prev" style="margin-top:8px;"></div>
+              </div>
+              <div class="form-group"><label class="form-label">ملاحظات إضافية</label><textarea id="pub-creg-notes" class="form-control" rows="2" placeholder="أي تفاصيل أو رواية محددة..."></textarea></div>
+              <button type="submit" id="pub-creg-submit" class="btn btn-primary" style="width:100%;">إرسال التسجيل في المسابقة</button>
+            </form>
+            <div id="pub-creg-done" class="hidden" style="text-align:center; padding:24px;">
+              <h3 style="color:var(--emerald);">تم إرسال تسجيلك بنجاح ✓</h3>
+              <p style="margin-top:8px; color:var(--text-muted);">تم حفظ بياناتك لدى إدارة المسابقة بنجاح. نسأل الله لك التوفيق.</p>
+            </div>
+          `;
+          document.body.appendChild(wrap);
+          let uploadedDispatchUrl = '';
+          document.getElementById('pub-creg-img').addEventListener('change', async function () {
+            const file = this.files && this.files[0];
+            if (!file) return;
+            uploadedDispatchUrl = await compressImageFileToDataUrl(file, 900, 0.72);
+            document.getElementById('pub-creg-img-prev').innerHTML = `<img src="${uploadedDispatchUrl}" style="max-height:140px; border-radius:8px; border:1px solid var(--border);" />`;
+          });
+          document.getElementById('pub-comp-reg-form').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const btn = document.getElementById('pub-creg-submit');
+            btn.disabled = true;
+            btn.textContent = 'جاري الإرسال...';
+            const regObj = {
+              id: 'creg_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+              compId: regCompId,
+              fullName: document.getElementById('pub-creg-name').value.trim(),
+              phone: document.getElementById('pub-creg-phone').value.trim(),
+              birthYear: document.getElementById('pub-creg-birth').value.trim(),
+              memorizationAmount: document.getElementById('pub-creg-mem').value.trim(),
+              category: document.getElementById('pub-creg-cat').value,
+              entityName: document.getElementById('pub-creg-entity').value.trim(),
+              dispatchImageDataUrl: uploadedDispatchUrl,
+              notes: document.getElementById('pub-creg-notes').value.trim(),
+              status: 'قيد المراجعة',
+              scores: {},
+              createdAt: new Date().toISOString().split('T')[0]
+            };
+            try {
+              const res = await fetchWithTimeout(baseUrl + '/rafiq_comp_regs/' + encodeURIComponent(regObj.id) + '.json', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(regObj)
+              }, 8000);
+              if (res.ok) {
+                document.getElementById('pub-comp-reg-form').classList.add('hidden');
+                document.getElementById('pub-creg-done').classList.remove('hidden');
+              } else {
+                btn.disabled = false;
+                btn.textContent = 'إرسال التسجيل في المسابقة';
+                alert('تعذر الإرسال، يرجى المحاولة مرة أخرى.');
+              }
+            } catch (err) {
+              btn.disabled = false;
+              btn.textContent = 'إرسال التسجيل في المسابقة';
+              alert('تعذر الاتصال بالإنترنت، يرجى المحاولة مرة أخرى.');
+            }
+          });
+          return true;
+        }
+
+        if (resCompId) {
+          let resData = null;
+          try {
+            const r = await fetchWithTimeout(baseUrl + '/rafiq_comp_results/' + encodeURIComponent(resCompId) + '.json', { cache: 'no-store' }, 6000);
+            if (r.ok) resData = await r.json();
+          } catch (e) {}
+          document.getElementById('login-screen').classList.add('hidden');
+          document.getElementById('app-shell').classList.add('hidden');
+          const wrap = document.createElement('div');
+          wrap.style.cssText = 'max-width:920px; margin:20px auto; padding:20px; background:#fff; border-radius:16px; border:2px solid #D4AF37; box-shadow:0 8px 28px rgba(0,0,0,0.08);';
+          if (!resData || !resData.resultsPublic) {
+            wrap.innerHTML = `<div style="text-align:center; padding:28px;"><h2 style="color:var(--emerald);">${escapeHtml((resData && resData.title) || 'نتائج المسابقة القرآنية')}</h2><p style="margin-top:10px; color:var(--text-muted); font-weight:700;">النتائج غير متاحة للعرض العام حالياً من قبل الإدارة.</p></div>`;
+            document.body.appendChild(wrap);
+            return true;
+          }
+          const criteria = resData.criteria || [];
+          const sorted = (resData.rows || []).slice().sort((a, b) => b.total - a.total);
+          wrap.innerHTML = `
+            <div style="text-align:center; border-bottom:2px solid #0B3D2E; padding-bottom:12px; margin-bottom:16px;">
+              <h2 style="color:#0B3D2E; margin:0 0 6px;">نتائج: ${escapeHtml(resData.title)}</h2>
+              <input type="text" id="pub-cres-search" class="form-control" placeholder="ابحث باسم المتسابق أو الجهة أو الفئة..." style="max-width:360px; margin:10px auto 0;" />
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>#</th><th>المتسابق</th><th>الفئة</th><th>الجهة</th>${criteria.map((c) => `<th>${escapeHtml(c.label)} (${c.max})</th>`).join('')}<th>المجموع</th><th>المعدل</th><th>التقدير</th></tr></thead>
+                <tbody id="pub-cres-tbody"></tbody>
+              </table>
+            </div>
+          `;
+          document.body.appendChild(wrap);
+          function renderPubRows(q) {
+            const ql = (q || '').trim().toLowerCase();
+            const list = sorted.filter((r) => !ql || (r.fullName || '').toLowerCase().includes(ql) || (r.entityName || '').toLowerCase().includes(ql) || (r.category || '').toLowerCase().includes(ql));
+            document.getElementById('pub-cres-tbody').innerHTML = list.length ? list.map((r, i) => `
+              <tr>
+                <td><strong>${i + 1}</strong></td>
+                <td><strong>${escapeHtml(r.fullName)}</strong></td>
+                <td>${escapeHtml(r.category)}</td>
+                <td>${escapeHtml(r.entityName)}</td>
+                ${criteria.map((c) => `<td>${Number((r.scores && r.scores[c.id]) || 0)}</td>`).join('')}
+                <td><span class="badge badge-gold">${r.total} / ${r.maxTotal}</span></td>
+                <td>${r.avg}%</td>
+                <td><span class="badge badge-emerald">${escapeHtml(r.rating)}</span></td>
+              </tr>
+            `).join('') : '<tr><td colspan="10" style="text-align:center;">لا توجد نتائج مطابقة</td></tr>';
+          }
+          renderPubRows('');
+          document.getElementById('pub-cres-search').addEventListener('input', function () { renderPubRows(this.value); });
+          return true;
+        }
+        return false;
+      }
+
+      function renderCompetitions(el) {
+        if (!hasPerm('manage_competitions')) {
+          el.innerHTML = `<div class="card"><p style="color:var(--danger); font-weight:700;">ليس لديك صلاحية الوصول إلى بند المسابقات القرآنية.</p></div>`;
+          return;
+        }
+        if (!Array.isArray(db.competitions) || !db.competitions.length) {
+          db.competitions = defaultDB().competitions;
+          saveDB();
+        }
+        if (!Array.isArray(db.competitionRegistrations)) db.competitionRegistrations = [];
+        if (!activeCompId || !db.competitions.some((c) => c.id === activeCompId)) {
+          activeCompId = db.competitions[0].id;
+        }
+        const comp = db.competitions.find((c) => c.id === activeCompId);
+        const compRegs = db.competitionRegistrations.filter((r) => r.compId === comp.id);
+        const cleanBase = location.href.split('?')[0].split('#')[0];
+        const publicRegUrl = location.protocol.startsWith('http') ? (cleanBase + '?comp_reg=' + encodeURIComponent(comp.id)) : '';
+        const publicResUrl = location.protocol.startsWith('http') ? (cleanBase + '?comp_res=' + encodeURIComponent(comp.id)) : '';
+
+        el.innerHTML = `
+          <div class="card no-print" style="margin-bottom:14px;">
+            <div class="card-header" style="margin-bottom:10px;">
+              <div>
+                <div class="card-title">إدارة المسابقات القرآنية</div>
+                <small style="color:var(--text-muted);">المسابقة الحالية: <strong>${escapeHtml(comp.title)}</strong> (${compRegs.length} مشارك)</small>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                <select id="comp-select" class="form-control" style="min-width:190px; width:auto;">
+                  ${db.competitions.map((c) => `<option value="${c.id}" ${c.id === comp.id ? 'selected' : ''}>${escapeHtml(c.title)} (${escapeHtml(c.year || '')})</option>`).join('')}
+                </select>
+                <button type="button" id="comp-btn-new" class="btn btn-outline btn-sm">+ مسابقة جديدة</button>
+                ${currentUser.role === 'general_manager' ? `<button type="button" id="comp-btn-perms" class="btn btn-gold btn-sm">صلاحيات المسابقات</button>` : ''}
+              </div>
+            </div>
+            <div class="comp-tabs">
+              <button type="button" class="comp-tab-btn ${activeCompTab === 'reg' ? 'active' : ''}" data-ctab="reg">1. قسم التسجيل والمشاركين (${compRegs.length})</button>
+              <button type="button" class="comp-tab-btn ${activeCompTab === 'results' ? 'active' : ''}" data-ctab="results">2. قسم نتائج المسابقة</button>
+              <button type="button" class="comp-tab-btn ${activeCompTab === 'certs' ? 'active' : ''}" data-ctab="certs">3. قسم طباعة الشهائد</button>
+            </div>
+            <div id="comp-tab-body"></div>
+          </div>
+          <div id="comp-print-area"></div>
+        `;
+
+        el.querySelectorAll('.comp-tab-btn').forEach((b) => b.addEventListener('click', function () {
+          activeCompTab = this.getAttribute('data-ctab');
+          renderCompetitions(el);
+        }));
+        document.getElementById('comp-select').addEventListener('change', function () {
+          activeCompId = this.value;
+          renderCompetitions(el);
+        });
+        document.getElementById('comp-btn-new').addEventListener('click', () => {
+          const title = prompt('أدخل اسم المسابقة الجديدة:', 'المسابقة القرآنية ' + new Date().getFullYear());
+          if (!title || !title.trim()) return;
+          const nc = Object.assign({}, defaultDB().competitions[0], {
+            id: 'comp_' + Date.now(),
+            title: title.trim(),
+            year: String(new Date().getFullYear()),
+            certHeaderDataUrl: ''
+          });
+          db.competitions.push(nc);
+          activeCompId = nc.id;
+          saveDB();
+          syncCompetitionToCloud(nc);
+          logOperation('إنشاء مسابقة قرآنية جديدة', nc.title);
+          renderCompetitions(el);
+        });
+
+        const permsBtn = document.getElementById('comp-btn-perms');
+        if (permsBtn) {
+          permsBtn.addEventListener('click', () => {
+            const staff = (db.users || []).filter((u) => u.role !== 'general_manager' && u.role !== 'student' && u.role !== 'parent');
+            openModal(`
+              <h3 style="color:var(--emerald); margin-bottom:10px;">صلاحية إدارة المسابقات القرآنية</h3>
+              <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:12px;">حدّد المستخدمين المخولين بإدارة التسجيل والنتائج والشهائد:</p>
+              <div style="max-height:280px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
+                ${staff.map((u) => `
+                  <label style="display:flex; justify-content:space-between; align-items:center; padding:8px; border:1px solid var(--border); border-radius:8px; cursor:pointer;">
+                    <span><strong>${escapeHtml(u.fullName)}</strong> <small>(${ROLE_LABELS[u.role] || u.role})</small></span>
+                    <input type="checkbox" class="comp-perm-chk" data-uid="${u.id}" ${u.permissions && u.permissions.manage_competitions ? 'checked' : ''} />
+                  </label>
+                `).join('')}
+              </div>
+              <div style="display:flex; gap:8px;">
+                <button type="button" id="comp-perm-save" class="btn btn-primary" style="flex:1;">حفظ الصلاحيات</button>
+                <button type="button" id="comp-perm-close" class="btn btn-outline">إغلاق</button>
+              </div>
+            `);
+            document.getElementById('comp-perm-close').addEventListener('click', closeModal);
+            document.getElementById('comp-perm-save').addEventListener('click', () => {
+              document.querySelectorAll('.comp-perm-chk').forEach((chk) => {
+                const u = db.users.find((x) => x.id === chk.getAttribute('data-uid'));
+                if (u) {
+                  if (!u.permissions) u.permissions = defaultPermsForRole(u.role);
+                  u.permissions.manage_competitions = chk.checked;
+                }
+              });
+              saveDB();
+              logOperation('تحديث صلاحيات المسابقات القرآنية', '');
+              closeModal();
+              showToast('تم حفظ صلاحيات المسابقات بنجاح');
+            });
+          });
+        }
+
+        const bodyEl = document.getElementById('comp-tab-body');
+        const printArea = document.getElementById('comp-print-area');
+
+        if (activeCompTab === 'reg') {
+          const catsPresent = Array.from(new Set(compRegs.map((r) => r.category).filter(Boolean)));
+          const entitiesPresent = Array.from(new Set(compRegs.map((r) => r.entityName).filter(Boolean)));
+          bodyEl.innerHTML = `
+            <div style="background:#f8faf8; border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:14px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                <strong>رابط التسجيل العام المفتوح للجميع (بدون تسجيل دخول)</strong>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button type="button" id="comp-toggle-reg-open" class="btn btn-sm ${comp.registrationOpen !== false ? 'btn-primary' : 'btn-outline'}">${comp.registrationOpen !== false ? 'التسجيل مفتوح ✓' : 'التسجيل مغلق'}</button>
+                  <button type="button" id="comp-pull-pub-regs" class="btn btn-outline btn-sm">جلب المسجلين من السحابة ↻</button>
+                  <button type="button" id="comp-copy-reg-url" class="btn btn-gold btn-sm">نسخ رابط التسجيل العام</button>
+                </div>
+              </div>
+              <input type="text" class="form-control" readonly value="${escapeHtml(publicRegUrl || 'ارفع التطبيق على رابط https ليظهر الرابط العام')}" style="font-size:0.82rem;" />
+            </div>
+
+            <details style="margin-bottom:14px; border:1px solid var(--border); border-radius:10px; padding:10px; background:#fff;">
+              <summary style="cursor:pointer; font-weight:800; color:var(--emerald);">+ تسجيل مشارك جديد يدوياً من الإدارة</summary>
+              <form id="comp-admin-reg-form" style="margin-top:12px;">
+                <div class="grid-3">
+                  <div class="form-group"><label class="form-label">الاسم الرباعي *</label><input type="text" id="creg-name" class="form-control" required /></div>
+                  <div class="form-group"><label class="form-label">رقم الهاتف / الواتساب</label><input type="text" id="creg-phone" class="form-control" /></div>
+                  <div class="form-group"><label class="form-label">سنة الميلاد / العمر</label><input type="text" id="creg-birth" class="form-control" /></div>
+                  <div class="form-group"><label class="form-label">مقدار الحفظ *</label><input type="text" id="creg-mem" class="form-control" required placeholder="مثال: 15 جزءاً" /></div>
+                  <div class="form-group">
+                    <label class="form-label">الفئة المشاركة *</label>
+                    <select id="creg-cat" class="form-control" required>
+                      ${COMPETITION_CATEGORIES.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="form-group"><label class="form-label">الجهة التي يمثلها *</label><input type="text" id="creg-entity" class="form-control" required /></div>
+                </div>
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label">صورة الإرسالية (من المعرض)</label><input type="file" id="creg-img" class="form-control" accept="image/*" /></div>
+                  <div class="form-group"><label class="form-label">ملاحظات</label><input type="text" id="creg-notes" class="form-control" /></div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">حفظ المشارك</button>
+              </form>
+            </details>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <input type="text" id="creg-filter-q" class="form-control" placeholder="بحث بالاسم..." style="width:165px;" />
+                <select id="creg-filter-cat" class="form-control" style="width:165px;">
+                  <option value="">كل الفئات</option>
+                  ${catsPresent.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}
+                </select>
+                <select id="creg-filter-ent" class="form-control" style="width:155px;">
+                  <option value="">كل الجهات</option>
+                  ${entitiesPresent.map((e) => `<option value="${escapeHtml(e)}">${escapeHtml(e)}</option>`).join('')}
+                </select>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" id="creg-export-pdf" class="btn btn-outline btn-sm">طباعة / PDF</button>
+                <button type="button" id="creg-export-xls" class="btn btn-outline btn-sm">تصدير Excel</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>#</th><th>الاسم الرباعي</th><th>الهاتف</th><th>مقدار الحفظ</th><th>الفئة</th><th>الجهة</th><th>الإرسالية</th><th>الحالة</th><th>إجراء</th></tr></thead>
+                <tbody id="creg-tbody"></tbody>
+              </table>
+            </div>
+          `;
+
+          function getFilteredRegs() {
+            const q = (document.getElementById('creg-filter-q')?.value || '').trim().toLowerCase();
+            const cat = document.getElementById('creg-filter-cat')?.value || '';
+            const ent = document.getElementById('creg-filter-ent')?.value || '';
+            return compRegs
+              .filter((r) => (!q || (r.fullName || '').toLowerCase().includes(q)) && (!cat || r.category === cat) && (!ent || r.entityName === ent))
+              .sort((a, b) => (a.category || '').localeCompare(b.category || '', 'ar') || (a.fullName || '').localeCompare(b.fullName || '', 'ar'));
+          }
+
+          function renderRegsTable() {
+            const list = getFilteredRegs();
+            document.getElementById('creg-tbody').innerHTML = list.length ? list.map((r, idx) => `
+              <tr>
+                <td>${idx + 1}</td>
+                <td><strong>${escapeHtml(r.fullName)}</strong><br><small style="color:var(--text-muted);">${escapeHtml(r.birthYear || '')}</small></td>
+                <td>${escapeHtml(r.phone || '-')}</td>
+                <td>${escapeHtml(r.memorizationAmount || '-')}</td>
+                <td><span class="badge badge-gold">${escapeHtml(r.category)}</span></td>
+                <td>${escapeHtml(r.entityName || '-')}</td>
+                <td>${r.dispatchImageDataUrl ? `<button type="button" class="btn btn-outline btn-sm btn-view-disp" data-rid="${r.id}">عرض الصورة</button>` : '<small style="color:var(--text-muted);">لا توجد</small>'}</td>
+                <td>
+                  <select class="form-control creg-status-sel" data-rid="${r.id}" style="min-width:110px; font-size:0.8rem;">
+                    ${['قيد المراجعة', 'معتمد', 'مرفوض'].map((st) => `<option value="${st}" ${(r.status || 'قيد المراجعة') === st ? 'selected' : ''}>${st}</option>`).join('')}
+                  </select>
+                </td>
+                <td><button type="button" class="btn btn-outline btn-sm btn-del-creg" data-rid="${r.id}" style="color:var(--danger);">حذف</button></td>
+              </tr>
+            `).join('') : '<tr><td colspan="9" style="text-align:center;">لا يوجد مسجلون بعد</td></tr>';
+
+            document.querySelectorAll('.btn-view-disp').forEach((b) => b.addEventListener('click', function () {
+              const r = compRegs.find((x) => x.id === this.getAttribute('data-rid'));
+              if (!r || !r.dispatchImageDataUrl) return;
+              openModal(`<h3 style="color:var(--emerald); margin-bottom:10px;">صورة الإرسالية — ${escapeHtml(r.fullName)}</h3><img src="${r.dispatchImageDataUrl}" style="max-width:100%; max-height:70vh; display:block; margin:0 auto 12px; border-radius:10px;" /><button type="button" class="btn btn-outline" style="width:100%;" onclick="document.getElementById('modal-root').classList.add('hidden')">إغلاق</button>`);
+            }));
+            document.querySelectorAll('.creg-status-sel').forEach((s) => s.addEventListener('change', function () {
+              const r = db.competitionRegistrations.find((x) => x.id === this.getAttribute('data-rid'));
+              if (r) { r.status = this.value; saveDB(); showToast('تم تحديث الحالة'); }
+            }));
+            document.querySelectorAll('.btn-del-creg').forEach((b) => b.addEventListener('click', function () {
+              if (!confirm('حذف هذا المشارك من المسابقة؟')) return;
+              const rid = this.getAttribute('data-rid');
+              db.competitionRegistrations = db.competitionRegistrations.filter((x) => x.id !== rid);
+              saveDB();
+              syncCompetitionToCloud(comp);
+              renderCompetitions(el);
+            }));
+          }
+          renderRegsTable();
+
+          ['creg-filter-q', 'creg-filter-cat', 'creg-filter-ent'].forEach((id) => {
+            document.getElementById(id).addEventListener('input', renderRegsTable);
+            document.getElementById(id).addEventListener('change', renderRegsTable);
+          });
+
+          let adminImgData = '';
+          document.getElementById('creg-img').addEventListener('change', async function () {
+            if (this.files && this.files[0]) adminImgData = await compressImageFileToDataUrl(this.files[0], 900, 0.72);
+          });
+          document.getElementById('comp-admin-reg-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            db.competitionRegistrations.push({
+              id: 'creg_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+              compId: comp.id,
+              fullName: document.getElementById('creg-name').value.trim(),
+              phone: document.getElementById('creg-phone').value.trim(),
+              birthYear: document.getElementById('creg-birth').value.trim(),
+              memorizationAmount: document.getElementById('creg-mem').value.trim(),
+              category: document.getElementById('creg-cat').value,
+              entityName: document.getElementById('creg-entity').value.trim(),
+              dispatchImageDataUrl: adminImgData,
+              notes: document.getElementById('creg-notes').value.trim(),
+              status: 'معتمد',
+              scores: {},
+              createdAt: new Date().toISOString().split('T')[0]
+            });
+            saveDB();
+            syncCompetitionToCloud(comp);
+            showToast('تم تسجيل المشارك بنجاح');
+            renderCompetitions(el);
+          });
+
+          document.getElementById('comp-toggle-reg-open').addEventListener('click', () => {
+            comp.registrationOpen = comp.registrationOpen === false ? true : false;
+            saveDB();
+            syncCompetitionToCloud(comp);
+            renderCompetitions(el);
+          });
+          document.getElementById('comp-copy-reg-url').addEventListener('click', () => {
+            if (!publicRegUrl) { showToast('الرابط العام يتطلب تشغيل التطبيق على https', true); return; }
+            syncCompetitionToCloud(comp);
+            try { navigator.clipboard.writeText(publicRegUrl); } catch (e) {}
+            showToast('تم نسخ رابط التسجيل العام ✓');
+          });
+          document.getElementById('comp-pull-pub-regs').addEventListener('click', async () => {
+            await pullFromFirebase(false);
+            renderCompetitions(el);
+          });
+          document.getElementById('creg-export-pdf').addEventListener('click', () => {
+            const list = getFilteredRegs();
+            printArea.innerHTML = `
+              <div class="card">
+                <h3 style="color:var(--emerald); text-align:center; margin-bottom:10px;">كشف المسجلين في: ${escapeHtml(comp.title)}</h3>
+                <table>
+                  <thead><tr><th>#</th><th>الاسم الرباعي</th><th>الهاتف</th><th>مقدار الحفظ</th><th>الفئة</th><th>الجهة</th><th>الحالة</th></tr></thead>
+                  <tbody>${list.map((r, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(r.fullName)}</td><td>${escapeHtml(r.phone || '-')}</td><td>${escapeHtml(r.memorizationAmount || '-')}</td><td>${escapeHtml(r.category)}</td><td>${escapeHtml(r.entityName || '-')}</td><td>${escapeHtml(r.status || 'قيد المراجعة')}</td></tr>`).join('')}</tbody>
+                </table>
+              </div>
+            `;
+            window.print();
+          });
+          document.getElementById('creg-export-xls').addEventListener('click', () => {
+            const list = getFilteredRegs();
+            const tbl = `<table border="1"><tr><th>#</th><th>الاسم الرباعي</th><th>الهاتف</th><th>سنة الميلاد</th><th>مقدار الحفظ</th><th>الفئة</th><th>الجهة</th><th>الحالة</th><th>التاريخ</th></tr>${list.map((r, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(r.fullName)}</td><td>${escapeHtml(r.phone || '')}</td><td>${escapeHtml(r.birthYear || '')}</td><td>${escapeHtml(r.memorizationAmount || '')}</td><td>${escapeHtml(r.category)}</td><td>${escapeHtml(r.entityName || '')}</td><td>${escapeHtml(r.status || '')}</td><td>${escapeHtml(r.createdAt || '')}</td></tr>`).join('')}</table>`;
+            const blob = new Blob(['\uFEFF<html dir="rtl"><meta charset="UTF-8"><body>' + tbl + '</body></html>'], { type: 'application/vnd.ms-excel;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'competition-registrations.xls';
+            a.click();
+          });
+        } else if (activeCompTab === 'results') {
+          const criteria = comp.criteria || [];
+          const ranked = compRegs.slice().map((r) => ({ r, m: computeCompScoreMetrics(r, comp) })).sort((a, b) => b.m.total - a.m.total);
+          bodyEl.innerHTML = `
+            <div style="background:#f8faf8; border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:14px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div>
+                  <strong>إعلان نتائج المسابقة:</strong>
+                  <span class="badge ${comp.resultsPublic ? 'badge-success' : 'badge-danger'}">${comp.resultsPublic ? 'عام (متاح للجميع)' : 'خاص (للإدارة فقط)'}</span>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button type="button" id="comp-toggle-res-pub" class="btn btn-sm ${comp.resultsPublic ? 'btn-primary' : 'btn-outline'}">${comp.resultsPublic ? 'تحويل إلى خاص' : 'نشر النتائج للعامة'}</button>
+                  <button type="button" id="comp-copy-res-url" class="btn btn-gold btn-sm">نسخ رابط النتائج العام</button>
+                </div>
+              </div>
+            </div>
+
+            <div style="border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:14px; background:#fff;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <strong style="color:var(--emerald);">معايير ودرجات المسابقة النهائية (ديناميكي)</strong>
+                <button type="button" id="comp-add-criterion" class="btn btn-outline btn-sm">+ إضافة معيار جديد</button>
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                ${criteria.map((c) => `
+                  <div style="display:flex; gap:6px; align-items:center; padding:6px 8px; border:1px solid var(--border); border-radius:8px; background:#fafafa;">
+                    <input type="text" class="form-control crit-label-inp" data-cid="${c.id}" value="${escapeHtml(c.label)}" style="width:120px; font-size:0.82rem;" />
+                    <input type="number" class="form-control crit-max-inp" data-cid="${c.id}" value="${c.max}" min="1" style="width:72px; font-size:0.82rem;" />
+                    <button type="button" class="btn btn-outline btn-sm crit-del-btn" data-cid="${c.id}" style="color:var(--danger); padding:4px 8px;">✕</button>
+                  </div>
+                `).join('')}
+                <button type="button" id="comp-save-criteria" class="btn btn-primary btn-sm">حفظ المعايير</button>
+              </div>
+            </div>
+
+            <div style="display:flex; justify-content:flex-end; gap:6px; margin-bottom:10px;">
+              <button type="button" id="cres-export-pdf" class="btn btn-outline btn-sm">طباعة / PDF</button>
+              <button type="button" id="cres-export-xls" class="btn btn-outline btn-sm">تصدير Excel</button>
+            </div>
+
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>الترتيب</th><th>المتسابق</th><th>الفئة</th><th>الجهة</th>${criteria.map((c) => `<th>${escapeHtml(c.label)} (${c.max})</th>`).join('')}<th>المجموع</th><th>المعدل</th><th>التقدير</th><th>حفظ</th></tr></thead>
+                <tbody>
+                  ${ranked.length ? ranked.map(({ r, m }, idx) => `
+                    <tr>
+                      <td><strong>${idx + 1}</strong></td>
+                      <td><strong>${escapeHtml(r.fullName)}</strong></td>
+                      <td>${escapeHtml(r.category)}</td>
+                      <td>${escapeHtml(r.entityName || '-')}</td>
+                      ${criteria.map((c) => `<td><input type="number" class="form-control cres-score-inp" data-rid="${r.id}" data-cid="${c.id}" min="0" max="${c.max}" step="0.5" value="${Number((r.scores && r.scores[c.id]) || 0)}" style="width:70px;" /></td>`).join('')}
+                      <td><span class="badge badge-gold">${m.total} / ${m.maxTotal}</span></td>
+                      <td>${m.avg}%</td>
+                      <td><span class="badge badge-emerald">${escapeHtml(m.rating)}</span></td>
+                      <td><button type="button" class="btn btn-primary btn-sm btn-save-cres" data-rid="${r.id}">حفظ</button></td>
+                    </tr>
+                  `).join('') : '<tr><td colspan="12" style="text-align:center;">لا يوجد مشاركون بعد</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          `;
+
+          document.getElementById('comp-toggle-res-pub').addEventListener('click', () => {
+            comp.resultsPublic = !comp.resultsPublic;
+            saveDB();
+            syncCompetitionToCloud(comp);
+            renderCompetitions(el);
+          });
+          document.getElementById('comp-copy-res-url').addEventListener('click', () => {
+            if (!publicResUrl) { showToast('يتطلب رابط https عام', true); return; }
+            syncCompetitionToCloud(comp);
+            try { navigator.clipboard.writeText(publicResUrl); } catch (e) {}
+            showToast(comp.resultsPublic ? 'تم نسخ رابط النتائج العام ✓' : 'تم النسخ (تنبيه: النتائج حالياً خاصة حتى تنشرها للعامة)');
+          });
+          document.getElementById('comp-add-criterion').addEventListener('click', () => {
+            const lbl = prompt('اسم المعيار الجديد (مثلاً: التجويد النظري / جمال الصوت):');
+            if (!lbl || !lbl.trim()) return;
+            const mx = Number(prompt('الدرجة النهائية لهذا المعيار:', '20') || 20);
+            comp.criteria.push({ id: 'c_' + Date.now(), label: lbl.trim(), max: Math.max(1, mx) });
+            saveDB();
+            syncCompetitionToCloud(comp);
+            renderCompetitions(el);
+          });
+          document.querySelectorAll('.crit-del-btn').forEach((b) => b.addEventListener('click', function () {
+            if (comp.criteria.length <= 1) { showToast('يجب بقاء معيار واحد على الأقل', true); return; }
+            const cid = this.getAttribute('data-cid');
+            comp.criteria = comp.criteria.filter((x) => x.id !== cid);
+            saveDB();
+            syncCompetitionToCloud(comp);
+            renderCompetitions(el);
+          }));
+          document.getElementById('comp-save-criteria').addEventListener('click', () => {
+            comp.criteria.forEach((c) => {
+              const li = document.querySelector('.crit-label-inp[data-cid="' + c.id + '"]');
+              const mi = document.querySelector('.crit-max-inp[data-cid="' + c.id + '"]');
+              if (li && li.value.trim()) c.label = li.value.trim();
+              if (mi) c.max = Math.max(1, Number(mi.value || 1));
+            });
+            saveDB();
+            syncCompetitionToCloud(comp);
+            showToast('تم حفظ معايير المسابقة');
+            renderCompetitions(el);
+          });
+          document.querySelectorAll('.btn-save-cres').forEach((b) => b.addEventListener('click', function () {
+            const rid = this.getAttribute('data-rid');
+            const r = db.competitionRegistrations.find((x) => x.id === rid);
+            if (!r) return;
+            if (!r.scores) r.scores = {};
+            criteria.forEach((c) => {
+              const inp = document.querySelector('.cres-score-inp[data-rid="' + rid + '"][data-cid="' + c.id + '"]');
+              if (inp) r.scores[c.id] = Number(inp.value || 0);
+            });
+            saveDB();
+            syncCompetitionToCloud(comp);
+            showToast('تم حفظ درجات ' + r.fullName);
+            renderCompetitions(el);
+          }));
+          document.getElementById('cres-export-pdf').addEventListener('click', () => {
+            printArea.innerHTML = `
+              <div class="card">
+                <h3 style="color:var(--emerald); text-align:center; margin-bottom:10px;">نتائج: ${escapeHtml(comp.title)}</h3>
+                <table>
+                  <thead><tr><th>الترتيب</th><th>المتسابق</th><th>الفئة</th><th>الجهة</th>${criteria.map((c) => `<th>${escapeHtml(c.label)} (${c.max})</th>`).join('')}<th>المجموع</th><th>المعدل</th><th>التقدير</th></tr></thead>
+                  <tbody>${ranked.map(({ r, m }, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(r.fullName)}</td><td>${escapeHtml(r.category)}</td><td>${escapeHtml(r.entityName || '-')}</td>${criteria.map((c) => `<td>${Number((r.scores && r.scores[c.id]) || 0)}</td>`).join('')}<td>${m.total} / ${m.maxTotal}</td><td>${m.avg}%</td><td>${escapeHtml(m.rating)}</td></tr>`).join('')}</tbody>
+                </table>
+              </div>
+            `;
+            window.print();
+          });
+          document.getElementById('cres-export-xls').addEventListener('click', () => {
+            const tbl = `<table border="1"><tr><th>الترتيب</th><th>المتسابق</th><th>الفئة</th><th>الجهة</th>${criteria.map((c) => `<th>${escapeHtml(c.label)} (${c.max})</th>`).join('')}<th>المجموع</th><th>المعدل</th><th>التقدير</th></tr>${ranked.map(({ r, m }, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(r.fullName)}</td><td>${escapeHtml(r.category)}</td><td>${escapeHtml(r.entityName || '')}</td>${criteria.map((c) => `<td>${Number((r.scores && r.scores[c.id]) || 0)}</td>`).join('')}<td>${m.total} / ${m.maxTotal}</td><td>${m.avg}%</td><td>${escapeHtml(m.rating)}</td></tr>`).join('')}</table>`;
+            const blob = new Blob(['\uFEFF<html dir="rtl"><meta charset="UTF-8"><body>' + tbl + '</body></html>'], { type: 'application/vnd.ms-excel;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'competition-results.xls';
+            a.click();
+          });
+        } else if (activeCompTab === 'certs') {
+          const ranked = compRegs.slice().map((r) => ({ r, m: computeCompScoreMetrics(r, comp) })).sort((a, b) => b.m.total - a.m.total);
+          bodyEl.innerHTML = `
+            <form id="comp-cert-cfg-form" style="border:1px solid var(--border); border-radius:10px; padding:12px; background:#fff; margin-bottom:14px;">
+              <div class="grid-2">
+                <div class="form-group">
+                  <label class="form-label">رفع ترويسة الشهادة (من المعرض)</label>
+                  <input type="file" id="cert-header-file" class="form-control" accept="image/*" />
+                  ${comp.certHeaderDataUrl ? `<div style="margin-top:6px; display:flex; align-items:center; gap:8px;"><img src="${comp.certHeaderDataUrl}" style="max-height:52px; border-radius:6px;" /><button type="button" id="cert-header-clear" class="btn btn-outline btn-sm" style="color:var(--danger);">إزالة الترويسة</button></div>` : ''}
+                </div>
+                <div class="form-group"><label class="form-label">عنوان الشهادة</label><input type="text" id="cert-title" class="form-control" value="${escapeHtml(comp.certTitle || 'شهادة تقدير وتفوق قرآني')}" /></div>
+              </div>
+              <div class="form-group"><label class="form-label">نص الديباجة التمهيدية</label><textarea id="cert-intro" class="form-control" rows="2">${escapeHtml(comp.certIntro || '')}</textarea></div>
+              <div class="grid-3">
+                <div class="form-group"><label class="form-label">تاريخ / مكان الإصدار</label><input type="text" id="cert-date" class="form-control" value="${escapeHtml(comp.certDateLabel || '')}" /></div>
+                <div class="form-group"><label class="form-label">الموقّع الأول (يمين)</label><input type="text" id="cert-sign1" class="form-control" value="${escapeHtml(comp.certSigner1 || '')}" /></div>
+                <div class="form-group"><label class="form-label">الموقّع الثاني (يسار)</label><input type="text" id="cert-sign2" class="form-control" value="${escapeHtml(comp.certSigner2 || '')}" /></div>
+              </div>
+              <div class="grid-2">
+                <div class="form-group"><label class="form-label">عبارة ختامية / تذييل</label><input type="text" id="cert-footer" class="form-control" value="${escapeHtml(comp.certFooter || '')}" /></div>
+                <div class="form-group">
+                  <label class="form-label">البيانات المعروضة داخل الشهادة</label>
+                  <div style="display:flex; gap:12px; flex-wrap:wrap; padding-top:6px;">
+                    <label><input type="checkbox" id="cert-show-cat" ${comp.certShowCategory !== false ? 'checked' : ''} /> الفئة</label>
+                    <label><input type="checkbox" id="cert-show-ent" ${comp.certShowEntity !== false ? 'checked' : ''} /> الجهة</label>
+                    <label><input type="checkbox" id="cert-show-score" ${comp.certShowScore !== false ? 'checked' : ''} /> الدرجة والمعدل</label>
+                    <label><input type="checkbox" id="cert-show-rank" ${comp.certShowRank !== false ? 'checked' : ''} /> الترتيب</label>
+                  </div>
+                </div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button type="submit" class="btn btn-primary btn-sm">حفظ قالب الشهادة</button>
+                <select id="cert-target-sel" class="form-control" style="width:auto; min-width:210px;">
+                  <option value="__all__">جميع المشاركين (${ranked.length})</option>
+                  ${ranked.map(({ r }, i) => `<option value="${r.id}">${i + 1}. ${escapeHtml(r.fullName)} (${escapeHtml(r.category)})</option>`).join('')}
+                </select>
+                <button type="button" id="cert-print-btn" class="btn btn-gold btn-sm">معاينة وطباعة الشهادة (PDF)</button>
+              </div>
+            </form>
+            <div id="cert-preview-box"></div>
+          `;
+
+          function buildCertHtml(entry, rankNum) {
+            const { r, m } = entry;
+            return `
+              <div class="cert-sheet">
+                ${comp.certHeaderDataUrl ? `<img src="${comp.certHeaderDataUrl}" class="cert-header-img" alt="ترويسة الشهادة" />` : `<div style="font-size:1rem; font-weight:800; color:var(--emerald); margin-bottom:8px;">${escapeHtml(db.settings.appName)}</div>`}
+                <h1 style="color:#0B3D2E; font-size:1.75rem; margin:8px 0 12px;">${escapeHtml(comp.certTitle || 'شهادة تقدير')}</h1>
+                <p style="font-size:1.05rem; color:#444; max-width:650px; margin:0 auto 14px;">${escapeHtml(comp.certIntro || '')}</p>
+                <div style="font-size:1.45rem; font-weight:800; color:#8a6212; margin:12px 0; padding:8px 16px; border-bottom:2px solid #D4AF37; display:inline-block;">${escapeHtml(r.fullName)}</div>
+                <div style="display:flex; justify-content:center; gap:14px; flex-wrap:wrap; margin:14px 0; font-size:0.95rem; color:#0B3D2E;">
+                  ${comp.certShowCategory !== false ? `<span><strong>الفئة:</strong> ${escapeHtml(r.category)}</span>` : ''}
+                  ${comp.certShowEntity !== false ? `<span><strong>الجهة:</strong> ${escapeHtml(r.entityName || '-')}</span>` : ''}
+                  ${comp.certShowScore !== false ? `<span><strong>النتيجة:</strong> ${m.total} / ${m.maxTotal} (${m.avg}% — ${escapeHtml(m.rating)})</span>` : ''}
+                  ${comp.certShowRank !== false ? `<span><strong>الترتيب:</strong> المركز (${rankNum})</span>` : ''}
+                </div>
+                <p style="font-size:0.95rem; color:#555; margin:14px 0;">${escapeHtml(comp.certFooter || '')}</p>
+                <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:26px; padding:0 18px; font-size:0.92rem; font-weight:700; color:#0B3D2E;">
+                  <div>${escapeHtml(comp.certSigner1 || '')}</div>
+                  <div style="font-size:0.82rem; color:#666;">${escapeHtml(comp.certDateLabel || '')}</div>
+                  <div>${escapeHtml(comp.certSigner2 || '')}</div>
+                </div>
+              </div>
+            `;
+          }
+
+          function renderCertPreview() {
+            const target = document.getElementById('cert-target-sel').value;
+            const list = target === '__all__' ? ranked : ranked.filter((x) => x.r.id === target);
+            const html = list.length ? list.map((entry, idx) => buildCertHtml(entry, ranked.indexOf(entry) + 1)).join('') : '<p style="color:var(--text-muted);">لا يوجد متسابقون لطباعة الشهائد.</p>';
+            document.getElementById('cert-preview-box').innerHTML = html;
+            printArea.innerHTML = html;
+          }
+          renderCertPreview();
+
+          document.getElementById('cert-target-sel').addEventListener('change', renderCertPreview);
+          document.getElementById('cert-header-file').addEventListener('change', async function () {
+            if (this.files && this.files[0]) {
+              comp.certHeaderDataUrl = await compressImageFileToDataUrl(this.files[0], 1100, 0.8);
+              saveDB();
+              renderCompetitions(el);
+            }
+          });
+          const clrBtn = document.getElementById('cert-header-clear');
+          if (clrBtn) clrBtn.addEventListener('click', () => {
+            comp.certHeaderDataUrl = '';
+            saveDB();
+            renderCompetitions(el);
+          });
+          document.getElementById('comp-cert-cfg-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            comp.certTitle = document.getElementById('cert-title').value.trim();
+            comp.certIntro = document.getElementById('cert-intro').value.trim();
+            comp.certDateLabel = document.getElementById('cert-date').value.trim();
+            comp.certSigner1 = document.getElementById('cert-sign1').value.trim();
+            comp.certSigner2 = document.getElementById('cert-sign2').value.trim();
+            comp.certFooter = document.getElementById('cert-footer').value.trim();
+            comp.certShowCategory = document.getElementById('cert-show-cat').checked;
+            comp.certShowEntity = document.getElementById('cert-show-ent').checked;
+            comp.certShowScore = document.getElementById('cert-show-score').checked;
+            comp.certShowRank = document.getElementById('cert-show-rank').checked;
+            saveDB();
+            showToast('تم حفظ تصميم الشهادة');
+            renderCertPreview();
+          });
+          document.getElementById('cert-print-btn').addEventListener('click', () => {
+            renderCertPreview();
+            window.print();
+          });
+        }
+      }
+
       function renderSettings(el) {
         const isGM = hasPerm('gm_only') || hasPerm('manage_settings');
         const settingsTabs = [
@@ -6514,9 +7403,14 @@
       });
 
       renderBranding();
-      if (new URLSearchParams(location.search).get('report')) {
+      const initParams = new URLSearchParams(location.search);
+      if (initParams.get('report')) {
         checkPublicParentReportView().then((isSharedReport) => {
           if (!isSharedReport) restoreSessionOnLoad();
+        });
+      } else if (initParams.get('comp_reg') || initParams.get('comp_res')) {
+        checkPublicCompetitionViews().then((isCompView) => {
+          if (!isCompView) restoreSessionOnLoad();
         });
       } else {
         restoreSessionOnLoad();
