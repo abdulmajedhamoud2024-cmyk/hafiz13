@@ -7072,6 +7072,51 @@
               </form>
             </div>
 
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title">الربط والتحديث المباشر مع GitHub (بدون فك ضغط أو رفع يدوي)</div>
+                <span class="badge ${localStorage.getItem('rafiq_gh_token') ? 'badge-success' : 'badge-warning'}">${localStorage.getItem('rafiq_gh_token') ? 'مربوط محلياً' : 'غير مربوط'}</span>
+              </div>
+              <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:10px;">
+                اربط مستودع GitHub مرة واحدة لرفع التحديثات مباشرة من داخل التطبيق. يُحفظ رمز الوصول (Token) في هذا الجهاز فقط ولا يُرسل للسحابة.
+              </p>
+              <form id="gh-config-form">
+                <div class="grid-3">
+                  <div class="form-group">
+                    <label class="form-label">اسم المالك في GitHub (Owner)</label>
+                    <input type="text" id="gh-owner" class="form-control" placeholder="مثال: alsharabb9" value="${escapeHtml(localStorage.getItem('rafiq_gh_owner') || '')}" required />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">اسم المستودع (Repository)</label>
+                    <input type="text" id="gh-repo" class="form-control" placeholder="مثال: rafiq-al-hafiz" value="${escapeHtml(localStorage.getItem('rafiq_gh_repo') || '')}" required />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">الفرع (Branch)</label>
+                    <input type="text" id="gh-branch" class="form-control" value="${escapeHtml(localStorage.getItem('rafiq_gh_branch') || 'main')}" required />
+                  </div>
+                </div>
+                <div class="grid-2">
+                  <div class="form-group">
+                    <label class="form-label">رمز الوصول الشخصي (GitHub Token — صلاحية Contents: Read &amp; Write)</label>
+                    <input type="password" id="gh-token" class="form-control" placeholder="ghp_... أو github_pat_..." value="${escapeHtml(localStorage.getItem('rafiq_gh_token') || '')}" required />
+                  </div>
+                  <div class="form-group" style="display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap;">
+                    <button type="submit" class="btn btn-primary">حفظ وفحص الاتصال</button>
+                    <button type="button" id="gh-clear-cfg" class="btn btn-outline" style="color:var(--danger);">مسح الرمز</button>
+                  </div>
+                </div>
+              </form>
+              <div id="gh-conn-status" style="margin-bottom:12px; font-size:0.86rem;"></div>
+              <div style="border-top:1px solid var(--border); padding-top:12px;">
+                <label class="form-label">رفع ملفات التحديث مباشرة إلى المستودع (مثل: <code>index.html</code> و <code>service-worker.js</code>):</label>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                  <input type="file" id="gh-upload-files" class="form-control" multiple style="flex:1; min-width:220px;" />
+                  <button type="button" id="gh-push-files-btn" class="btn btn-gold">نشر التحديث إلى GitHub الآن ↻</button>
+                </div>
+                <div id="gh-push-log" style="margin-top:8px; font-size:0.84rem;"></div>
+              </div>
+            </div>
+
             </div>
 
             <div class="settings-panel" data-stab="whatsapp">
@@ -7363,6 +7408,107 @@
                 this.textContent = 'اختبار البوابة الآن (فحص الاتصال)';
               });
             }
+          }
+
+          const ghForm = document.getElementById('gh-config-form');
+          if (ghForm) {
+            ghForm.addEventListener('submit', async function (e) {
+              e.preventDefault();
+              const owner = document.getElementById('gh-owner').value.trim();
+              const repo = document.getElementById('gh-repo').value.trim();
+              const branch = document.getElementById('gh-branch').value.trim() || 'main';
+              const token = document.getElementById('gh-token').value.trim();
+              localStorage.setItem('rafiq_gh_owner', owner);
+              localStorage.setItem('rafiq_gh_repo', repo);
+              localStorage.setItem('rafiq_gh_branch', branch);
+              localStorage.setItem('rafiq_gh_token', token);
+              const stEl = document.getElementById('gh-conn-status');
+              stEl.innerHTML = '<span style="color:var(--emerald);">جاري فحص الاتصال بالمستودع...</span>';
+              try {
+                const res = await fetchWithTimeout(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, {
+                  headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' }
+                }, 12000);
+                if (res.ok) {
+                  const info = await res.json();
+                  const canPush = info.permissions && info.permissions.push;
+                  stEl.innerHTML = `<span style="color:var(--emerald); font-weight:700;">تم الربط بنجاح ✓ — المستودع: ${escapeHtml(info.full_name)} ${canPush ? '(صلاحية النشر متوفرة ✓)' : '(تنبيه: تحقق من صلاحية الكتابة على Token)'}</span>`;
+                } else {
+                  const errTxt = await res.text();
+                  stEl.innerHTML = `<span style="color:var(--danger); font-weight:700;">فشل التحقق (${res.status}): ${escapeHtml(errTxt.slice(0, 140))}</span>`;
+                }
+              } catch (err) {
+                stEl.innerHTML = `<span style="color:var(--danger); font-weight:700;">تعذر الاتصال بـ GitHub: ${escapeHtml(err && err.message ? err.message : 'Network error')}</span>`;
+              }
+            });
+            document.getElementById('gh-clear-cfg').addEventListener('click', () => {
+              localStorage.removeItem('rafiq_gh_token');
+              document.getElementById('gh-token').value = '';
+              document.getElementById('gh-conn-status').innerHTML = '<span style="color:var(--text-muted);">تم مسح رمز الوصول من هذا الجهاز.</span>';
+            });
+            document.getElementById('gh-push-files-btn').addEventListener('click', async function () {
+              const owner = localStorage.getItem('rafiq_gh_owner') || document.getElementById('gh-owner').value.trim();
+              const repo = localStorage.getItem('rafiq_gh_repo') || document.getElementById('gh-repo').value.trim();
+              const branch = localStorage.getItem('rafiq_gh_branch') || document.getElementById('gh-branch').value.trim() || 'main';
+              const token = localStorage.getItem('rafiq_gh_token') || document.getElementById('gh-token').value.trim();
+              const files = Array.from(document.getElementById('gh-upload-files').files || []);
+              const logEl = document.getElementById('gh-push-log');
+              if (!owner || !repo || !token) { showToast('يرجى حفظ بيانات الربط والرمز أولاً', true); return; }
+              if (!files.length) { showToast('يرجى اختيار ملف التحديث أولاً (مثل index.html)', true); return; }
+              this.disabled = true;
+              this.textContent = 'جاري الرفع إلى GitHub...';
+              const logs = [];
+              for (const file of files) {
+                try {
+                  const base64Content = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                      const resStr = String(ev.target.result || '');
+                      const idx = resStr.indexOf('base64,');
+                      resolve(idx >= 0 ? resStr.slice(idx + 7) : '');
+                    };
+                    reader.onerror = reject;
+                    reader.readAsDataURL(file);
+                  });
+                  const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeURIComponent(file.name)}`;
+                  let sha = '';
+                  try {
+                    const getRes = await fetchWithTimeout(apiUrl + '?ref=' + encodeURIComponent(branch), {
+                      headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' }
+                    }, 12000);
+                    if (getRes.ok) {
+                      const meta = await getRes.json();
+                      sha = meta && meta.sha ? meta.sha : '';
+                    }
+                  } catch (e2) {}
+                  const putRes = await fetchWithTimeout(apiUrl, {
+                    method: 'PUT',
+                    headers: {
+                      'Authorization': 'Bearer ' + token,
+                      'Accept': 'application/vnd.github+json',
+                      'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                      message: 'تحديث ' + file.name + ' من داخل رفيق الحافظ V4',
+                      content: base64Content,
+                      branch: branch,
+                      ...(sha ? { sha } : {})
+                    })
+                  }, 30000);
+                  if (putRes.ok) {
+                    logs.push(`<div style="color:var(--emerald); font-weight:700;">✓ تم نشر ${escapeHtml(file.name)} بنجاح</div>`);
+                  } else {
+                    const errTxt = await putRes.text();
+                    logs.push(`<div style="color:var(--danger); font-weight:700;">✗ فشل رفع ${escapeHtml(file.name)} (${putRes.status}): ${escapeHtml(errTxt.slice(0, 120))}</div>`);
+                  }
+                } catch (err) {
+                  logs.push(`<div style="color:var(--danger);">✗ خطأ في ${escapeHtml(file.name)}: ${escapeHtml(err && err.message ? err.message : 'خطأ')}</div>`);
+                }
+              }
+              logEl.innerHTML = logs.join('');
+              this.disabled = false;
+              this.textContent = 'نشر التحديث إلى GitHub الآن ↻';
+              showToast('اكتملت عملية النشر إلى GitHub');
+            });
           }
 
           const maintForm = document.getElementById('app-maint-form');
