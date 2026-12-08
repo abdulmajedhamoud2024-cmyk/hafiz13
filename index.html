@@ -2431,40 +2431,71 @@
         else stu.parentPhone = clean;
       }
 
+      function normalizeWebhookUrl(raw) {
+        let u = String(raw || '').replace(/\s+/g, '');
+        if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u;
+        return u;
+      }
+
+      async function sendDirectTelegramFallback(chatId, text) {
+        const tgTok = ((db.settings && db.settings.telegramBotToken) || localStorage.getItem('rafiq_tg_bot_token') || '').trim();
+        if (!tgTok) return { ok: false, error: 'لا يوجد توكن تليجرام احتياطي' };
+        try {
+          const res = await fetchWithTimeout('https://api.telegram.org/bot' + encodeURIComponent(tgTok) + '/sendMessage', {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+            body: JSON.stringify({ chat_id: String(chatId).trim(), text })
+          }, 15000);
+          if (res.ok) return { ok: true };
+          const d = await res.text().catch(() => '');
+          return { ok: false, error: 'Telegram HTTP ' + res.status + (d ? ': ' + d.slice(0, 100) : '') };
+        } catch (err) {
+          return { ok: false, error: err && err.message ? err.message : 'فشل الاتصال المباشر بتليجرام' };
+        }
+      }
+
       let lastParentSendError = '';
       async function sendViaWhatsAppWebhook(target, msg, reportData, shareUrl, channel) {
-        const hook = (db.settings && db.settings.whatsappWebhookUrl || '').trim();
-        if (!hook) { lastParentSendError = 'لم يتم إدخال رابط Webhook في الإعدادات'; return { ok: false, error: lastParentSendError }; }
-        if (!navigator.onLine) { lastParentSendError = 'لا يوجد اتصال بالإنترنت'; return { ok: false, error: lastParentSendError }; }
+        const hook = normalizeWebhookUrl(db.settings && db.settings.whatsappWebhookUrl);
         const ch = channel || 'whatsapp';
-        try {
-          const res = await fetchWithTimeout(hook, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              channel: ch,
-              phone: ch === 'whatsapp' ? target : '',
-              to: target,
-              target,
-              message: msg,
-              text: msg,
-              reportUrl: shareUrl || '',
-              studentId: reportData.studentId,
-              studentName: reportData.studentName,
-              period: reportData.periodLabel,
-              date: reportData.dateTimeDetailed,
-              creator: reportData.creatorName + ' (' + reportData.creatorRole + ')'
-            })
-          }, 20000);
-          if (res.ok) { lastParentSendError = ''; return { ok: true }; }
-          let errBody = '';
-          try { errBody = await res.text(); } catch (e) {}
-          lastParentSendError = 'HTTP ' + res.status + (errBody ? ': ' + errBody.slice(0, 140) : '');
-          return { ok: false, error: lastParentSendError };
-        } catch (e) {
-          lastParentSendError = (e && e.name === 'AbortError') ? 'انتهت مهلة الاتصال بالبوابة (20 ثانية)' : (e && e.message ? e.message : 'تعذر الاتصال بالبوابة');
-          return { ok: false, error: lastParentSendError };
+        if (!navigator.onLine) { lastParentSendError = 'لا يوجد اتصال بالإنترنت'; return { ok: false, error: lastParentSendError }; }
+        const payloadStr = JSON.stringify({
+          channel: ch,
+          phone: ch === 'whatsapp' ? target : '',
+          to: target,
+          target,
+          message: msg,
+          text: msg,
+          reportUrl: shareUrl || '',
+          studentId: reportData ? reportData.studentId : '',
+          studentName: reportData ? reportData.studentName : '',
+          period: reportData ? reportData.periodLabel : '',
+          date: reportData ? reportData.dateTimeDetailed : '',
+          creator: reportData ? (reportData.creatorName + ' (' + reportData.creatorRole + ')') : ''
+        });
+        if (hook) {
+          try {
+            const res = await fetchWithTimeout(hook, {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+              body: payloadStr
+            }, 20000);
+            if (res.ok) { lastParentSendError = ''; return { ok: true }; }
+            let errBody = '';
+            try { errBody = await res.text(); } catch (e) {}
+            lastParentSendError = 'HTTP ' + res.status + (errBody ? ': ' + errBody.slice(0, 140) : '');
+            return { ok: false, error: lastParentSendError };
+          } catch (e) {
+            lastParentSendError = (e && e.name === 'AbortError') ? 'انتهت مهلة الاتصال بالبوابة (20 ثانية)' : (e && e.message ? e.message : 'تعذر الاتصال بالبوابة');
+          }
+        } else {
+          lastParentSendError = 'لم يتم إدخال رابط Webhook في الإعدادات';
         }
+        if (ch === 'telegram') {
+          const fb = await sendDirectTelegramFallback(target, msg);
+          if (fb.ok) { lastParentSendError = ''; return { ok: true }; }
+        }
+        return { ok: false, error: lastParentSendError };
       }
 
       function launchExternalWhatsAppUrl(url) {
@@ -7541,6 +7572,11 @@
                   <input type="url" id="set-wa-webhook" class="form-control" placeholder="https://your-webhook-or-worker-url" value="${escapeHtml(db.settings.whatsappWebhookUrl || '')}" />
                   <small style="color:var(--text-muted); font-size:0.78rem;">عند إدخال رابط بوابة Webhook يتم الإرسال تلقائياً في الخلفية؛ وبدونه يُفتح التطبيق المختار (واتساب / تليجرام / ماسنجر) مباشرة برسالة التقرير.</small>
                 </div>
+                <div class="form-group">
+                  <label class="form-label">رمز بوت تليجرام الاحتياطي (اختياري — للإرسال المباشر عند تعذر البوابة)</label>
+                  <input type="password" id="set-tg-bot-token" class="form-control" placeholder="مثال: 8935578186:AA..." value="${escapeHtml(db.settings.telegramBotToken || localStorage.getItem('rafiq_tg_bot_token') || '')}" />
+                  <small style="color:var(--text-muted); font-size:0.78rem;">يُستخدم تلقائياً كبديل مباشر لإرسال تليجرام إذا تعذر الوصول لرابط Cloudflare Workers من شبكة الإنترنت.</small>
+                </div>
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                   <button type="submit" class="btn btn-primary">حفظ إعدادات مراسلة أولياء الأمور</button>
                   <button type="button" id="btn-test-wa-webhook" class="btn btn-outline">اختبار البوابة الآن (فحص الاتصال)</button>
@@ -7719,7 +7755,12 @@
               db.settings.whatsappPeriod = document.getElementById('set-wa-period').value;
               db.settings.whatsappSendTime = document.getElementById('set-wa-time').value || '16:00';
               db.settings.whatsappReportFormat = document.getElementById('set-wa-format').value || 'text';
-              db.settings.whatsappWebhookUrl = (document.getElementById('set-wa-webhook')?.value || '').trim();
+              db.settings.whatsappWebhookUrl = normalizeWebhookUrl(document.getElementById('set-wa-webhook')?.value || '');
+              const tgTokInp = document.getElementById('set-tg-bot-token');
+              if (tgTokInp) {
+                db.settings.telegramBotToken = tgTokInp.value.trim();
+                localStorage.setItem('rafiq_tg_bot_token', db.settings.telegramBotToken);
+              }
               db.settings.whatsappLastAutoRun = '';
               saveDB();
               logOperation(enabled ? 'تحديث إعدادات مراسلة أولياء الأمور' : 'تعطيل مراسلة أولياء الأمور', getParentChannelLabel(db.settings.parentChannel) + ' - ' + db.settings.parentSendMode + ' - ' + db.settings.whatsappPeriod + ' ' + db.settings.whatsappSendTime);
@@ -7732,11 +7773,13 @@
             const testHookBtn = document.getElementById('btn-test-wa-webhook');
             if (testHookBtn) {
               testHookBtn.addEventListener('click', async function () {
-                const hookVal = (document.getElementById('set-wa-webhook')?.value || '').trim();
+                const hookVal = normalizeWebhookUrl(document.getElementById('set-wa-webhook')?.value);
+                const tgTokVal = (document.getElementById('set-tg-bot-token')?.value || '').trim();
+                if (tgTokVal) localStorage.setItem('rafiq_tg_bot_token', tgTokVal);
                 const chVal = document.getElementById('set-wa-channel')?.value || 'telegram';
                 const out = document.getElementById('wa-webhook-test-result');
-                if (!hookVal) {
-                  if (out) out.innerHTML = '<span style="color:var(--danger);">يرجى إدخال رابط Webhook أولاً.</span>';
+                if (!hookVal && !(chVal === 'telegram' && tgTokVal)) {
+                  if (out) out.innerHTML = '<span style="color:var(--danger);">يرجى إدخال رابط Webhook أو رمز بوت تليجرام الاحتياطي أولاً.</span>';
                   return;
                 }
                 const targetVal = prompt(chVal === 'telegram' ? 'أدخل رقم Chat ID للتجربة (مثل 7663566716):' : 'أدخل رقم الهاتف مع مفتاح الدولة للتجربة (مثل 967782352422):', chVal === 'telegram' ? '7663566716' : '967782352422');
@@ -7744,27 +7787,17 @@
                 this.disabled = true;
                 this.textContent = 'جاري الاختبار...';
                 if (out) out.innerHTML = '<span style="color:var(--text-muted);">جاري الاتصال بالبوابة...</span>';
-                try {
-                  const res = await fetchWithTimeout(hookVal, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      channel: chVal,
-                      phone: chVal === 'whatsapp' ? targetVal.trim() : '',
-                      to: targetVal.trim(),
-                      target: targetVal.trim(),
-                      message: 'رسالة اختبار من تطبيق رفيق الحافظ V4 ✓',
-                      text: 'رسالة اختبار من تطبيق رفيق الحافظ V4 ✓'
-                    })
-                  }, 12000);
-                  const txt = await res.text();
-                  if (res.ok) {
-                    if (out) out.innerHTML = '<span style="color:var(--emerald); font-weight:700;">تم الإرسال بنجاح عبر البوابة ✓ (' + escapeHtml(txt.slice(0, 120)) + ')</span>';
-                  } else {
-                    if (out) out.innerHTML = '<span style="color:var(--danger); font-weight:700;">رد البوابة بخطأ HTTP ' + res.status + ': ' + escapeHtml(txt.slice(0, 180)) + '</span>';
-                  }
-                } catch (err) {
-                  if (out) out.innerHTML = '<span style="color:var(--danger); font-weight:700;">فشل الاتصال بالرابط: ' + escapeHtml(err && err.message ? err.message : 'Network error') + '</span>';
+                const prevHook = db.settings.whatsappWebhookUrl;
+                const prevTok = db.settings.telegramBotToken;
+                db.settings.whatsappWebhookUrl = hookVal;
+                db.settings.telegramBotToken = tgTokVal;
+                const testRes = await sendViaWhatsAppWebhook(targetVal.trim(), 'رسالة اختبار من تطبيق رفيق الحافظ V4 ✓', null, '', chVal);
+                db.settings.whatsappWebhookUrl = prevHook;
+                db.settings.telegramBotToken = prevTok;
+                if (testRes.ok) {
+                  if (out) out.innerHTML = '<span style="color:var(--emerald); font-weight:700;">تم الإرسال بنجاح ✓</span>';
+                } else {
+                  if (out) out.innerHTML = '<span style="color:var(--danger); font-weight:700;">فشل الاتصال (' + escapeHtml(hookVal || 'مباشر') + '): ' + escapeHtml(testRes.error || 'Failed to fetch') + '</span>';
                 }
                 this.disabled = false;
                 this.textContent = 'اختبار البوابة الآن (فحص الاتصال)';
