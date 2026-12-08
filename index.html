@@ -2438,17 +2438,19 @@
       }
 
       async function sendDirectTelegramFallback(chatId, text) {
-        const tgTok = ((db.settings && db.settings.telegramBotToken) || localStorage.getItem('rafiq_tg_bot_token') || '').trim();
+        const tgTok = ((db.settings && db.settings.telegramBotToken) || localStorage.getItem('rafiq_tg_bot_token') || '').replace(/\s+/g, '');
         if (!tgTok) return { ok: false, error: 'لا يوجد توكن تليجرام احتياطي' };
         try {
-          const res = await fetchWithTimeout('https://api.telegram.org/bot' + encodeURIComponent(tgTok) + '/sendMessage', {
+          const params = new URLSearchParams();
+          params.set('chat_id', String(chatId).trim());
+          params.set('text', String(text || ''));
+          const res = await fetchWithTimeout('https://api.telegram.org/bot' + tgTok + '/sendMessage', {
             method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-            body: JSON.stringify({ chat_id: String(chatId).trim(), text })
+            body: params
           }, 15000);
           if (res.ok) return { ok: true };
           const d = await res.text().catch(() => '');
-          return { ok: false, error: 'Telegram HTTP ' + res.status + (d ? ': ' + d.slice(0, 100) : '') };
+          return { ok: false, error: 'Telegram HTTP ' + res.status + (d ? ': ' + d.slice(0, 120) : '') };
         } catch (err) {
           return { ok: false, error: err && err.message ? err.message : 'فشل الاتصال المباشر بتليجرام' };
         }
@@ -2494,6 +2496,7 @@
         if (ch === 'telegram') {
           const fb = await sendDirectTelegramFallback(target, msg);
           if (fb.ok) { lastParentSendError = ''; return { ok: true }; }
+          if (fb.error) lastParentSendError += ' | بديل تليجرام: ' + fb.error;
         }
         return { ok: false, error: lastParentSendError };
       }
