@@ -2431,10 +2431,11 @@
         else stu.parentPhone = clean;
       }
 
+      let lastParentSendError = '';
       async function sendViaWhatsAppWebhook(target, msg, reportData, shareUrl, channel) {
         const hook = (db.settings && db.settings.whatsappWebhookUrl || '').trim();
-        if (!hook) return { ok: false, error: 'لم يتم إدخال رابط Webhook' };
-        if (!navigator.onLine) return { ok: false, error: 'لا يوجد اتصال بالإنترنت' };
+        if (!hook) { lastParentSendError = 'لم يتم إدخال رابط Webhook في الإعدادات'; return { ok: false, error: lastParentSendError }; }
+        if (!navigator.onLine) { lastParentSendError = 'لا يوجد اتصال بالإنترنت'; return { ok: false, error: lastParentSendError }; }
         const ch = channel || 'whatsapp';
         try {
           const res = await fetchWithTimeout(hook, {
@@ -2454,13 +2455,15 @@
               date: reportData.dateTimeDetailed,
               creator: reportData.creatorName + ' (' + reportData.creatorRole + ')'
             })
-          }, 12000);
-          if (res.ok) return { ok: true };
+          }, 20000);
+          if (res.ok) { lastParentSendError = ''; return { ok: true }; }
           let errBody = '';
           try { errBody = await res.text(); } catch (e) {}
-          return { ok: false, error: 'HTTP ' + res.status + (errBody ? ': ' + errBody.slice(0, 120) : '') };
+          lastParentSendError = 'HTTP ' + res.status + (errBody ? ': ' + errBody.slice(0, 140) : '');
+          return { ok: false, error: lastParentSendError };
         } catch (e) {
-          return { ok: false, error: (e && e.name === 'AbortError') ? 'انتهت مهلة الاتصال بالبوابة' : (e && e.message ? e.message : 'تعذر الاتصال بالبوابة') };
+          lastParentSendError = (e && e.name === 'AbortError') ? 'انتهت مهلة الاتصال بالبوابة (20 ثانية)' : (e && e.message ? e.message : 'تعذر الاتصال بالبوابة');
+          return { ok: false, error: lastParentSendError };
         }
       }
 
@@ -2843,6 +2846,17 @@
             }
           }));
 
+          el.querySelectorAll('.wa-phone-inp').forEach((inp) => inp.addEventListener('change', function () {
+            const sid = this.getAttribute('data-sid');
+            const stu = db.students.find((x) => x.id === sid);
+            const chSel = el.querySelector('.wa-channel-sel[data-sid="' + sid + '"]');
+            if (!stu) return;
+            const ch = chSel ? chSel.value : (stu.parentChannel || defaultParentChannel);
+            stu.parentChannel = ch;
+            setStudentParentContact(stu, ch, this.value.trim());
+            saveDB();
+          }));
+
           const sendAllBtn = document.getElementById('btn-send-all-parents-now');
           if (sendAllBtn) {
             sendAllBtn.addEventListener('click', async function () {
@@ -2851,16 +2865,33 @@
                 showToast('للإرسال الجماعي بنقرة واحدة يرجى إضافة رابط بوابة Webhook في الإعدادات، أو اضغط إرسال بجانب كل طالب.', true);
                 return;
               }
+              el.querySelectorAll('.wa-phone-inp').forEach((inp) => {
+                const sid = inp.getAttribute('data-sid');
+                const stu = db.students.find((x) => x.id === sid);
+                const chSel = el.querySelector('.wa-channel-sel[data-sid="' + sid + '"]');
+                if (stu) {
+                  const ch = chSel ? chSel.value : (stu.parentChannel || defaultParentChannel);
+                  stu.parentChannel = ch;
+                  if (inp.value.trim()) setStudentParentContact(stu, ch, inp.value.trim());
+                }
+              });
+              saveDB();
               this.disabled = true;
               this.textContent = 'جاري الإرسال للجميع...';
               let sentCount = 0;
+              lastParentSendError = '';
               for (const s of students) {
                 const ch = s.parentChannel || defaultParentChannel;
                 const ok = await openWhatsAppReportForStudent(s, defaultWaPeriod, db.settings.whatsappReportFormat || 'text', true, ch);
                 if (ok) sentCount++;
               }
-              showToast(sentCount > 0 ? ('تم إرسال ' + sentCount + ' تقرير لأولياء الأمور بنجاح') : 'لم يتم الإرسال؛ تأكد من تسجيل بيانات التواصل وصلاحية البوابة', sentCount === 0);
+              if (sentCount > 0) {
+                showToast('تم إرسال ' + sentCount + ' تقرير لأولياء الأمور بنجاح ✓');
+              } else {
+                showToast(lastParentSendError ? ('لم يتم الإرسال: ' + lastParentSendError) : 'لم يتم الإرسال؛ تأكد من تسجيل بيانات التواصل وصلاحية البوابة', true);
+              }
               renderParentPortal(el);
+              enhanceCardsIntoAccordions(el, activeTab);
             });
           }
         }
