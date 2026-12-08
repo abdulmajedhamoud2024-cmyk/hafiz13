@@ -106,14 +106,17 @@ function getYemenNowParts() {
   return { now, dateStr, timeStr, ym };
 }
 
-function getServerPeriodKey(freq, sendTime, parts) {
-  if (freq === 'daily') return `${parts.dateStr}@${sendTime}`;
-  if (freq === 'monthly') return `${parts.ym}@${sendTime}`;
-  const d = new Date(`${parts.dateStr}T12:00:00Z`);
-  const day = d.getUTCDay();
-  const diff = (day + 1) % 7;
-  d.setUTCDate(d.getUTCDate() - diff);
-  return `${d.toISOString().split('T')[0]}@${sendTime}`;
+function getServerPeriodKey(periodLabel, sendTime, parts) {
+  let key = parts.dateStr;
+  if (periodLabel === 'شهري') key = parts.ym;
+  else if (periodLabel === 'أسبوعي') {
+    const d = new Date(`${parts.dateStr}T12:00:00Z`);
+    const day = d.getUTCDay();
+    const diff = (day + 1) % 7;
+    d.setUTCDate(d.getUTCDate() - diff);
+    key = d.toISOString().split('T')[0];
+  }
+  return `${periodLabel}:${key}@${sendTime}`;
 }
 
 let isCronRunning = false;
@@ -132,11 +135,11 @@ async function runScheduledParentReports() {
     if (mode !== 'auto' && mode !== 'both') return;
 
     const sendTime = st.whatsappSendTime || '16:00';
-    const freq = st.whatsappFrequency || 'weekly';
+    const periodLabel = st.whatsappPeriod || 'أسبوعي';
     const parts = getYemenNowParts();
     if (parts.timeStr < sendTime) return;
 
-    const periodKey = getServerPeriodKey(freq, sendTime, parts);
+    const periodKey = getServerPeriodKey(periodLabel, sendTime, parts);
     if (st.whatsappLastAutoRun === periodKey) return;
 
     const students = Array.isArray(db.students) ? db.students : [];
@@ -144,7 +147,6 @@ async function runScheduledParentReports() {
     const revSards = Array.isArray(db.reviewSard) ? db.reviewSard : [];
     const atts = Array.isArray(db.attendance) ? db.attendance : [];
     const defaultCh = st.parentChannel || 'whatsapp';
-    const periodLabel = freq === 'daily' ? 'يومي' : (freq === 'monthly' ? 'شهري' : 'أسبوعي');
 
     let sentCount = 0;
     for (const stu of students) {
@@ -214,7 +216,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ok: true,
       serverMode: true,
-      version: '4.57',
+      version: '4.58',
       hasTelegram: !!TG_TOKEN,
       hasGemini: !!GEMINI_API_KEY,
       hasWhatsApp: !!(WA_PHONE_ID && WA_TOKEN)

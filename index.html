@@ -937,7 +937,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.57';
+      const APP_VERSION = '4.58';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1147,6 +1147,7 @@
       const PENDING_SYNC_KEY = 'rafiq_pending_offline_sync';
       let db = loadDB();
       let isSyncing = false;
+      let initialCloudSyncDone = false;
 
       function hasPendingOfflineSync() {
         try { return localStorage.getItem(PENDING_SYNC_KEY) === '1'; } catch (e) { return false; }
@@ -1430,7 +1431,7 @@
                 const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag);
                 if (checkMaintenanceLock(currentUser)) return true;
                 document.getElementById('app-shell').classList.remove('hidden');
-                if (!silent || (!modalOpen && !isTyping && activeTab !== 'settings')) {
+                if (!silent || (!modalOpen && !isTyping && activeTab !== 'settings' && activeTab !== 'ai_assistant')) {
                   renderNav();
                   renderActiveView();
                 }
@@ -1456,6 +1457,7 @@
           return false;
         } finally {
           isSyncing = false;
+          initialCloudSyncDone = true;
         }
       }
 
@@ -1695,7 +1697,7 @@
           user.fullName + ' (' + (ROLE_LABELS[user.role] || user.role) + ')';
         updateMyPresence(true);
         fetchPresenceMap();
-        setTimeout(checkWhatsAppScheduleTrigger, 1200);
+        setTimeout(checkWhatsAppScheduleTrigger, 4500);
         renderNav();
         renderActiveView();
       }
@@ -2647,9 +2649,25 @@
       }
 
       let isAutoSendingReports = false;
+      function markAutoRunCompleted(periodKey) {
+        if (!db.settings) db.settings = {};
+        db.settings.whatsappLastAutoRun = periodKey;
+        try { localStorage.setItem('rafiq_last_auto_run', periodKey); } catch (e) {}
+        saveDB();
+        const baseUrl = getFirebaseUrl();
+        if (baseUrl && navigator.onLine) {
+          fetch(baseUrl + '/rafiq_db/settings/whatsappLastAutoRun.json', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(periodKey)
+          }).catch(() => {});
+        }
+      }
+
       async function checkWhatsAppScheduleTrigger() {
         if (isAutoSendingReports) return;
         if (!currentUser || currentUser.role !== 'general_manager') return;
+        if (getFirebaseUrl() && navigator.onLine && !initialCloudSyncDone) return;
         if (!db.settings || !db.settings.whatsappReportsEnabled) return;
         const sendMode = db.settings.parentSendMode || 'both';
         if (sendMode === 'manual') return;
@@ -2657,7 +2675,9 @@
         const periodLabel = db.settings.whatsappPeriod || 'أسبوعي';
         const nowHHMM = new Date().toTimeString().slice(0, 5);
         const periodKey = periodLabel + ':' + getCurrentPeriodScheduleKey(periodLabel) + '@' + sendTime;
-        if (nowHHMM >= sendTime && db.settings.whatsappLastAutoRun !== periodKey) {
+        const localLast = localStorage.getItem('rafiq_last_auto_run') || '';
+        if (db.settings.whatsappLastAutoRun === periodKey || localLast === periodKey) return;
+        if (nowHHMM >= sendTime) {
           const readyStu = (db.students || []).filter((s) => {
             const ch = s.parentChannel || db.settings.parentChannel || 'whatsapp';
             const contact = getStudentParentContact(s, ch);
@@ -2676,8 +2696,7 @@
                 if (ok) okCount++;
               }
               if (okCount > 0) {
-                db.settings.whatsappLastAutoRun = periodKey;
-                saveDB();
+                markAutoRunCompleted(periodKey);
                 showToast('تم إرسال ' + okCount + ' تقرير تلقائياً لأولياء الأمور عبر البوابة ✓');
                 if (activeTab === 'parent_portal') renderActiveView();
                 return;
@@ -2687,8 +2706,7 @@
                 return;
               }
             }
-            db.settings.whatsappLastAutoRun = periodKey;
-            saveDB();
+            markAutoRunCompleted(periodKey);
             openModal(`
               <h3 style="color:var(--emerald); margin-bottom:10px;">موعد إرسال تقارير أولياء الأمور (${escapeHtml(periodLabel)})</h3>
               <p style="font-size:0.88rem; color:var(--text-muted); margin-bottom:12px;">حان وقت الإرسال المحدد (${escapeHtml(sendTime)}). اضغط على إرسال لفتح وسيلة التواصل برسالة التقرير المفصلة الجاهزة لكل ولي أمر:</p>
@@ -7192,14 +7210,23 @@
         return 'rafiq_ai_chat_' + (currentUser ? currentUser.id : 'guest');
       }
       function loadAIChatHistory() {
+        const uid = currentUser ? currentUser.id : 'guest';
+        const dbArr = (db.aiChats && Array.isArray(db.aiChats[uid])) ? db.aiChats[uid] : [];
         try {
           const raw = localStorage.getItem(getAIChatStorageKey());
-          const arr = raw ? JSON.parse(raw) : [];
-          return Array.isArray(arr) ? arr : [];
-        } catch (e) { return []; }
+          const localArr = raw ? JSON.parse(raw) : [];
+          if (Array.isArray(localArr) && localArr.length >= dbArr.length) return localArr;
+        } catch (e) {}
+        return dbArr;
       }
       function saveAIChatHistory(arr) {
-        try { localStorage.setItem(getAIChatStorageKey(), JSON.stringify((arr || []).slice(-60))); } catch (e) {}
+        const clean = (arr || []).slice(-60);
+        try { localStorage.setItem(getAIChatStorageKey(), JSON.stringify(clean)); } catch (e) {}
+        if (currentUser) {
+          if (!db.aiChats || typeof db.aiChats !== 'object') db.aiChats = {};
+          db.aiChats[currentUser.id] = clean;
+          saveDB();
+        }
       }
 
       async function callGeminiAPI(promptText, systemContext, historyList) {
@@ -7888,6 +7915,11 @@
                 localStorage.setItem('rafiq_tg_bot_token', db.settings.telegramBotToken);
               }
               db.settings.whatsappLastAutoRun = '';
+              try { localStorage.removeItem('rafiq_last_auto_run'); } catch (e) {}
+              const fbBase = getFirebaseUrl();
+              if (fbBase && navigator.onLine) {
+                fetch(fbBase + '/rafiq_db/settings/whatsappLastAutoRun.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify('') }).catch(() => {});
+              }
               saveDB();
               logOperation(enabled ? 'تحديث إعدادات مراسلة أولياء الأمور' : 'تعطيل مراسلة أولياء الأمور', getParentChannelLabel(db.settings.parentChannel) + ' - ' + db.settings.parentSendMode + ' - ' + db.settings.whatsappPeriod + ' ' + db.settings.whatsappSendTime);
               showToast(enabled ? 'تم حفظ وتفعيل إعدادات مراسلة أولياء الأمور (' + getParentChannelLabel(db.settings.parentChannel) + ')' : 'تم تعطيل ميزة مراسلة أولياء الأمور');
