@@ -346,7 +346,7 @@
     }
     .perm-item { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
 
-    #toast-container { position: fixed; bottom: 24px; left: 24px; z-index: 100; display: flex; flex-direction: column; gap: 10px; }
+    #toast-container { position: fixed; bottom: 24px; left: 24px; z-index: 1100; display: flex; flex-direction: column; gap: 10px; }
     .toast {
       background: var(--emerald-dark);
       color: var(--gold-light);
@@ -368,7 +368,7 @@
       align-items: center;
       justify-content: center;
       padding: 20px;
-      z-index: 90;
+      z-index: 1000;
     }
     .modal-box {
       background: var(--surface);
@@ -426,13 +426,37 @@
     .dash-group-tab.active { background: var(--emerald); color: #fff; border-color: var(--emerald); }
     .compact-act-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 0.83rem; }
     .compact-act-row:last-child { border-bottom: none; }
+    .btn { white-space: nowrap; }
+    .acc-toolbar { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    details.acc-details { width: 100%; }
+    details.acc-details > summary.acc-summary {
+      list-style: none; cursor: pointer; display: flex; justify-content: space-between;
+      align-items: center; gap: 10px; flex-wrap: wrap; user-select: none;
+    }
+    details.acc-details > summary.acc-summary::-webkit-details-marker { display: none; }
+    .acc-chevron {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 26px; height: 26px; border-radius: 8px; background: #E8F5EF;
+      color: var(--emerald); font-weight: 800; font-size: 0.85rem; transition: transform 0.2s ease; flex-shrink: 0;
+    }
+    details.acc-details[open] > summary.acc-summary .acc-chevron { transform: rotate(180deg); }
+    details.acc-details[open] > summary.acc-summary { border-bottom: 1.5px solid var(--ivory); padding-bottom: 10px; margin-bottom: 12px; }
+    details.inline-mini-acc summary { cursor: pointer; color: var(--emerald); font-weight: 700; font-size: 0.84rem; }
     @media (max-width: 768px) {
-      .content-wrap { padding-bottom: 76px; }
+      html { scroll-padding-top: 76px; scroll-padding-bottom: 110px; }
+      .content-wrap { padding-bottom: calc(112px + env(safe-area-inset-bottom, 16px)) !important; }
+      #view-container { margin-bottom: 24px; }
+      #toast-container { bottom: 86px; left: 12px; right: 12px; align-items: center; }
+      .modal-backdrop { padding-bottom: 84px; }
+      .table-responsive { -webkit-overflow-scrolling: touch; }
+      .table-responsive table { min-width: 640px; font-size: 0.84rem; }
+      .table-responsive th, .table-responsive td { padding: 8px 10px; }
       .mobile-bottom-nav {
-        position: fixed; bottom: 0; left: 0; right: 0; z-index: 900;
+        position: fixed; bottom: 0; left: 0; right: 0; z-index: 800;
         display: flex; justify-content: space-around; align-items: center;
         background: #fff; border-top: 1.5px solid var(--border);
-        padding: 6px 4px; box-shadow: 0 -4px 14px rgba(0,0,0,0.06);
+        padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+        box-shadow: 0 -4px 14px rgba(0,0,0,0.06);
       }
       .mobile-bottom-btn {
         display: flex; flex-direction: column; align-items: center; gap: 2px;
@@ -2018,9 +2042,78 @@
         else if (activeTab === 'audit') renderAuditLog(el);
         else if (activeTab === 'updates') renderUpdates(el);
         else if (activeTab === 'settings') renderSettings(el);
+          enhanceCardsIntoAccordions(el, activeTab);
         } catch (err) {
           console.error('Render error in tab', activeTab, err);
           el.innerHTML = `<div class="card"><p style="color:#C0392B; font-weight:700;">تعذر عرض هذا القسم: ${escapeHtml(err && err.message ? err.message : 'خطأ غير متوقع')}</p></div>`;
+        }
+      }
+
+      const accordionState = {};
+      function enhanceCardsIntoAccordions(rootEl, tabKey) {
+        if (!rootEl) return;
+        const cards = Array.from(rootEl.querySelectorAll('.card')).filter((c) => {
+          if (c.classList.contains('no-collapse') || c.classList.contains('kpi-card') || c.dataset.accEnhanced === '1') return false;
+          if (c.closest('#comp-print-area') || c.closest('.no-collapse')) return false;
+          const hdr = c.querySelector(':scope > .card-header');
+          const title = hdr && hdr.querySelector('.card-title');
+          return !!(hdr && title);
+        });
+        if (!cards.length) return;
+        cards.forEach((card, idx) => {
+          card.dataset.accEnhanced = '1';
+          const hdr = card.querySelector(':scope > .card-header');
+          const titleEl = hdr.querySelector('.card-title');
+          const titleText = (titleEl.textContent || '').trim();
+          const stateKey = (tabKey || 'view') + ':' + titleText;
+          const details = document.createElement('details');
+          details.className = 'acc-details';
+          const defaultOpen = cards.length === 1 ? true : (idx === 0);
+          details.open = Object.prototype.hasOwnProperty.call(accordionState, stateKey) ? accordionState[stateKey] : defaultOpen;
+
+          const summary = document.createElement('summary');
+          summary.className = 'acc-summary';
+          hdr.style.marginBottom = '0';
+          hdr.style.paddingBottom = '0';
+          hdr.style.borderBottom = 'none';
+          hdr.style.flex = '1';
+          summary.appendChild(hdr);
+          const chev = document.createElement('span');
+          chev.className = 'acc-chevron no-print';
+          chev.textContent = '▾';
+          summary.appendChild(chev);
+          details.appendChild(summary);
+
+          const body = document.createElement('div');
+          body.className = 'acc-body';
+          while (card.firstChild) {
+            body.appendChild(card.firstChild);
+          }
+          details.appendChild(body);
+          card.appendChild(details);
+
+          hdr.querySelectorAll('button, select, input, a').forEach((ctrl) => {
+            ctrl.addEventListener('click', (ev) => ev.stopPropagation());
+          });
+          details.addEventListener('toggle', () => {
+            accordionState[stateKey] = details.open;
+          });
+        });
+
+        if (cards.length >= 2 && !rootEl.querySelector(':scope > .acc-toolbar')) {
+          const bar = document.createElement('div');
+          bar.className = 'acc-toolbar no-print';
+          bar.innerHTML = `
+            <button type="button" class="btn btn-outline btn-sm acc-expand-all">توسيع كل القوائم ▾</button>
+            <button type="button" class="btn btn-outline btn-sm acc-collapse-all">طي كل القوائم ▴</button>
+          `;
+          bar.querySelector('.acc-expand-all').addEventListener('click', () => {
+            rootEl.querySelectorAll('details.acc-details').forEach((d) => { d.open = true; });
+          });
+          bar.querySelector('.acc-collapse-all').addEventListener('click', () => {
+            rootEl.querySelectorAll('details.acc-details').forEach((d) => { d.open = false; });
+          });
+          rootEl.insertBefore(bar, rootEl.firstChild);
         }
       }
 
