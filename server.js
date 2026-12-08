@@ -50,18 +50,36 @@ function readJsonBody(req) {
   });
 }
 
+function isLikelyYemeniPhone(val) {
+  const clean = String(val || '').replace(/[\s\-()]/g, '');
+  return /^(00967|967|\+967|0)?7[01378]\d{7}$/.test(clean);
+}
+
 async function sendTelegramMessage(chatId, text, overrideToken) {
   const tok = (overrideToken || TG_TOKEN || '').replace(/\s+/g, '');
   if (!tok) return { ok: false, error: 'TG_TOKEN غير مضبوط في الخادم' };
+  const target = String(chatId || '').trim();
+  if (isLikelyYemeniPhone(target)) {
+    return {
+      ok: false,
+      code: 'PHONE_NOT_CHAT_ID',
+      error: 'رقم الهاتف (' + target + ') لا يقبل الإرسال الآلي في تليجرام إلا بعد أن يضغط ولي الأمر /start في البوت'
+    };
+  }
   const params = new URLSearchParams();
-  params.set('chat_id', String(chatId || '').trim());
+  params.set('chat_id', target);
   params.set('text', String(text || ''));
   const r = await fetch(`https://api.telegram.org/bot${tok}/sendMessage`, {
     method: 'POST',
     body: params
   });
   const body = await r.text();
-  if (!r.ok) return { ok: false, error: `Telegram HTTP ${r.status}: ${body.slice(0, 140)}` };
+  if (!r.ok) {
+    if (body.includes('chat not found')) {
+      return { ok: false, code: 'CHAT_NOT_FOUND', error: 'لم يبدأ ولي الأمر محادثة مع البوت بعد (chat not found)' };
+    }
+    return { ok: false, error: `Telegram HTTP ${r.status}: ${body.slice(0, 140)}` };
+  }
   return { ok: true, result: body };
 }
 
@@ -211,6 +229,40 @@ const server = http.createServer(async (req, res) => {
   }
 
   const reqPath = (req.url || '/').split('?')[0];
+
+  if ((req.method === 'GET' || req.method === 'POST') && reqPath === '/api/telegram-sync') {
+    try {
+      let body = {};
+      if (req.method === 'POST') body = await readJsonBody(req).catch(() => ({}));
+      const tok = ((body && body.telegramToken) || TG_TOKEN || '').replace(/\s+/g, '');
+      if (!tok) return sendJson(res, 400, { ok: false, error: 'TG_TOKEN غير مضبوط في الخادم' });
+      const meRes = await fetch(`https://api.telegram.org/bot${tok}/getMe`);
+      const meData = await meRes.json().catch(() => ({}));
+      const botUsername = (meData && meData.ok && meData.result && meData.result.username) ? meData.result.username : '';
+      const upRes = await fetch(`https://api.telegram.org/bot${tok}/getUpdates?limit=100`);
+      const upData = await upRes.json().catch(() => ({}));
+      if (!upRes.ok || !upData.ok) {
+        return sendJson(res, 400, { ok: false, error: (upData && upData.description) || 'تعذر جلب تحديثات البوت' });
+      }
+      const links = [];
+      (upData.result || []).forEach((u) => {
+        const msg = u.message || u.edited_message;
+        if (!msg || !msg.chat || !msg.chat.id) return;
+        const txt = String(msg.text || '').trim();
+        const m = txt.match(/\/start\s+([A-Za-z0-9_-]+)/i);
+        links.push({
+          chatId: String(msg.chat.id),
+          username: msg.chat.username ? '@' + msg.chat.username : '',
+          fullName: [msg.chat.first_name, msg.chat.last_name].filter(Boolean).join(' ').trim(),
+          studentId: m ? m[1].toUpperCase() : '',
+          text: txt
+        });
+      });
+      return sendJson(res, 200, { ok: true, botUsername, links });
+    } catch (e) {
+      return sendJson(res, 500, { ok: false, error: e.message });
+    }
+  }
 
   if (req.method === 'GET' && reqPath === '/api/health') {
     return sendJson(res, 200, {

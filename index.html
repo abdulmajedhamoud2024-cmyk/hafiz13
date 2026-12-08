@@ -950,7 +950,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.61';
+      const APP_VERSION = '4.63';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2792,6 +2792,108 @@
         window.location.assign(url);
       }
 
+      function isYemeniPhoneInput(val) {
+        const clean = String(val || '').replace(/[\s\-()]/g, '');
+        return /^(00967|967|\+967|0)?7[01378]\d{7}$/.test(clean);
+      }
+
+      function getTelegramBotInviteUrl(studentId) {
+        const botUser = ((db.settings && db.settings.telegramBotUsername) || 'rafiq_alhafiz_taiz_bot').replace(/^@+/, '').trim();
+        return 'https://t.me/' + encodeURIComponent(botUser) + '?start=' + encodeURIComponent(studentId || '');
+      }
+
+      async function syncTelegramParentsFromBot(silent) {
+        const tgTokLocal = ((db.settings && db.settings.telegramBotToken) || localStorage.getItem('rafiq_tg_bot_token') || '').trim();
+        let data = null;
+        try {
+          if (serverStatus && serverStatus.serverMode) {
+            const r = await fetchWithTimeout('/api/telegram-sync', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ telegramToken: tgTokLocal })
+            }, 12000);
+            data = await r.json().catch(() => null);
+          } else if (tgTokLocal) {
+            const upRes = await fetchWithTimeout('https://api.telegram.org/bot' + encodeURIComponent(tgTokLocal) + '/getUpdates?limit=100', {}, 12000);
+            const upData = await upRes.json().catch(() => ({}));
+            if (upData && upData.ok) {
+              const links = [];
+              (upData.result || []).forEach((u) => {
+                const msg = u.message || u.edited_message;
+                if (!msg || !msg.chat || !msg.chat.id) return;
+                const txt = String(msg.text || '').trim();
+                const m = txt.match(/\/start\s+([A-Za-z0-9_-]+)/i);
+                links.push({
+                  chatId: String(msg.chat.id),
+                  username: msg.chat.username ? '@' + msg.chat.username : '',
+                  studentId: m ? m[1].toUpperCase() : ''
+                });
+              });
+              data = { ok: true, links };
+            }
+          }
+        } catch (e) {}
+        if (!data || !data.ok) {
+          if (!silent) showToast((data && data.error) || 'تعذر مزامنة البوت — تأكد من TG_TOKEN', true);
+          return 0;
+        }
+        if (data.botUsername) {
+          if (!db.settings) db.settings = {};
+          db.settings.telegramBotUsername = data.botUsername;
+        }
+        let linked = 0;
+        (data.links || []).forEach((lk) => {
+          if (!lk.chatId) return;
+          let stu = null;
+          if (lk.studentId) stu = (db.students || []).find((s) => s.id.toUpperCase() === lk.studentId);
+          if (!stu && lk.username) {
+            stu = (db.students || []).find((s) => (s.parentTelegram || '').toLowerCase() === lk.username.toLowerCase());
+          }
+          if (stu && stu.parentTelegram !== lk.chatId) {
+            stu.parentTelegram = lk.chatId;
+            stu.parentChannel = 'telegram';
+            linked += 1;
+          }
+        });
+        if (linked > 0 || data.botUsername) saveDB();
+        if (!silent) {
+          showToast(linked > 0 ? ('تم ربط ' + linked + ' ولي أمر تلقائياً من بوت تليجرام!') : 'تم فحص البوت — لم تصل رسائل /start جديدة بعد');
+        }
+        return linked;
+      }
+
+      function showTelegramFallbackModal(stu, target, msg) {
+        try { navigator.clipboard && navigator.clipboard.writeText(msg); } catch (e) {}
+        const inviteUrl = getTelegramBotInviteUrl(stu.id);
+        let directUrl = '';
+        if (target.startsWith('@') || /[a-zA-Z]/.test(target)) {
+          const uname = target.replace(/^@+/, '').replace(/^https?:\/\/t\.me\//i, '');
+          directUrl = 'https://t.me/' + encodeURIComponent(uname);
+        } else {
+          const tgPhone = normalizeWhatsAppPhone(target);
+          if (tgPhone) directUrl = 'https://t.me/+' + tgPhone;
+        }
+        openModal(`
+          <h3 style="color:var(--emerald); margin-bottom:10px;">تنبيه تليجرام: يلزم تفعيل البوت لولي الأمر</h3>
+          <p style="font-size:0.9rem; color:var(--text-muted); line-height:1.65; margin-bottom:12px;">
+            سياسة تليجرام تمنع البوت من مراسلة أي رقم هاتف أو حساب مباشرة قبل أن يضغط ولي الأمر <strong>بدء (/start)</strong> في البوت مرة واحدة فقط.
+            <br><strong>تم نسخ نص التقرير لحافظة هاتفك الآن</strong> — اختر إحدى الطريقتين:
+          </p>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            ${directUrl ? `<a href="${directUrl}" target="_blank" rel="noopener" class="btn btn-primary" style="text-align:center;">1. فتح محادثة تليجرام مباشرة (ولصق التقرير)</a>` : ''}
+            <button type="button" id="tg-copy-invite" class="btn btn-gold">2. نسخ رابط تفعيل البوت التلقائي وإرساله لولي الأمر</button>
+            <input type="text" readonly class="form-control" value="${escapeHtml(inviteUrl)}" style="direction:ltr; font-size:0.8rem;" />
+            <button type="button" id="tg-fb-close" class="btn btn-outline">إغلاق</button>
+          </div>
+        `);
+        document.getElementById('tg-copy-invite').addEventListener('click', () => {
+          const inviteMsg = 'السلام عليكم ولي أمر الطالب (' + stu.fullName + ')، يرجى الضغط على الرابط التالي ثم الضغط على (بدء / Start) لتصلكم تقارير ابنكم تلقائياً عبر تليجرام:\n' + inviteUrl;
+          try { navigator.clipboard && navigator.clipboard.writeText(inviteMsg); } catch (e) {}
+          showToast('تم نسخ رسالة التفعيل والرابط لولي الأمر');
+        });
+        document.getElementById('tg-fb-close').addEventListener('click', closeModal);
+      }
+
       async function openWhatsAppReportForStudent(stu, periodLabel, formatType, silentAuto, channelOverride) {
         const channel = channelOverride || (stu && stu.parentChannel) || (db.settings && db.settings.parentChannel) || 'whatsapp';
         const chLabel = getParentChannelLabel(channel);
@@ -2822,8 +2924,11 @@
         const shareUrl = publishParentReportToCloud(reportData, fmt);
         const msg = buildDetailedWhatsAppReport(stu, period, shareUrl);
 
+        const isTgPhone = (channel === 'telegram' && isYemeniPhoneInput(target));
         const hookUrl = (db.settings && db.settings.whatsappWebhookUrl || '').trim();
-        if (hookUrl) {
+        const canServerSend = !!(serverStatus && serverStatus.serverMode);
+
+        if ((hookUrl || canServerSend) && !isTgPhone) {
           const hookRes = await sendViaWhatsAppWebhook(target, msg, reportData, shareUrl, channel);
           if (hookRes && hookRes.ok) {
             stu.lastWhatsappSent = new Date().toISOString().split('T')[0] + ' ' + new Date().toTimeString().slice(0, 5) + ' (' + chLabel + ' تلقائي)';
@@ -2833,17 +2938,18 @@
             return true;
           }
           if (silentAuto) return false;
-          const isNumericChatId = (channel === 'telegram' && /^\d{6,14}$/.test(target) && !target.startsWith('967') && !target.startsWith('00'));
-          if (isNumericChatId) {
-            showToast('فشل الإرسال عبر البوابة: ' + ((hookRes && hookRes.error) || 'تأكد من TG_TOKEN والرابط'), true);
+          if (channel === 'telegram' && hookRes && hookRes.error && (hookRes.error.includes('chat not found') || hookRes.error.includes('PHONE_NOT_CHAT_ID') || hookRes.error.includes('لم يبدأ'))) {
+            showTelegramFallbackModal(stu, target, msg);
             return false;
-          }
-          if (hookRes && hookRes.error) {
-            showToast('تعذر الإرسال الصامت (' + hookRes.error + ')، جاري الفتح يدوياً...', true);
           }
         }
 
         if (silentAuto) return false;
+
+        if (isTgPhone) {
+          showTelegramFallbackModal(stu, target, msg);
+          return false;
+        }
 
         let url = '';
         if (channel === 'whatsapp') {
@@ -2854,7 +2960,7 @@
             try { navigator.clipboard && navigator.clipboard.writeText(msg); } catch (e) {}
             url = 'https://t.me/' + encodeURIComponent(uname);
           } else if (/^\d{6,14}$/.test(target) && !target.startsWith('967') && !target.startsWith('00')) {
-            showToast('الرقم المدخل (Chat ID) يعمل عبر رابط Webhook فقط؛ أضف رابط البوابة في الإعدادات.', true);
+            showToast('الرقم المدخل (Chat ID) يعمل عبر البوابة/الخادم؛ تأكد من ضبط TG_TOKEN.', true);
             return false;
           } else {
             const tgPhone = normalizeWhatsAppPhone(target);
@@ -2864,16 +2970,17 @@
         } else if (channel === 'messenger') {
           const mUser = target.replace(/^@+/, '').replace(/^https?:\/\/(www\.)?(m\.me|messenger\.com\/t|facebook\.com)\//i, '').replace(/\/+$/, '');
           try { navigator.clipboard && navigator.clipboard.writeText(msg); } catch (e) {}
-          url = 'https://m.me/' + encodeURIComponent(mUser) + '?text=' + encodeURIComponent(msg);
+          url = 'https://m.me/' + encodeURIComponent(mUser);
         }
-
+        if (url) launchExternalWhatsAppUrl(url);
         stu.lastWhatsappSent = new Date().toISOString().split('T')[0] + ' ' + new Date().toTimeString().slice(0, 5) + ' (' + chLabel + ' يدوي)';
         saveDB();
-        logOperation('إرسال تقرير ' + chLabel + ' يدوي لولي الأمر', stu.fullName + ' (' + target + ' - ' + fmt + ')');
+        logOperation('إرسال تقرير ' + chLabel + ' لولي الأمر', stu.fullName + ' (' + target + ')');
         if (channel !== 'whatsapp') {
-          showToast('تم نسخ نص التقرير وفتح ' + chLabel + ' للإرسال');
+          showToast('تم نسخ التقرير وفتح ' + chLabel + ' — قم باللصق والإرسال', false);
+        } else {
+          showToast('تم فتح واتساب لإرسال تقرير ' + stu.fullName);
         }
-        launchExternalWhatsAppUrl(url);
         return true;
       }
 
@@ -3007,6 +3114,7 @@
               <div class="card-title">قائمة أولياء الأمور — المراسلة والتقارير</div>
               <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                 <span class="badge badge-success">مفعلة • ${escapeHtml(sendModeLabel)} • ${escapeHtml(defaultWaPeriod)} • ${escapeHtml(defaultWaTime)}</span>
+                <button type="button" id="btn-sync-tg-parents" class="btn btn-gold btn-sm">🔄 مزامنة معرفات تليجرام</button>
                 ${defaultSendMode !== 'auto' ? `<button type="button" id="btn-send-all-parents-now" class="btn btn-primary btn-sm">إرسال للجميع الآن (يدوي)</button>` : ''}
               </div>
             </div>
@@ -3158,6 +3266,15 @@
                 tr.style.display = (!val || currentGrp === val) ? '' : 'none';
               }
             });
+          });
+        }
+        const btnSyncTg = document.getElementById('btn-sync-tg-parents');
+        if (btnSyncTg) {
+          btnSyncTg.addEventListener('click', async () => {
+            btnSyncTg.disabled = true;
+            const n = await syncTelegramParentsFromBot(false);
+            btnSyncTg.disabled = false;
+            if (n > 0) renderParentPortal(el);
           });
         }
         if (!isParentUser && waEnabled) {
@@ -8716,9 +8833,9 @@
               </form>
               <div id="gh-conn-status" style="margin-bottom:12px; font-size:0.86rem;"></div>
               <div style="border-top:1px solid var(--border); padding-top:12px;">
-                <label class="form-label">رفع ملفات التحديث مباشرة إلى المستودع (مثل: <code>index.html</code> و <code>service-worker.js</code>):</label>
+                <label class="form-label">رفع ملف التحديث (<code>.zip</code> مباشرة دون فك ضغط) أو الملفات (<code>index.html</code> و <code>service-worker.js</code> و <code>server.js</code>):</label>
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                  <input type="file" id="gh-upload-files" class="form-control" multiple style="flex:1; min-width:220px;" />
+                  <input type="file" id="gh-upload-files" class="form-control" multiple accept=".zip,.html,.js,.json,.png,.md,.yaml" style="flex:1; min-width:220px;" />
                   <button type="button" id="gh-push-files-btn" class="btn btn-gold">نشر التحديث إلى GitHub الآن ↻</button>
                 </div>
                 <div id="gh-push-log" style="margin-top:8px; font-size:0.84rem;"></div>
@@ -9111,36 +9228,121 @@
               document.getElementById('gh-token').value = '';
               document.getElementById('gh-conn-status').innerHTML = '<span style="color:var(--text-muted);">تم مسح رمز الوصول من هذا الجهاز.</span>';
             });
+            function normalizeRepoFileName(rawName) {
+              const base = String(rawName || '').split('/').pop().trim();
+              return base.replace(/\s*\(\d+\)(?=\.[^.]+$)/, '');
+            }
+
+            function uint8ToBase64(bytes) {
+              let binary = '';
+              const chunk = 0x8000;
+              for (let i = 0; i < bytes.length; i += chunk) {
+                binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+              }
+              return btoa(binary);
+            }
+
+            async function extractZipEntries(zipFile) {
+              const buf = await zipFile.arrayBuffer();
+              const view = new DataView(buf);
+              const bytes = new Uint8Array(buf);
+              let eocd = -1;
+              for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
+                if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+              }
+              if (eocd < 0) throw new Error('ملف ZIP غير صالح');
+              const totalEntries = view.getUint16(eocd + 10, true);
+              let cdOffset = view.getUint32(eocd + 16, true);
+              const decoder = new TextDecoder('utf-8');
+              const out = [];
+              for (let idx = 0; idx < totalEntries; idx++) {
+                if (view.getUint32(cdOffset, true) !== 0x02014b50) break;
+                const method = view.getUint16(cdOffset + 10, true);
+                const compSize = view.getUint32(cdOffset + 20, true);
+                const nameLen = view.getUint16(cdOffset + 28, true);
+                const extraLen = view.getUint16(cdOffset + 30, true);
+                const commentLen = view.getUint16(cdOffset + 32, true);
+                const localOffset = view.getUint32(cdOffset + 42, true);
+                const entryName = decoder.decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+                cdOffset += 46 + nameLen + extraLen + commentLen;
+                if (entryName.endsWith('/')) continue;
+                const lNameLen = view.getUint16(localOffset + 26, true);
+                const lExtraLen = view.getUint16(localOffset + 28, true);
+                const dataStart = localOffset + 30 + lNameLen + lExtraLen;
+                const compData = bytes.subarray(dataStart, dataStart + compSize);
+                let plainBytes;
+                if (method === 0) {
+                  plainBytes = compData;
+                } else if (method === 8) {
+                  if (typeof DecompressionStream === 'undefined') {
+                    throw new Error('متصفحك لا يدعم فك ضغط ZIP التلقائي — يرجى فك الضغط ورفع الملفات مباشرة');
+                  }
+                  const ds = new DecompressionStream('deflate-raw');
+                  const decompStream = new Response(compData).body.pipeThrough(ds);
+                  plainBytes = new Uint8Array(await new Response(decompStream).arrayBuffer());
+                } else {
+                  continue;
+                }
+                out.push({ name: normalizeRepoFileName(entryName), base64: uint8ToBase64(plainBytes) });
+              }
+              return out;
+            }
+
             document.getElementById('gh-push-files-btn').addEventListener('click', async function () {
-              const owner = localStorage.getItem('rafiq_gh_owner') || document.getElementById('gh-owner').value.trim();
-              const repo = localStorage.getItem('rafiq_gh_repo') || document.getElementById('gh-repo').value.trim();
-              const branch = localStorage.getItem('rafiq_gh_branch') || document.getElementById('gh-branch').value.trim() || 'main';
-              const token = localStorage.getItem('rafiq_gh_token') || document.getElementById('gh-token').value.trim();
-              const files = Array.from(document.getElementById('gh-upload-files').files || []);
+              const owner = (document.getElementById('gh-owner').value.trim() || localStorage.getItem('rafiq_gh_owner') || '');
+              const repo = (document.getElementById('gh-repo').value.trim() || localStorage.getItem('rafiq_gh_repo') || '');
+              const branch = (document.getElementById('gh-branch').value.trim() || localStorage.getItem('rafiq_gh_branch') || 'main');
+              const token = (document.getElementById('gh-token').value.trim() || localStorage.getItem('rafiq_gh_token') || '');
+              const selectedFiles = Array.from(document.getElementById('gh-upload-files').files || []);
               const logEl = document.getElementById('gh-push-log');
               if (!owner || !repo || !token) { showToast('يرجى حفظ بيانات الربط والرمز أولاً', true); return; }
-              if (!files.length) { showToast('يرجى اختيار ملف التحديث أولاً (مثل index.html)', true); return; }
+              if (!selectedFiles.length) { showToast('يرجى اختيار ملف التحديث (.zip أو index.html)', true); return; }
+
               this.disabled = true;
-              this.textContent = 'جاري الرفع إلى GitHub...';
+              this.textContent = 'جاري تجهيز الملفات...';
+              const uploadQueue = [];
               const logs = [];
-              for (const file of files) {
+
+              try {
+                for (const file of selectedFiles) {
+                  if (file.name.toLowerCase().endsWith('.zip')) {
+                    logEl.innerHTML = '<div style="color:var(--emerald);">جاري فك ضغط ' + escapeHtml(file.name) + ' داخل التطبيق...</div>';
+                    const extracted = await extractZipEntries(file);
+                    extracted.forEach((entry) => uploadQueue.push(entry));
+                  } else {
+                    const base64Content = await new Promise((resolve, reject) => {
+                      const reader = new FileReader();
+                      reader.onload = (ev) => {
+                        const resStr = String(ev.target.result || '');
+                        const idx = resStr.indexOf('base64,');
+                        resolve(idx >= 0 ? resStr.slice(idx + 7) : '');
+                      };
+                      reader.onerror = reject;
+                      reader.readAsDataURL(file);
+                    });
+                    uploadQueue.push({ name: normalizeRepoFileName(file.name), base64: base64Content });
+                  }
+                }
+              } catch (prepErr) {
+                logEl.innerHTML = `<div style="color:var(--danger); font-weight:700;">✗ ${escapeHtml(prepErr && prepErr.message ? prepErr.message : 'تعذر قراءة الملف')}</div>`;
+                this.disabled = false;
+                this.textContent = 'نشر التحديث إلى GitHub الآن ↻';
+                return;
+              }
+
+              let okCount = 0;
+              for (let i = 0; i < uploadQueue.length; i++) {
+                const item = uploadQueue[i];
+                this.textContent = `جاري الرفع (${i + 1}/${uploadQueue.length})...`;
+                logEl.innerHTML = logs.join('') + `<div style="color:#8A6212;">⏳ جاري رفع ${escapeHtml(item.name)} (${i + 1} من ${uploadQueue.length})...</div>`;
                 try {
-                  const base64Content = await new Promise((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onload = (ev) => {
-                      const resStr = String(ev.target.result || '');
-                      const idx = resStr.indexOf('base64,');
-                      resolve(idx >= 0 ? resStr.slice(idx + 7) : '');
-                    };
-                    reader.onerror = reject;
-                    reader.readAsDataURL(file);
-                  });
-                  const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeURIComponent(file.name)}`;
+                  const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeURIComponent(item.name)}`;
                   let sha = '';
                   try {
-                    const getRes = await fetchWithTimeout(apiUrl + '?ref=' + encodeURIComponent(branch), {
+                    const getRes = await fetchWithTimeout(apiUrl + '?ref=' + encodeURIComponent(branch) + '&_t=' + Date.now(), {
+                      cache: 'no-store',
                       headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' }
-                    }, 12000);
+                    }, 20000);
                     if (getRes.ok) {
                       const meta = await getRes.json();
                       sha = meta && meta.sha ? meta.sha : '';
@@ -9148,32 +9350,34 @@
                   } catch (e2) {}
                   const putRes = await fetchWithTimeout(apiUrl, {
                     method: 'PUT',
+                    cache: 'no-store',
                     headers: {
                       'Authorization': 'Bearer ' + token,
                       'Accept': 'application/vnd.github+json',
                       'Content-Type': 'application/json'
                     },
                     body: JSON.stringify({
-                      message: 'تحديث ' + file.name + ' من داخل رفيق الحافظ V4',
-                      content: base64Content,
+                      message: 'تحديث ' + item.name + ' من داخل رفيق الحافظ V4',
+                      content: item.base64,
                       branch: branch,
                       ...(sha ? { sha } : {})
                     })
-                  }, 30000);
+                  }, 120000);
                   if (putRes.ok) {
-                    logs.push(`<div style="color:var(--emerald); font-weight:700;">✓ تم نشر ${escapeHtml(file.name)} بنجاح</div>`);
+                    okCount += 1;
+                    logs.push(`<div style="color:var(--emerald); font-weight:700;">✓ تم نشر ${escapeHtml(item.name)} بنجاح</div>`);
                   } else {
                     const errTxt = await putRes.text();
-                    logs.push(`<div style="color:var(--danger); font-weight:700;">✗ فشل رفع ${escapeHtml(file.name)} (${putRes.status}): ${escapeHtml(errTxt.slice(0, 120))}</div>`);
+                    logs.push(`<div style="color:var(--danger); font-weight:700;">✗ فشل رفع ${escapeHtml(item.name)} (${putRes.status}): ${escapeHtml(errTxt.slice(0, 140))}</div>`);
                   }
                 } catch (err) {
-                  logs.push(`<div style="color:var(--danger);">✗ خطأ في ${escapeHtml(file.name)}: ${escapeHtml(err && err.message ? err.message : 'خطأ')}</div>`);
+                  logs.push(`<div style="color:var(--danger);">✗ خطأ في ${escapeHtml(item.name)}: ${escapeHtml(err && err.message ? err.message : 'خطأ')}</div>`);
                 }
               }
               logEl.innerHTML = logs.join('');
               this.disabled = false;
               this.textContent = 'نشر التحديث إلى GitHub الآن ↻';
-              showToast('اكتملت عملية النشر إلى GitHub');
+              showToast(okCount === uploadQueue.length ? 'تم نشر جميع الملفات بنجاح إلى GitHub!' : 'اكتمل الرفع (' + okCount + '/' + uploadQueue.length + ')', okCount !== uploadQueue.length);
             });
           }
 
