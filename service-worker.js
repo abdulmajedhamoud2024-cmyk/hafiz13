@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rafiq-al-hafiz-v4-cache-52';
+const CACHE_NAME = 'rafiq-al-hafiz-v4-cache-53';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -9,45 +9,46 @@ const ASSETS_TO_CACHE = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE);
-    }).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE)).then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
-      );
-    }).then(() => self.clients.claim())
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  if (event.request.url.includes('firebaseio.com') || event.request.url.includes('firebasedatabase.app')) {
+  const url = event.request.url;
+  if (url.includes('firebaseio.com') || url.includes('firebasedatabase.app') || url.includes('api.telegram.org') || url.includes('workers.dev') || url.includes('googleapis.com')) {
+    return;
+  }
+  const isHtmlNav = event.request.mode === 'navigate' || url.endsWith('/') || url.includes('index.html');
+  if (isHtmlNav) {
+    event.respondWith(
+      fetch(event.request, { cache: 'no-store' }).then((networkResponse) => {
+        if (networkResponse && networkResponse.status === 200) {
+          const copy = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+        }
+        return networkResponse;
+      }).catch(() => caches.match('./index.html').then((r) => r || caches.match('./')))
+    );
     return;
   }
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
+      if (cachedResponse) return cachedResponse;
       return fetch(event.request).then((networkResponse) => {
         if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-          const responseToCache = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
+          const copy = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
         }
         return networkResponse;
-      }).catch(() => {
-        if (event.request.mode === 'navigate') {
-          return caches.match('./index.html').then((r) => r || caches.match('./'));
-        }
-      });
+      }).catch(() => caches.match('./index.html'));
     })
   );
 });

@@ -937,7 +937,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.3.0';
+      const APP_VERSION = '4.53';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2452,7 +2452,13 @@
           const d = await res.text().catch(() => '');
           return { ok: false, error: 'Telegram HTTP ' + res.status + (d ? ': ' + d.slice(0, 120) : '') };
         } catch (err) {
-          return { ok: false, error: err && err.message ? err.message : 'فشل الاتصال المباشر بتليجرام' };
+          try {
+            const qUrl = 'https://api.telegram.org/bot' + tgTok + '/sendMessage?chat_id=' + encodeURIComponent(String(chatId).trim()) + '&text=' + encodeURIComponent(String(text || ''));
+            await fetchWithTimeout(qUrl, { method: 'GET', mode: 'no-cors' }, 15000);
+            return { ok: true };
+          } catch (e2) {
+            return { ok: false, error: err && err.message ? err.message : 'فشل الاتصال المباشر بتليجرام' };
+          }
         }
       }
 
