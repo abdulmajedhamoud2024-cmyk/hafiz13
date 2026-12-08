@@ -960,6 +960,7 @@
         { key: 'use_private_messages', label: 'الرسائل الخاصة بين المستخدمين' },
         { key: 'manage_plans', label: 'إدارة الخطط (سنوية/نصفية/ربعية/شهرية/أسبوعية)' },
         { key: 'manage_competitions', label: 'إدارة المسابقات القرآنية والنتائج والشهائد' },
+        { key: 'use_ai_assistant', label: 'استخدام المساعد الذكي (Gemini AI)' },
         { key: 'whatsapp_parents', label: 'مراسلة أولياء الأمور عبر الواتساب' },
         { key: 'view_audit', label: 'عرض سجل العمليات والرقابة' },
         { key: 'manage_updates', label: 'إدارة التطوير والتحديث' },
@@ -1868,6 +1869,7 @@
           { id: 'tasks', group: 'الرئيسية والمتابعة', label: 'قائمة المهام', show: true },
           { id: 'plans', group: 'الرئيسية والمتابعة', label: 'الخطط', show: hasPerm('manage_plans') },
           { id: 'competitions', group: 'الإدارة والتوجيه', label: 'المسابقات القرآنية', show: hasPerm('manage_competitions') },
+          { id: 'ai_assistant', group: 'التطوير والإدارة العليا', label: 'المساعد الذكي (Gemini)', show: hasPerm('use_ai_assistant') },
 
           { id: 'new_mem', group: 'الحفظ والتقييم والتقارير', label: 'تسجيل الحفظ الجديد', show: true },
           { id: 'review_sard', group: 'الحفظ والتقييم والتقارير', label: 'المراجعة', show: true },
@@ -1970,6 +1972,7 @@
           tasks: 'قائمة المهام والمتابعة',
           plans: 'إدارة الخطط (سنوية / نصفية / ربعية / شهرية / أسبوعية)',
           competitions: 'المسابقات القرآنية (التسجيل • النتائج • الشهائد)',
+          ai_assistant: 'المساعد الذكي (Gemini AI)',
           centers: 'إدارة المراكز القرآنية',
           teachers: 'إدارة المعلمين والهيئة التعليمية',
           grades: 'الدرجات الشهرية والربعية',
@@ -2024,6 +2027,7 @@
         else if (activeTab === 'tasks') renderTasks(el);
         else if (activeTab === 'plans') renderPlans(el);
         else if (activeTab === 'competitions') renderCompetitions(el);
+        else if (activeTab === 'ai_assistant') renderAIAssistant(el);
         else if (activeTab === 'centers') renderCenters(el);
         else if (activeTab === 'teachers') renderTeachers(el);
         else if (activeTab === 'circles') renderCircles(el);
@@ -7070,6 +7074,203 @@
         }
       }
 
+      function getGeminiApiKey() {
+        const localKey = (localStorage.getItem('rafiq_gemini_key') || '').trim();
+        if (localKey) return localKey;
+        return (db.settings && db.settings.geminiSharedKey ? db.settings.geminiSharedKey : '').trim();
+      }
+
+      function getGeminiModel() {
+        return localStorage.getItem('rafiq_gemini_model') || (db.settings && db.settings.geminiModel) || 'gemini-2.5-flash';
+      }
+
+      async function callGeminiAPI(promptText, systemContext) {
+        const apiKey = getGeminiApiKey();
+        if (!apiKey) throw new Error('لم يتم إدخال مفتاح Gemini API بعد.');
+        const model = getGeminiModel();
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const fullPrompt = (systemContext ? (systemContext + '\n\n') : '') + promptText;
+        const res = await fetchWithTimeout(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: fullPrompt }] }],
+            generationConfig: { temperature: 0.6 }
+          })
+        }, 30000);
+        const data = await res.json();
+        if (!res.ok) {
+          const msg = (data && data.error && data.error.message) ? data.error.message : ('HTTP ' + res.status);
+          throw new Error(msg);
+        }
+        const text = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts
+          ? data.candidates[0].content.parts.map((p) => p.text || '').join('\n')
+          : '';
+        if (!text) throw new Error('لم يصل رد نصي من Gemini.');
+        return text;
+      }
+
+      function buildAppSummaryForAI() {
+        const students = getScopedStudents();
+        const newMems = getScopedList(db.newMemorization);
+        const revSards = getScopedList(db.reviewSard);
+        const atts = getScopedList(db.attendance);
+        const grades = getScopedList(db.grades);
+        const presentCount = atts.filter((a) => a.status === 'حاضر').length;
+        const absentCount = atts.filter((a) => a.status === 'غائب').length;
+        const comps = db.competitions || [];
+        const compRegs = db.competitionRegistrations || [];
+        return [
+          'ملخص بيانات نظام رفيق الحافظ V4 (بالعربية):',
+          '- عدد المراكز: ' + (db.centers || []).length + ' | الحلقات: ' + (db.circles || []).length,
+          '- عدد الطلاب في النطاق الحالي: ' + students.length,
+          '- سجلات الحفظ الجديد: ' + newMems.length + ' | سجلات المراجعة: ' + revSards.length,
+          '- الحضور: ' + presentCount + ' حاضر، ' + absentCount + ' غائب | الدرجات المرصودة: ' + grades.length,
+          '- المسابقات القرآنية: ' + comps.length + ' مسابقة، إجمالي المسجلين: ' + compRegs.length
+        ].join('\n');
+      }
+
+      function renderAIAssistant(el) {
+        if (!hasPerm('use_ai_assistant')) {
+          el.innerHTML = '<div class="card"><p style="color:var(--danger); font-weight:700;">ليس لديك صلاحية استخدام المساعد الذكي.</p></div>';
+          return;
+        }
+        const hasKey = !!getGeminiApiKey();
+        const students = getScopedStudents();
+        el.innerHTML = `
+          ${!hasKey ? `
+            <div class="card no-collapse" style="border:2px solid var(--gold); background:#fffdf7; margin-bottom:14px;">
+              <div class="card-header"><div class="card-title">تفعيل المساعد الذكي (Gemini AI) — خطوة واحدة</div></div>
+              <p style="font-size:0.9rem; margin-bottom:10px;">
+                لربط الذكاء الاصطناعي مجاناً وبأسهل طريقة:
+                <br>1. افتح <a href="https://aistudio.google.com/apikey" target="_blank" style="color:var(--emerald); font-weight:800; text-decoration:underline;">Google AI Studio</a> وسجّل بحساب جوجل واضغط <strong>Create API key</strong>.
+                <br>2. انسخ المفتاح والصقه هنا ثم اضغط حفظ:
+              </p>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <input type="password" id="ai-quick-key" class="form-control" placeholder="AIzaSy..." style="flex:1; min-width:220px;" />
+                <button type="button" id="ai-quick-save" class="btn btn-primary">حفظ وتفعيل Gemini</button>
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">أدوات الذكاء الاصطناعي السريعة</div>
+              <span class="badge ${hasKey ? 'badge-success' : 'badge-warning'}">${hasKey ? 'Gemini متصل ✓' : 'بانتظار المفتاح'}</span>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+              <button type="button" id="ai-act-perf" class="btn btn-primary btn-sm">تحليل أداء المراكز والطلاب</button>
+              <button type="button" id="ai-act-comp" class="btn btn-gold btn-sm">تحليل المسابقات القرآنية</button>
+            </div>
+            <div class="grid-3" style="align-items:end; border-top:1px solid var(--ivory); padding-top:10px; margin-bottom:10px;">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label">اختر طالباً لاقتراح خطة له</label>
+                <select id="ai-stu-sel" class="form-control">
+                  ${students.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${escapeHtml(s.centerName || '')})</option>`).join('') || '<option value="">لا يوجد طلاب</option>'}
+                </select>
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label">نوع الخطة</label>
+                <select id="ai-plan-period" class="form-control">
+                  <option value="أسبوعية">أسبوعية</option>
+                  <option value="شهرية">شهرية</option>
+                  <option value="ربع سنوية">ربع سنوية</option>
+                </select>
+              </div>
+              <div>
+                <button type="button" id="ai-act-plan" class="btn btn-outline" style="width:100%;">اقتراح خطة حفظ ومراجعة</button>
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; border-top:1px solid var(--ivory); padding-top:10px;">
+              <input type="text" id="ai-draft-topic" class="form-control" placeholder="اكتب موضوع التعميم أو رسالة أولياء الأمور..." style="flex:1; min-width:210px;" />
+              <button type="button" id="ai-act-draft" class="btn btn-outline">صياغة رسالة / تعميم</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">محادثة حرة مع Gemini</div></div>
+            <div class="form-group">
+              <textarea id="ai-free-prompt" class="form-control" rows="3" placeholder="اسأل Gemini عن أي شيء يخص إدارة الحلقات، التوجيه التربوي، خطط الحفظ، أو صياغة التقارير..."></textarea>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+              <label style="display:flex; align-items:center; gap:6px; font-size:0.86rem; cursor:pointer;">
+                <input type="checkbox" id="ai-include-ctx" checked />
+                <span>تضمين ملخص إحصائيات النظام الحالية تلقائياً</span>
+              </label>
+              <button type="button" id="ai-send-free" class="btn btn-primary">إرسال إلى Gemini ✨</button>
+            </div>
+            <div id="ai-response-box" class="hidden" style="background:#f8faf8; border:1.5px solid var(--gold); border-radius:12px; padding:14px; margin-top:10px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                <strong style="color:var(--emerald);">رد المساعد الذكي (Gemini):</strong>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" id="ai-copy-resp" class="btn btn-outline btn-sm">نسخ الرد</button>
+                </div>
+              </div>
+              <div id="ai-response-text" style="white-space:pre-wrap; line-height:1.75; font-size:0.93rem;"></div>
+            </div>
+          </div>
+        `;
+
+        const quickSave = document.getElementById('ai-quick-save');
+        if (quickSave) {
+          quickSave.addEventListener('click', () => {
+            const k = (document.getElementById('ai-quick-key').value || '').trim();
+            if (!k) { showToast('يرجى لصق مفتاح Gemini API أولاً', true); return; }
+            localStorage.setItem('rafiq_gemini_key', k);
+            showToast('تم حفظ مفتاح Gemini بنجاح ✓');
+            renderActiveView();
+          });
+        }
+
+        async function runAIPrompt(promptText, includeCtx) {
+          const box = document.getElementById('ai-response-box');
+          const txtEl = document.getElementById('ai-response-text');
+          box.classList.remove('hidden');
+          txtEl.textContent = 'جاري التفكير وتوليد الرد عبر Gemini...';
+          try {
+            const sys = 'أنت مساعد ذكي مؤسسي داخل تطبيق رفيق الحافظ لإدارة مراكز وحلقات تحفيظ القرآن الكريم في تعز - اليمن. أجب باللغة العربية الفصحى الواضحة والمنظمة.' + (includeCtx ? ('\n\n' + buildAppSummaryForAI()) : '');
+            const reply = await callGeminiAPI(promptText, sys);
+            txtEl.textContent = reply;
+          } catch (err) {
+            txtEl.innerHTML = `<span style="color:var(--danger); font-weight:700;">تعذر الاتصال بـ Gemini: ${escapeHtml(err && err.message ? err.message : 'خطأ غير متوقع')}</span>`;
+          }
+        }
+
+        document.getElementById('ai-act-perf').addEventListener('click', () => {
+          runAIPrompt('حلل وضع المراكز والطلاب والحفظ والحضور الحالي، وقدّم ملخصاً تنفيذياً مع 4 توصيات عملية لتحسين الأداء.', true);
+        });
+        document.getElementById('ai-act-comp').addEventListener('click', () => {
+          const comps = db.competitions || [];
+          const regs = db.competitionRegistrations || [];
+          const details = comps.map((c) => c.title + ' (' + regs.filter((r) => r.compId === c.id).length + ' مشارك)').join('، ');
+          runAIPrompt('حلل وضع المسابقات القرآنية الحالية (' + (details || 'لا توجد') + ') واقترح خطوات تنظيمية وإعلامية لرفع جودة المسابقة.', true);
+        });
+        document.getElementById('ai-act-plan').addEventListener('click', () => {
+          const sid = document.getElementById('ai-stu-sel').value;
+          const period = document.getElementById('ai-plan-period').value;
+          const stu = db.students.find((s) => s.id === sid);
+          if (!stu) { showToast('لا يوجد طالب محدد', true); return; }
+          const sm = db.newMemorization.filter((m) => m.studentId === stu.id).slice(0, 5).map((m) => m.surah + ' (' + m.pages + ' ص)').join('، ');
+          const sr = db.reviewSard.filter((r) => r.studentId === stu.id).slice(0, 5).map((r) => r.surah + ' (' + r.pages + ' ص)').join('، ');
+          runAIPrompt(`اقترح خطة ${period} منظمة للحفظ والمراجعة والتثبيت للطالب: ${stu.fullName} (الحلقة: ${stu.circleName || '-'}). آخر حفظ جديد: ${sm || 'لا يوجد'}. آخر مراجعة: ${sr || 'لا يوجد'}.`, false);
+        });
+        document.getElementById('ai-act-draft').addEventListener('click', () => {
+          const topic = (document.getElementById('ai-draft-topic').value || '').trim();
+          if (!topic) { showToast('اكتب موضوع الرسالة أو التعميم أولاً', true); return; }
+          runAIPrompt('صُغ نصاً رسمياً مؤدباً ومختصراً باللغة العربية مناسب للنشر في مراكز تحفيظ القرآن حول الموضوع التالي: ' + topic, false);
+        });
+        document.getElementById('ai-send-free').addEventListener('click', () => {
+          const q = (document.getElementById('ai-free-prompt').value || '').trim();
+          if (!q) { showToast('اكتب سؤالك أولاً', true); return; }
+          runAIPrompt(q, document.getElementById('ai-include-ctx').checked);
+        });
+        document.getElementById('ai-copy-resp').addEventListener('click', () => {
+          const txt = document.getElementById('ai-response-text').textContent || '';
+          try { navigator.clipboard.writeText(txt); } catch (e) {}
+          showToast('تم نسخ الرد ✓');
+        });
+      }
+
       function renderSettings(el) {
         const isGM = hasPerm('gm_only') || hasPerm('manage_settings');
         const settingsTabs = [
@@ -7162,6 +7363,43 @@
                   </div>
                 </div>
                 <button type="submit" class="btn ${db.settings.maintenanceMode ? 'btn-primary' : 'btn-danger'}">${db.settings.maintenanceMode ? 'حفظ / إعادة تشغيل التطبيق' : 'حفظ حالة التطبيق'}</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title">الربط مع الذكاء الاصطناعي (Google Gemini AI)</div>
+                <span class="badge ${getGeminiApiKey() ? 'badge-success' : 'badge-warning'}">${getGeminiApiKey() ? 'مفعل ✓' : 'غير مفعل'}</span>
+              </div>
+              <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:10px;">
+                احصل على مفتاح مجاني من <a href="https://aistudio.google.com/apikey" target="_blank" style="color:var(--emerald); font-weight:700; text-decoration:underline;">Google AI Studio</a> والصقه هنا لتفعيل المساعد الذكي داخل التطبيق.
+              </p>
+              <form id="gemini-config-form">
+                <div class="grid-3">
+                  <div class="form-group">
+                    <label class="form-label">مفتاح Gemini API</label>
+                    <input type="password" id="set-gemini-key" class="form-control" placeholder="AIzaSy..." value="${escapeHtml(getGeminiApiKey())}" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">نموذج الذكاء الاصطناعي</label>
+                    <select id="set-gemini-model" class="form-control">
+                      <option value="gemini-2.5-flash" ${getGeminiModel() === 'gemini-2.5-flash' ? 'selected' : ''}>Gemini 2.5 Flash (سريع ومجاني)</option>
+                      <option value="gemini-2.5-pro" ${getGeminiModel() === 'gemini-2.5-pro' ? 'selected' : ''}>Gemini 2.5 Pro (تحليل أعمق)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">مشاركة المفتاح مع المصرح لهم</label>
+                    <select id="set-gemini-share" class="form-control">
+                      <option value="local" ${!(db.settings && db.settings.geminiSharedKey) ? 'selected' : ''}>في هذا الجهاز فقط (أكثر أماناً)</option>
+                      <option value="shared" ${(db.settings && db.settings.geminiSharedKey) ? 'selected' : ''}>مشاركة مع ذوي الصلاحية بالسحابة</option>
+                    </select>
+                  </div>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                  <button type="submit" class="btn btn-primary">حفظ إعدادات Gemini</button>
+                  <button type="button" id="btn-gemini-test" class="btn btn-gold">فحص الاتصال بـ Gemini الآن</button>
+                  <span id="gemini-test-out" style="font-size:0.85rem;"></span>
+                </div>
               </form>
             </div>
 
@@ -7501,6 +7739,37 @@
                 this.textContent = 'اختبار البوابة الآن (فحص الاتصال)';
               });
             }
+          }
+
+          const gemForm = document.getElementById('gemini-config-form');
+          if (gemForm) {
+            gemForm.addEventListener('submit', function (e) {
+              e.preventDefault();
+              const k = document.getElementById('set-gemini-key').value.trim();
+              const m = document.getElementById('set-gemini-model').value;
+              const sh = document.getElementById('set-gemini-share').value;
+              localStorage.setItem('rafiq_gemini_key', k);
+              localStorage.setItem('rafiq_gemini_model', m);
+              db.settings.geminiModel = m;
+              db.settings.geminiSharedKey = (sh === 'shared') ? k : '';
+              saveDB();
+              showToast('تم حفظ إعدادات Gemini بنجاح ✓');
+            });
+            document.getElementById('btn-gemini-test').addEventListener('click', async function () {
+              const out = document.getElementById('gemini-test-out');
+              const k = document.getElementById('set-gemini-key').value.trim();
+              if (k) localStorage.setItem('rafiq_gemini_key', k);
+              localStorage.setItem('rafiq_gemini_model', document.getElementById('set-gemini-model').value);
+              this.disabled = true;
+              out.innerHTML = '<span style="color:var(--emerald);">جاري الاختبار...</span>';
+              try {
+                const reply = await callGeminiAPI('أجب بكلمة واحدة: متصل', '');
+                out.innerHTML = `<span style="color:var(--emerald); font-weight:700;">تم الاتصال بنجاح ✓ (${escapeHtml(reply.slice(0, 60))})</span>`;
+              } catch (err) {
+                out.innerHTML = `<span style="color:var(--danger); font-weight:700;">فشل الاتصال: ${escapeHtml(err && err.message ? err.message : 'خطأ')}</span>`;
+              }
+              this.disabled = false;
+            });
           }
 
           const ghForm = document.getElementById('gh-config-form');
