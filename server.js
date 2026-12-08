@@ -214,7 +214,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ok: true,
       serverMode: true,
-      version: '4.56',
+      version: '4.57',
       hasTelegram: !!TG_TOKEN,
       hasGemini: !!GEMINI_API_KEY,
       hasWhatsApp: !!(WA_PHONE_ID && WA_TOKEN)
@@ -248,14 +248,17 @@ const server = http.createServer(async (req, res) => {
       const apiKey = (GEMINI_API_KEY || body.apiKey || '').trim();
       if (!apiKey) return sendJson(res, 400, { ok: false, error: 'لم يتم ضبط GEMINI_API_KEY في الخادم أو الإعدادات' });
       const model = (!body.model || body.model === 'gemini-2.5-flash') ? 'gemini-3.5-flash-lite' : body.model;
-      const prompt = body.prompt || '';
+      const contents = Array.isArray(body.contents) && body.contents.length
+        ? body.contents
+        : [{ role: 'user', parts: [{ text: body.prompt || '' }] }];
+      const payload = { contents, generationConfig: { temperature: 0.6 } };
+      if (body.systemInstruction) {
+        payload.systemInstruction = { parts: [{ text: String(body.systemInstruction) }] };
+      }
       const gRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.6 }
-        })
+        body: JSON.stringify(payload)
       });
       const gData = await gRes.json();
       if (!gRes.ok) {

@@ -937,7 +937,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.56';
+      const APP_VERSION = '4.57';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -7188,15 +7188,38 @@
         return m === 'gemini-2.5-flash' ? 'gemini-3.5-flash-lite' : m;
       }
 
-      async function callGeminiAPI(promptText, systemContext) {
+      function getAIChatStorageKey() {
+        return 'rafiq_ai_chat_' + (currentUser ? currentUser.id : 'guest');
+      }
+      function loadAIChatHistory() {
+        try {
+          const raw = localStorage.getItem(getAIChatStorageKey());
+          const arr = raw ? JSON.parse(raw) : [];
+          return Array.isArray(arr) ? arr : [];
+        } catch (e) { return []; }
+      }
+      function saveAIChatHistory(arr) {
+        try { localStorage.setItem(getAIChatStorageKey(), JSON.stringify((arr || []).slice(-60))); } catch (e) {}
+      }
+
+      async function callGeminiAPI(promptText, systemContext, historyList) {
         const apiKey = getGeminiApiKey();
         const model = getGeminiModel();
-        const fullPrompt = (systemContext ? (systemContext + '\n\n') : '') + promptText;
+        const turns = [];
+        if (Array.isArray(historyList) && historyList.length) {
+          historyList.slice(-16).forEach((m) => {
+            if (m && m.text && (m.role === 'user' || m.role === 'model')) {
+              turns.push({ role: m.role, parts: [{ text: String(m.text) }] });
+            }
+          });
+        }
+        turns.push({ role: 'user', parts: [{ text: String(promptText || '') }] });
+
         if (serverStatus && serverStatus.serverMode && (serverStatus.hasGemini || apiKey)) {
           const srvRes = await fetchWithTimeout('/api/gemini', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ prompt: fullPrompt, model, apiKey })
+            body: JSON.stringify({ contents: turns, systemInstruction: systemContext || '', model, apiKey })
           }, 30000);
           const srvData = await srvRes.json().catch(() => ({}));
           if (!srvRes.ok || !srvData.ok) throw new Error((srvData && srvData.error) || ('HTTP ' + srvRes.status));
@@ -7204,13 +7227,12 @@
         }
         if (!apiKey) throw new Error('لم يتم إدخال مفتاح Gemini API بعد.');
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const payload = { contents: turns, generationConfig: { temperature: 0.6 } };
+        if (systemContext) payload.systemInstruction = { parts: [{ text: String(systemContext) }] };
         const res = await fetchWithTimeout(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: fullPrompt }] }],
-            generationConfig: { temperature: 0.6 }
-          })
+          body: JSON.stringify(payload)
         }, 30000);
         const data = await res.json();
         if (!res.ok) {
@@ -7244,6 +7266,7 @@
         ].join('\n');
       }
 
+      let aiSendingInFlight = false;
       function renderAIAssistant(el) {
         if (!hasPerm('use_ai_assistant')) {
           el.innerHTML = '<div class="card"><p style="color:var(--danger); font-weight:700;">ليس لديك صلاحية استخدام المساعد الذكي.</p></div>';
@@ -7251,6 +7274,7 @@
         }
         const hasKey = !!(getGeminiApiKey() || (serverStatus && serverStatus.hasGemini));
         const students = getScopedStudents();
+        const savedDraft = localStorage.getItem('rafiq_ai_draft') || '';
         el.innerHTML = `
           ${!hasKey ? `
             <div class="card no-collapse" style="border:2px solid var(--gold); background:#fffdf7; margin-bottom:14px;">
@@ -7261,17 +7285,35 @@
                 <br>2. انسخ المفتاح والصقه هنا ثم اضغط حفظ:
               </p>
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <input type="password" id="ai-quick-key" class="form-control" placeholder="AIzaSy..." style="flex:1; min-width:220px;" />
+                <input type="password" id="ai-quick-key" class="form-control" placeholder="AIza... أو AQ..." style="flex:1; min-width:220px;" />
                 <button type="button" id="ai-quick-save" class="btn btn-primary">حفظ وتفعيل Gemini</button>
               </div>
             </div>
           ` : ''}
 
-          <div class="card">
+          <div class="card no-collapse" style="margin-bottom:14px;">
             <div class="card-header">
-              <div class="card-title">أدوات الذكاء الاصطناعي السريعة</div>
-              <span class="badge ${hasKey ? 'badge-success' : 'badge-warning'}">${hasKey ? 'Gemini متصل ✓' : 'بانتظار المفتاح'}</span>
+              <div class="card-title">محادثة المساعد الذكي (Gemini) — محفوظة ومتواصلة</div>
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <span class="badge ${hasKey ? 'badge-success' : 'badge-warning'}">${hasKey ? 'Gemini متصل ✓' : 'بانتظار المفتاح'}</span>
+                <button type="button" id="ai-clear-chat" class="btn btn-outline btn-sm" style="color:var(--danger);">محادثة جديدة</button>
+              </div>
             </div>
+            <div id="ai-chat-messages" style="max-height:420px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; padding:10px; background:#f8faf8; border:1px solid var(--border); border-radius:12px; margin-bottom:12px;"></div>
+            <div class="form-group" style="margin-bottom:8px;">
+              <textarea id="ai-free-prompt" class="form-control" rows="2" placeholder="اكتب رسالتك أو سؤالك التالي هنا...">${escapeHtml(savedDraft)}</textarea>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <label style="display:flex; align-items:center; gap:6px; font-size:0.84rem; cursor:pointer;">
+                <input type="checkbox" id="ai-include-ctx" checked />
+                <span>تضمين ملخص إحصائيات النظام الحالية</span>
+              </label>
+              <button type="button" id="ai-send-free" class="btn btn-primary">إرسال إلى Gemini ✨</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">أدوات ذكية سريعة (تُضاف لنفس المحادثة)</div></div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
               <button type="button" id="ai-act-perf" class="btn btn-primary btn-sm">تحليل أداء المراكز والطلاب</button>
               <button type="button" id="ai-act-comp" class="btn btn-gold btn-sm">تحليل المسابقات القرآنية</button>
@@ -7300,30 +7342,47 @@
               <button type="button" id="ai-act-draft" class="btn btn-outline">صياغة رسالة / تعميم</button>
             </div>
           </div>
-
-          <div class="card">
-            <div class="card-header"><div class="card-title">محادثة حرة مع Gemini</div></div>
-            <div class="form-group">
-              <textarea id="ai-free-prompt" class="form-control" rows="3" placeholder="اسأل Gemini عن أي شيء يخص إدارة الحلقات، التوجيه التربوي، خطط الحفظ، أو صياغة التقارير..."></textarea>
-            </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-              <label style="display:flex; align-items:center; gap:6px; font-size:0.86rem; cursor:pointer;">
-                <input type="checkbox" id="ai-include-ctx" checked />
-                <span>تضمين ملخص إحصائيات النظام الحالية تلقائياً</span>
-              </label>
-              <button type="button" id="ai-send-free" class="btn btn-primary">إرسال إلى Gemini ✨</button>
-            </div>
-            <div id="ai-response-box" class="hidden" style="background:#f8faf8; border:1.5px solid var(--gold); border-radius:12px; padding:14px; margin-top:10px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-                <strong style="color:var(--emerald);">رد المساعد الذكي (Gemini):</strong>
-                <div style="display:flex; gap:6px;">
-                  <button type="button" id="ai-copy-resp" class="btn btn-outline btn-sm">نسخ الرد</button>
-                </div>
-              </div>
-              <div id="ai-response-text" style="white-space:pre-wrap; line-height:1.75; font-size:0.93rem;"></div>
-            </div>
-          </div>
         `;
+
+        function renderChatMessages() {
+          const box = document.getElementById('ai-chat-messages');
+          if (!box) return;
+          const history = loadAIChatHistory();
+          if (!history.length && !aiSendingInFlight) {
+            box.innerHTML = '<div style="text-align:center; color:var(--text-muted); padding:24px; font-size:0.9rem;">ابدأ محادثتك مع Gemini هنا — ستبقى جميع أسئلتك وردوده محفوظة ويمكنك متابعة الأسئلة في نفس الحوار.</div>';
+            return;
+          }
+          box.innerHTML = history.map((m, i) => {
+            const isUser = m.role === 'user';
+            return `
+              <div style="align-self:${isUser ? 'flex-start' : 'flex-end'}; max-width:92%; background:${isUser ? '#E8F5EF' : '#FFFFFF'}; border:1px solid ${isUser ? '#B7DFCC' : '#D4AF37'}; border-radius:12px; padding:10px 14px; box-shadow:0 2px 6px rgba(0,0,0,0.03);">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:4px; font-size:0.78rem; color:var(--text-muted);">
+                  <strong style="color:${isUser ? 'var(--emerald)' : '#9A6B10'};">${isUser ? 'أنت' : 'Gemini ✨'}</strong>
+                  <div style="display:flex; gap:6px; align-items:center;">
+                    <span>${escapeHtml(m.time || '')}</span>
+                    ${!isUser ? `<button type="button" class="btn btn-outline btn-sm ai-copy-msg" data-idx="${i}" style="padding:2px 8px; font-size:0.74rem; min-height:24px;">نسخ</button>` : ''}
+                  </div>
+                </div>
+                <div style="white-space:pre-wrap; line-height:1.7; font-size:0.92rem; color:${m.isError ? 'var(--danger)' : 'var(--text)'};">${escapeHtml(m.text)}</div>
+              </div>
+            `;
+          }).join('') + (aiSendingInFlight ? '<div style="align-self:flex-end; background:#fff; border:1px dashed var(--gold); border-radius:12px; padding:10px 14px; color:var(--emerald); font-size:0.88rem; font-weight:700;">جاري التفكير وكتابة الرد...</div>' : '');
+          box.scrollTop = box.scrollHeight;
+          box.querySelectorAll('.ai-copy-msg').forEach((b) => b.addEventListener('click', function () {
+            const idx = Number(this.getAttribute('data-idx'));
+            const item = history[idx];
+            if (item && item.text) {
+              try { navigator.clipboard.writeText(item.text); } catch (e) {}
+              showToast('تم نسخ الرد ✓');
+            }
+          }));
+        }
+        renderChatMessages();
+
+        const promptInp = document.getElementById('ai-free-prompt');
+        promptInp.addEventListener('input', function () {
+          localStorage.setItem('rafiq_ai_draft', this.value);
+        });
 
         const quickSave = document.getElementById('ai-quick-save');
         if (quickSave) {
@@ -7336,28 +7395,45 @@
           });
         }
 
-        async function runAIPrompt(promptText, includeCtx) {
-          const box = document.getElementById('ai-response-box');
-          const txtEl = document.getElementById('ai-response-text');
-          box.classList.remove('hidden');
-          txtEl.textContent = 'جاري التفكير وتوليد الرد عبر Gemini...';
+        document.getElementById('ai-clear-chat').addEventListener('click', () => {
+          if (!loadAIChatHistory().length) return;
+          if (!confirm('هل تريد بدء محادثة جديدة ومسح سجل المحادثة الحالية؟')) return;
+          saveAIChatHistory([]);
+          renderChatMessages();
+          showToast('تم بدء محادثة جديدة');
+        });
+
+        async function runAIPrompt(promptText, includeCtx, displayQuestion) {
+          if (aiSendingInFlight) return;
+          const prevHistory = loadAIChatHistory();
+          const nowTime = new Date().toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' });
+          const userMsg = { role: 'user', text: displayQuestion || promptText, time: nowTime };
+          const updated = prevHistory.concat([userMsg]);
+          saveAIChatHistory(updated);
+          aiSendingInFlight = true;
+          renderChatMessages();
           try {
             const sys = 'أنت مساعد ذكي مؤسسي داخل تطبيق رفيق الحافظ لإدارة مراكز وحلقات تحفيظ القرآن الكريم في تعز - اليمن. أجب باللغة العربية الفصحى الواضحة والمنظمة.' + (includeCtx ? ('\n\n' + buildAppSummaryForAI()) : '');
-            const reply = await callGeminiAPI(promptText, sys);
-            txtEl.textContent = reply;
+            const reply = await callGeminiAPI(promptText, sys, prevHistory);
+            updated.push({ role: 'model', text: reply, time: new Date().toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' }) });
+            saveAIChatHistory(updated);
           } catch (err) {
-            txtEl.innerHTML = `<span style="color:var(--danger); font-weight:700;">تعذر الاتصال بـ Gemini: ${escapeHtml(err && err.message ? err.message : 'خطأ غير متوقع')}</span>`;
+            updated.push({ role: 'model', text: 'تعذر الاتصال بـ Gemini: ' + (err && err.message ? err.message : 'خطأ غير متوقع'), time: new Date().toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' }), isError: true });
+            saveAIChatHistory(updated);
+          } finally {
+            aiSendingInFlight = false;
+            renderChatMessages();
           }
         }
 
         document.getElementById('ai-act-perf').addEventListener('click', () => {
-          runAIPrompt('حلل وضع المراكز والطلاب والحفظ والحضور الحالي، وقدّم ملخصاً تنفيذياً مع 4 توصيات عملية لتحسين الأداء.', true);
+          runAIPrompt('حلل وضع المراكز والطلاب والحفظ والحضور الحالي، وقدّم ملخصاً تنفيذياً مع 4 توصيات عملية لتحسين الأداء.', true, 'تحليل أداء المراكز والطلاب الحالي');
         });
         document.getElementById('ai-act-comp').addEventListener('click', () => {
           const comps = db.competitions || [];
           const regs = db.competitionRegistrations || [];
           const details = comps.map((c) => c.title + ' (' + regs.filter((r) => r.compId === c.id).length + ' مشارك)').join('، ');
-          runAIPrompt('حلل وضع المسابقات القرآنية الحالية (' + (details || 'لا توجد') + ') واقترح خطوات تنظيمية وإعلامية لرفع جودة المسابقة.', true);
+          runAIPrompt('حلل وضع المسابقات القرآنية الحالية (' + (details || 'لا توجد') + ') واقترح خطوات تنظيمية وإعلامية لرفع جودة المسابقة.', true, 'تحليل المسابقات القرآنية');
         });
         document.getElementById('ai-act-plan').addEventListener('click', () => {
           const sid = document.getElementById('ai-stu-sel').value;
@@ -7366,22 +7442,19 @@
           if (!stu) { showToast('لا يوجد طالب محدد', true); return; }
           const sm = db.newMemorization.filter((m) => m.studentId === stu.id).slice(0, 5).map((m) => m.surah + ' (' + m.pages + ' ص)').join('، ');
           const sr = db.reviewSard.filter((r) => r.studentId === stu.id).slice(0, 5).map((r) => r.surah + ' (' + r.pages + ' ص)').join('، ');
-          runAIPrompt(`اقترح خطة ${period} منظمة للحفظ والمراجعة والتثبيت للطالب: ${stu.fullName} (الحلقة: ${stu.circleName || '-'}). آخر حفظ جديد: ${sm || 'لا يوجد'}. آخر مراجعة: ${sr || 'لا يوجد'}.`, false);
+          runAIPrompt(`اقترح خطة ${period} منظمة للحفظ والمراجعة والتثبيت للطالب: ${stu.fullName} (الحلقة: ${stu.circleName || '-'}). آخر حفظ جديد: ${sm || 'لا يوجد'}. آخر مراجعة: ${sr || 'لا يوجد'}.`, false, `اقتراح خطة ${period} للطالب: ${stu.fullName}`);
         });
         document.getElementById('ai-act-draft').addEventListener('click', () => {
           const topic = (document.getElementById('ai-draft-topic').value || '').trim();
           if (!topic) { showToast('اكتب موضوع الرسالة أو التعميم أولاً', true); return; }
-          runAIPrompt('صُغ نصاً رسمياً مؤدباً ومختصراً باللغة العربية مناسب للنشر في مراكز تحفيظ القرآن حول الموضوع التالي: ' + topic, false);
+          runAIPrompt('صُغ نصاً رسمياً مؤدباً ومختصراً باللغة العربية مناسب للنشر في مراكز تحفيظ القرآن حول الموضوع التالي: ' + topic, false, 'صياغة رسالة / تعميم: ' + topic);
         });
         document.getElementById('ai-send-free').addEventListener('click', () => {
-          const q = (document.getElementById('ai-free-prompt').value || '').trim();
+          const q = (promptInp.value || '').trim();
           if (!q) { showToast('اكتب سؤالك أولاً', true); return; }
-          runAIPrompt(q, document.getElementById('ai-include-ctx').checked);
-        });
-        document.getElementById('ai-copy-resp').addEventListener('click', () => {
-          const txt = document.getElementById('ai-response-text').textContent || '';
-          try { navigator.clipboard.writeText(txt); } catch (e) {}
-          showToast('تم نسخ الرد ✓');
+          promptInp.value = '';
+          localStorage.removeItem('rafiq_ai_draft');
+          runAIPrompt(q, document.getElementById('ai-include-ctx').checked, q);
         });
       }
 
