@@ -937,7 +937,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.53';
+      const APP_VERSION = '4.54';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1720,7 +1720,8 @@
         const uname = document.getElementById('login-username').value.trim();
         const pass = document.getElementById('login-password').value;
         const errEl = document.getElementById('login-error');
-        if (getFirebaseUrl() && navigator.onLine) {
+        checkServerBackendStatus();
+      if (getFirebaseUrl() && navigator.onLine) {
           await pullFromFirebase(true);
         }
         const found = db.users.find((u) => u.username === uname && u.password === pass);
@@ -2431,6 +2432,19 @@
         else stu.parentPhone = clean;
       }
 
+      let serverStatus = { serverMode: false, hasTelegram: false, hasGemini: false, hasWhatsApp: false };
+      async function checkServerBackendStatus() {
+        if (!location.protocol.startsWith('http')) return serverStatus;
+        try {
+          const r = await fetchWithTimeout('/api/health', { cache: 'no-store' }, 2500);
+          if (r.ok) {
+            const d = await r.json();
+            if (d && d.serverMode) serverStatus = d;
+          }
+        } catch (e) {}
+        return serverStatus;
+      }
+
       function normalizeWebhookUrl(raw) {
         let u = String(raw || '').replace(/\s+/g, '');
         if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u;
@@ -2481,6 +2495,24 @@
           date: reportData ? reportData.dateTimeDetailed : '',
           creator: reportData ? (reportData.creatorName + ' (' + reportData.creatorRole + ')') : ''
         });
+        if (serverStatus && serverStatus.serverMode) {
+          try {
+            const tgTokLocal = ((db.settings && db.settings.telegramBotToken) || localStorage.getItem('rafiq_tg_bot_token') || '').trim();
+            const srvRes = await fetchWithTimeout('/api/send-report', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                channel: ch,
+                target,
+                message: msg,
+                telegramToken: tgTokLocal
+              })
+            }, 20000);
+            const srvData = await srvRes.json().catch(() => ({}));
+            if (srvRes.ok && srvData.ok) { lastParentSendError = ''; return { ok: true }; }
+            if (srvData && srvData.error) lastParentSendError = srvData.error;
+          } catch (eSrv) {}
+        }
         if (hook) {
           try {
             const res = await fetchWithTimeout(hook, {
@@ -7157,10 +7189,20 @@
 
       async function callGeminiAPI(promptText, systemContext) {
         const apiKey = getGeminiApiKey();
-        if (!apiKey) throw new Error('لم يتم إدخال مفتاح Gemini API بعد.');
         const model = getGeminiModel();
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
         const fullPrompt = (systemContext ? (systemContext + '\n\n') : '') + promptText;
+        if (serverStatus && serverStatus.serverMode && (serverStatus.hasGemini || apiKey)) {
+          const srvRes = await fetchWithTimeout('/api/gemini', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prompt: fullPrompt, model, apiKey })
+          }, 30000);
+          const srvData = await srvRes.json().catch(() => ({}));
+          if (!srvRes.ok || !srvData.ok) throw new Error((srvData && srvData.error) || ('HTTP ' + srvRes.status));
+          return srvData.reply || '';
+        }
+        if (!apiKey) throw new Error('لم يتم إدخال مفتاح Gemini API بعد.');
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
         const res = await fetchWithTimeout(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -7206,7 +7248,7 @@
           el.innerHTML = '<div class="card"><p style="color:var(--danger); font-weight:700;">ليس لديك صلاحية استخدام المساعد الذكي.</p></div>';
           return;
         }
-        const hasKey = !!getGeminiApiKey();
+        const hasKey = !!(getGeminiApiKey() || (serverStatus && serverStatus.hasGemini));
         const students = getScopedStudents();
         el.innerHTML = `
           ${!hasKey ? `
@@ -7286,7 +7328,7 @@
         if (quickSave) {
           quickSave.addEventListener('click', () => {
             const k = (document.getElementById('ai-quick-key').value || '').trim();
-            if (!k) { showToast('يرجى لصق مفتاح Gemini API أولاً', true); return; }
+            if (!k || !k.startsWith('AIza') || k.length < 30) { showToast('مفتاح Gemini غير صحيح: يجب أن يبدأ بـ AIzaSy... من Google AI Studio', true); return; }
             localStorage.setItem('rafiq_gemini_key', k);
             showToast('تم حفظ مفتاح Gemini بنجاح ✓');
             renderActiveView();
@@ -7819,6 +7861,7 @@
             gemForm.addEventListener('submit', function (e) {
               e.preventDefault();
               const k = document.getElementById('set-gemini-key').value.trim();
+              if (k && (!k.startsWith('AIza') || k.length < 30)) { showToast('مفتاح Gemini غير صحيح: يجب أن يبدأ بـ AIzaSy...', true); return; }
               const m = document.getElementById('set-gemini-model').value;
               const sh = document.getElementById('set-gemini-share').value;
               localStorage.setItem('rafiq_gemini_key', k);

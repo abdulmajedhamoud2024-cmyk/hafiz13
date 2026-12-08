@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rafiq-al-hafiz-v4-cache-53';
+const CACHE_NAME = 'rafiq-al-hafiz-v4-cache-54';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -23,7 +23,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = event.request.url;
-  if (url.includes('firebaseio.com') || url.includes('firebasedatabase.app') || url.includes('api.telegram.org') || url.includes('workers.dev') || url.includes('googleapis.com')) {
+  if (url.includes('firebaseio.com') || url.includes('firebasedatabase.app') || url.includes('api.telegram.org') || url.includes('workers.dev') || url.includes('googleapis.com') || url.includes('/api/')) {
     return;
   }
   const isHtmlNav = event.request.mode === 'navigate' || url.endsWith('/') || url.includes('index.html');

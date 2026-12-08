@@ -1,0 +1,288 @@
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const PORT = Number(process.env.PORT || 3000);
+const ROOT_DIR = __dirname;
+const FIREBASE_URL = (process.env.FIREBASE_URL || 'https://hafiz4-cb215-default-rtdb.firebaseio.com').replace(/\/+$/, '');
+const TG_TOKEN = (process.env.TG_TOKEN || '').trim();
+const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
+const WA_PHONE_ID = (process.env.WA_PHONE_ID || '').trim();
+const WA_TOKEN = (process.env.WA_TOKEN || '').trim();
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.css': 'text/css; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8'
+};
+
+function sendJson(res, status, data) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type'
+  });
+  res.end(JSON.stringify(data));
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > 2 * 1024 * 1024) reject(new Error('Body too large'));
+    });
+    req.on('end', () => {
+      try {
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch (e) {
+        reject(new Error('Invalid JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+async function sendTelegramMessage(chatId, text, overrideToken) {
+  const tok = (overrideToken || TG_TOKEN || '').replace(/\s+/g, '');
+  if (!tok) return { ok: false, error: 'TG_TOKEN غير مضبوط في الخادم' };
+  const params = new URLSearchParams();
+  params.set('chat_id', String(chatId || '').trim());
+  params.set('text', String(text || ''));
+  const r = await fetch(`https://api.telegram.org/bot${tok}/sendMessage`, {
+    method: 'POST',
+    body: params
+  });
+  const body = await r.text();
+  if (!r.ok) return { ok: false, error: `Telegram HTTP ${r.status}: ${body.slice(0, 140)}` };
+  return { ok: true, result: body };
+}
+
+async function sendWhatsAppMessage(phone, text) {
+  if (!WA_PHONE_ID || !WA_TOKEN) return { ok: false, error: 'WA_PHONE_ID أو WA_TOKEN غير مضبوط في الخادم' };
+  const cleanPhone = String(phone || '').replace(/[^\d]/g, '');
+  const r = await fetch(`https://graph.facebook.com/v20.0/${encodeURIComponent(WA_PHONE_ID)}/messages`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${WA_TOKEN}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      to: cleanPhone,
+      type: 'text',
+      text: { body: String(text || '') }
+    })
+  });
+  const body = await r.text();
+  if (!r.ok) return { ok: false, error: `WhatsApp HTTP ${r.status}: ${body.slice(0, 140)}` };
+  return { ok: true, result: body };
+}
+
+function getYemenNowParts() {
+  const now = new Date();
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Aden',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  });
+  const parts = {};
+  fmt.formatToParts(now).forEach((p) => { parts[p.type] = p.value; });
+  const dateStr = `${parts.year}-${parts.month}-${parts.day}`;
+  const hh = parts.hour === '24' ? '00' : parts.hour;
+  const timeStr = `${hh}:${parts.minute}`;
+  const ym = `${parts.year}-${parts.month}`;
+  return { now, dateStr, timeStr, ym };
+}
+
+function getServerPeriodKey(freq, sendTime, parts) {
+  if (freq === 'daily') return `${parts.dateStr}@${sendTime}`;
+  if (freq === 'monthly') return `${parts.ym}@${sendTime}`;
+  const d = new Date(`${parts.dateStr}T12:00:00Z`);
+  const day = d.getUTCDay();
+  const diff = (day + 1) % 7;
+  d.setUTCDate(d.getUTCDate() - diff);
+  return `${d.toISOString().split('T')[0]}@${sendTime}`;
+}
+
+let isCronRunning = false;
+async function runScheduledParentReports() {
+  if (isCronRunning || !FIREBASE_URL) return;
+  if (!TG_TOKEN && !(WA_PHONE_ID && WA_TOKEN)) return;
+  isCronRunning = true;
+  try {
+    const dbRes = await fetch(`${FIREBASE_URL}/rafiq_db.json`, { cache: 'no-store' });
+    if (!dbRes.ok) return;
+    const db = await dbRes.json();
+    if (!db || !db.settings) return;
+    const st = db.settings;
+    if (!st.whatsappReportsEnabled) return;
+    const mode = st.parentSendMode || 'both';
+    if (mode !== 'auto' && mode !== 'both') return;
+
+    const sendTime = st.whatsappSendTime || '16:00';
+    const freq = st.whatsappFrequency || 'weekly';
+    const parts = getYemenNowParts();
+    if (parts.timeStr < sendTime) return;
+
+    const periodKey = getServerPeriodKey(freq, sendTime, parts);
+    if (st.whatsappLastAutoRun === periodKey) return;
+
+    const students = Array.isArray(db.students) ? db.students : [];
+    const newMems = Array.isArray(db.newMemorization) ? db.newMemorization : [];
+    const revSards = Array.isArray(db.reviewSard) ? db.reviewSard : [];
+    const atts = Array.isArray(db.attendance) ? db.attendance : [];
+    const defaultCh = st.parentChannel || 'whatsapp';
+    const periodLabel = freq === 'daily' ? 'يومي' : (freq === 'monthly' ? 'شهري' : 'أسبوعي');
+
+    let sentCount = 0;
+    for (const stu of students) {
+      if (!stu || !stu.id) continue;
+      const ch = stu.parentChannel || defaultCh;
+      const target = ch === 'telegram' ? (stu.parentTelegram || stu.parentPhone || '') : (stu.parentPhone || '');
+      if (!String(target).trim()) continue;
+
+      const sNew = newMems.filter((m) => m.studentId === stu.id);
+      const sRev = revSards.filter((r) => r.studentId === stu.id);
+      const sAtt = atts.filter((a) => a.studentId === stu.id);
+      const newPages = sNew.reduce((sum, m) => sum + Number(m.pages || 0), 0);
+      const revPages = sRev.reduce((sum, r) => sum + Number(r.pages || 0), 0);
+      const absCount = sAtt.filter((a) => a.status !== 'حاضر').length;
+
+      const msg = [
+        `السلام عليكم ورحمة الله وبركاته`,
+        `تقرير المتابعة (${periodLabel}) للطالب: ${stu.fullName}`,
+        `المركز: ${stu.centerName || '-'} | الحلقة: ${stu.circleName || '-'}`,
+        `• إجمالي الحفظ الجديد: ${newPages} صفحة (${sNew.length} سجل)`,
+        `• إجمالي المراجعة: ${revPages} صفحة (${sRev.length} سجل)`,
+        `• أيام الغياب: ${absCount}`,
+        `مع تحيات إدارة ${st.appName || 'رفيق الحافظ V4'}`
+      ].join('\n');
+
+      let ok = false;
+      if (ch === 'telegram' && TG_TOKEN && /^\d{6,14}$/.test(String(target).trim())) {
+        const r = await sendTelegramMessage(target, msg);
+        ok = r.ok;
+      } else if (ch === 'whatsapp' && WA_PHONE_ID && WA_TOKEN) {
+        const r = await sendWhatsAppMessage(target, msg);
+        ok = r.ok;
+      }
+      if (ok) sentCount++;
+    }
+
+    if (sentCount > 0) {
+      await fetch(`${FIREBASE_URL}/rafiq_db/settings/whatsappLastAutoRun.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(periodKey)
+      });
+      console.log(`[Scheduler] Sent ${sentCount} parent reports for ${periodKey}`);
+    }
+  } catch (err) {
+    console.error('[Scheduler Error]', err.message);
+  } finally {
+    isCronRunning = false;
+  }
+}
+
+setInterval(runScheduledParentReports, 60 * 1000);
+
+const server = http.createServer(async (req, res) => {
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type'
+    });
+    return res.end();
+  }
+
+  const reqPath = (req.url || '/').split('?')[0];
+
+  if (req.method === 'GET' && reqPath === '/api/health') {
+    return sendJson(res, 200, {
+      ok: true,
+      serverMode: true,
+      version: '4.54',
+      hasTelegram: !!TG_TOKEN,
+      hasGemini: !!GEMINI_API_KEY,
+      hasWhatsApp: !!(WA_PHONE_ID && WA_TOKEN)
+    });
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/send-report') {
+    try {
+      const body = await readJsonBody(req);
+      const ch = body.channel || 'whatsapp';
+      const target = body.target || body.to || body.phone || '';
+      const text = body.message || body.text || '';
+      if (!target || !text) return sendJson(res, 400, { ok: false, error: 'بيانات المستلم أو الرسالة ناقصة' });
+      if (ch === 'telegram') {
+        const r = await sendTelegramMessage(target, text, body.telegramToken);
+        return sendJson(res, r.ok ? 200 : 400, r);
+      }
+      if (ch === 'whatsapp') {
+        const r = await sendWhatsAppMessage(target, text);
+        return sendJson(res, r.ok ? 200 : 400, r);
+      }
+      return sendJson(res, 400, { ok: false, error: 'قناة غير مدعومة للإرسال الخلفي' });
+    } catch (e) {
+      return sendJson(res, 500, { ok: false, error: e.message });
+    }
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/gemini') {
+    try {
+      const body = await readJsonBody(req);
+      const apiKey = (GEMINI_API_KEY || body.apiKey || '').trim();
+      if (!apiKey) return sendJson(res, 400, { ok: false, error: 'لم يتم ضبط GEMINI_API_KEY في الخادم أو الإعدادات' });
+      const model = body.model || 'gemini-2.5-flash';
+      const prompt = body.prompt || '';
+      const gRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.6 }
+        })
+      });
+      const gData = await gRes.json();
+      if (!gRes.ok) {
+        return sendJson(res, gRes.status, { ok: false, error: (gData && gData.error && gData.error.message) || `HTTP ${gRes.status}` });
+      }
+      const reply = gData && gData.candidates && gData.candidates[0] && gData.candidates[0].content && gData.candidates[0].content.parts
+        ? gData.candidates[0].content.parts.map((p) => p.text || '').join('\n')
+        : '';
+      return sendJson(res, 200, { ok: true, reply });
+    } catch (e) {
+      return sendJson(res, 500, { ok: false, error: e.message });
+    }
+  }
+
+  let filePath = path.join(ROOT_DIR, reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, ''));
+  if (!filePath.startsWith(ROOT_DIR) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+    filePath = path.join(ROOT_DIR, 'index.html');
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  const headers = { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' };
+  if (ext === '.html' || path.basename(filePath) === 'service-worker.js') {
+    headers['Cache-Control'] = 'no-store, no-cache, must-revalidate';
+  }
+  res.writeHead(200, headers);
+  fs.createReadStream(filePath).pipe(res);
+});
+
+server.listen(PORT, () => {
+  console.log(`Rafiq Al-Hafiz V4 unified server listening on port ${PORT}`);
+});

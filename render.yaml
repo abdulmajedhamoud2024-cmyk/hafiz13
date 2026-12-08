@@ -1,10 +1,18 @@
 services:
   - type: web
     name: rafiq-al-hafiz-v4
-    runtime: static
+    runtime: node
+    plan: free
     buildCommand: ""
-    staticPublishPath: .
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
+    startCommand: node server.js
+    envVars:
+      - key: FIREBASE_URL
+        value: https://hafiz4-cb215-default-rtdb.firebaseio.com
+      - key: TG_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: WA_PHONE_ID
+        sync: false
+      - key: WA_TOKEN
+        sync: false
