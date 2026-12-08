@@ -1381,34 +1381,19 @@
 
             if (db.lastModifiedAt && remote.lastModifiedAt && Number(db.lastModifiedAt) > Number(remote.lastModifiedAt)) {
               await pushToFirebase();
+              await syncPublicCompRegistrations();
               return true;
             }
             const changed = JSON.stringify(remote) !== JSON.stringify(db);
-            if (!changed) {
+            if (changed) {
+              db = remote;
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+            }
+            const addedPub = await syncPublicCompRegistrations();
+            if (!changed && !addedPub) {
               if (!silent) showToast('البيانات محدثة بالفعل');
               return true;
             }
-
-            db = remote;
-            try {
-              const pubRes = await fetchWithTimeout(baseUrl + '/rafiq_comp_regs.json', { cache: 'no-store' }, 4000);
-              if (pubRes.ok) {
-                const pubObj = await pubRes.json();
-                if (pubObj && typeof pubObj === 'object') {
-                  const existingIds = new Set((db.competitionRegistrations || []).map((x) => x.id));
-                  let addedPub = false;
-                  Object.values(pubObj).forEach((reg) => {
-                    if (reg && reg.id && !existingIds.has(reg.id)) {
-                      db.competitionRegistrations.push(reg);
-                      existingIds.add(reg.id);
-                      addedPub = true;
-                    }
-                  });
-                  if (addedPub) pushToFirebase().catch(() => {});
-                }
-              }
-            } catch (e) {}
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
             renderBranding();
             if (currentUser) {
               const updatedUser = db.users.find((u) => u.id === currentUser.id);
@@ -5903,6 +5888,35 @@
         return { total: Number(total.toFixed(2)), maxTotal, avg, rating };
       }
 
+      async function syncPublicCompRegistrations() {
+        const baseUrl = getFirebaseUrl();
+        if (!baseUrl || !navigator.onLine) return 0;
+        try {
+          const pubRes = await fetchWithTimeout(baseUrl + '/rafiq_comp_regs.json', { cache: 'no-store' }, 5000);
+          if (!pubRes.ok) return 0;
+          const pubObj = await pubRes.json();
+          if (!pubObj || typeof pubObj !== 'object') return 0;
+          if (!Array.isArray(db.competitionRegistrations)) db.competitionRegistrations = [];
+          const existingIds = new Set(db.competitionRegistrations.map((x) => x.id));
+          let addedCount = 0;
+          Object.values(pubObj).forEach((reg) => {
+            if (reg && reg.id && !existingIds.has(reg.id)) {
+              db.competitionRegistrations.push(reg);
+              existingIds.add(reg.id);
+              addedCount++;
+            }
+          });
+          if (addedCount > 0) {
+            db.lastModifiedAt = Date.now();
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+            pushToFirebase().catch(() => {});
+          }
+          return addedCount;
+        } catch (e) {
+          return 0;
+        }
+      }
+
       function syncCompetitionToCloud(comp) {
         const baseUrl = getFirebaseUrl();
         if (!baseUrl || !navigator.onLine || !comp) return;
@@ -6112,6 +6126,7 @@
         return false;
       }
 
+      let compAutoPulledThisVisit = false;
       function renderCompetitions(el) {
         if (!hasPerm('manage_competitions')) {
           el.innerHTML = `<div class="card"><p style="color:var(--danger); font-weight:700;">ليس لديك صلاحية الوصول إلى بند المسابقات القرآنية.</p></div>`;
@@ -6218,6 +6233,12 @@
           });
         }
 
+        if (!compAutoPulledThisVisit && navigator.onLine) {
+          compAutoPulledThisVisit = true;
+          syncPublicCompRegistrations().then((added) => {
+            if (added > 0 && activeTab === 'competitions') renderCompetitions(el);
+          });
+        }
         const bodyEl = document.getElementById('comp-tab-body');
         const printArea = document.getElementById('comp-print-area');
 
@@ -6379,8 +6400,12 @@
             try { navigator.clipboard.writeText(publicRegUrl); } catch (e) {}
             showToast('تم نسخ رابط التسجيل العام ✓');
           });
-          document.getElementById('comp-pull-pub-regs').addEventListener('click', async () => {
-            await pullFromFirebase(false);
+          document.getElementById('comp-pull-pub-regs').addEventListener('click', async function () {
+            this.disabled = true;
+            this.textContent = 'جاري الجلب...';
+            const added = await syncPublicCompRegistrations();
+            await pullFromFirebase(true);
+            showToast(added > 0 ? ('تم جلب ' + added + ' تسجيل جديد من الرابط العام ✓') : 'تم الفحص: لا توجد تسجيلات جديدة غير مضافة');
             renderCompetitions(el);
           });
           document.getElementById('creg-export-pdf').addEventListener('click', () => {
