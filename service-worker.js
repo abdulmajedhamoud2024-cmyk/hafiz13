@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rafiq-al-hafiz-v4-cache-59';
+const CACHE_NAME = 'rafiq-al-hafiz-v4-cache-60';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -20,6 +20,21 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+async function fetchRealAppHtml(request) {
+  const res = await fetch(request, { cache: 'no-store' });
+  if (!res || !res.ok) return null;
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  if (!ct.includes('text/html')) return null;
+  const clone = res.clone();
+  const txt = await clone.text();
+  if (!txt.includes('رفيق الحافظ') && txt.includes('SERVICE WAKING UP')) {
+    return null;
+  }
+  const cache = await caches.open(CACHE_NAME);
+  await cache.put('./index.html', res.clone());
+  return res;
+}
+
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = event.request.url;
@@ -28,15 +43,19 @@ self.addEventListener('fetch', (event) => {
   }
   const isHtmlNav = event.request.mode === 'navigate' || url.endsWith('/') || url.includes('index.html');
   if (isHtmlNav) {
-    event.respondWith(
-      fetch(event.request, { cache: 'no-store' }).then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200) {
-          const copy = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
-        }
-        return networkResponse;
-      }).catch(() => caches.match('./index.html').then((r) => r || caches.match('./')))
-    );
+    event.respondWith((async () => {
+      const cached = await caches.match('./index.html') || await caches.match('./');
+      const netPromise = fetchRealAppHtml(event.request).catch(() => null);
+      if (!cached) {
+        const netRes = await netPromise;
+        return netRes || fetch(event.request);
+      }
+      const timeoutPromise = new Promise((resolve) => setTimeout(() => resolve(null), 2200));
+      const fastNet = await Promise.race([netPromise, timeoutPromise]);
+      if (fastNet) return fastNet;
+      event.waitUntil(netPromise);
+      return cached;
+    })());
     return;
   }
   event.respondWith(

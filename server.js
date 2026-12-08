@@ -280,7 +280,13 @@ const server = http.createServer(async (req, res) => {
     filePath = path.join(ROOT_DIR, 'index.html');
   }
   const ext = path.extname(filePath).toLowerCase();
-  const headers = { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' };
+  const headers = {
+    'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'X-XSS-Protection': '1; mode=block'
+  };
   if (ext === '.html' || path.basename(filePath) === 'service-worker.js') {
     headers['Cache-Control'] = 'no-store, no-cache, must-revalidate';
   }
