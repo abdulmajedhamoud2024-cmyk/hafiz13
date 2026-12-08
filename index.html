@@ -5888,30 +5888,114 @@
         return { total: Number(total.toFixed(2)), maxTotal, avg, rating };
       }
 
+      function getRegAttachments(reg) {
+        if (!reg) return [];
+        const list = [];
+        const seen = new Set();
+        if (Array.isArray(reg.dispatchFiles)) {
+          reg.dispatchFiles.forEach((f, idx) => {
+            if (f && f.dataUrl && !seen.has(f.dataUrl)) {
+              seen.add(f.dataUrl);
+              list.push({
+                name: f.name || ('مرفق_' + (idx + 1)),
+                type: f.type || (f.dataUrl.startsWith('data:image/') ? 'image/jpeg' : 'application/octet-stream'),
+                size: Number(f.size || 0),
+                dataUrl: f.dataUrl
+              });
+            }
+          });
+        }
+        if (reg.dispatchImageDataUrl && !seen.has(reg.dispatchImageDataUrl)) {
+          list.unshift({
+            name: 'صورة_الإرسالية.jpg',
+            type: 'image/jpeg',
+            size: 0,
+            dataUrl: reg.dispatchImageDataUrl
+          });
+        }
+        return list;
+      }
+
+      function readCompetitionFiles(fileList) {
+        const files = Array.from(fileList || []);
+        const maxBytes = 4 * 1024 * 1024;
+        return Promise.all(files.map(async (file) => {
+          if (file.type && file.type.startsWith('image/')) {
+            const dataUrl = await compressImageFileToDataUrl(file, 900, 0.72);
+            return { name: file.name || 'image.jpg', type: 'image/jpeg', size: dataUrl.length, dataUrl };
+          }
+          if (file.size > maxBytes) {
+            throw new Error('حجم الملف "' + file.name + '" يتجاوز 4 ميجابايت');
+          }
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (ev) => resolve(ev.target.result);
+            reader.onerror = () => reject(new Error('تعذر قراءة الملف: ' + file.name));
+            reader.readAsDataURL(file);
+          });
+          return { name: file.name || 'file', type: file.type || 'application/octet-stream', size: file.size || 0, dataUrl };
+        }));
+      }
+
+      function getCompAttachmentUrl(regId) {
+        if (!regId || !location.protocol.startsWith('http')) return '';
+        const cleanBase = location.href.split('?')[0].split('#')[0];
+        return cleanBase + '?comp_att=' + encodeURIComponent(regId);
+      }
+
+      function downloadDataUrlFile(dataUrl, fileName) {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = fileName || 'attachment';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+
+      function pushSingleCompRegToCloud(regObj) {
+        const baseUrl = getFirebaseUrl();
+        if (!baseUrl || !navigator.onLine || !regObj || !regObj.id) return Promise.resolve(false);
+        return fetchWithTimeout(baseUrl + '/rafiq_comp_regs/' + encodeURIComponent(regObj.id) + '.json', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(regObj)
+        }, 25000).then((r) => r.ok).catch(() => false);
+      }
+
       async function syncPublicCompRegistrations() {
         const baseUrl = getFirebaseUrl();
         if (!baseUrl || !navigator.onLine) return 0;
         try {
-          const pubRes = await fetchWithTimeout(baseUrl + '/rafiq_comp_regs.json', { cache: 'no-store' }, 5000);
+          const pubRes = await fetchWithTimeout(baseUrl + '/rafiq_comp_regs.json', { cache: 'no-store' }, 20000);
           if (!pubRes.ok) return 0;
           const pubObj = await pubRes.json();
           if (!pubObj || typeof pubObj !== 'object') return 0;
           if (!Array.isArray(db.competitionRegistrations)) db.competitionRegistrations = [];
-          const existingIds = new Set(db.competitionRegistrations.map((x) => x.id));
-          let addedCount = 0;
+          const byId = new Map(db.competitionRegistrations.map((x) => [x.id, x]));
+          let changedCount = 0;
           Object.values(pubObj).forEach((reg) => {
-            if (reg && reg.id && !existingIds.has(reg.id)) {
+            if (!reg || !reg.id) return;
+            const localReg = byId.get(reg.id);
+            if (!localReg) {
               db.competitionRegistrations.push(reg);
-              existingIds.add(reg.id);
-              addedCount++;
+              byId.set(reg.id, reg);
+              changedCount++;
+            } else {
+              const localAtts = getRegAttachments(localReg);
+              const cloudAtts = getRegAttachments(reg);
+              if (cloudAtts.length > localAtts.length) {
+                localReg.dispatchFiles = reg.dispatchFiles || localReg.dispatchFiles;
+                localReg.dispatchImageDataUrl = reg.dispatchImageDataUrl || localReg.dispatchImageDataUrl;
+                changedCount++;
+              }
             }
           });
-          if (addedCount > 0) {
+          if (changedCount > 0) {
             db.lastModifiedAt = Date.now();
             localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
             pushToFirebase().catch(() => {});
           }
-          return addedCount;
+          return changedCount;
         } catch (e) {
           return 0;
         }
@@ -5968,9 +6052,66 @@
         const params = new URLSearchParams(location.search);
         const regCompId = params.get('comp_reg');
         const resCompId = params.get('comp_res');
-        if (!regCompId && !resCompId) return false;
+        const attRegId = params.get('comp_att');
+        if (!regCompId && !resCompId && !attRegId) return false;
         const baseUrl = getFirebaseUrl();
-        if (!baseUrl) return false;
+        if (!baseUrl && !attRegId) return false;
+
+        if (attRegId) {
+          let regObj = null;
+          if (baseUrl && navigator.onLine) {
+            try {
+              const r = await fetchWithTimeout(baseUrl + '/rafiq_comp_regs/' + encodeURIComponent(attRegId) + '.json', { cache: 'no-store' }, 20000);
+              if (r.ok) regObj = await r.json();
+            } catch (e) {}
+          }
+          if (!regObj && Array.isArray(db.competitionRegistrations)) {
+            regObj = db.competitionRegistrations.find((x) => x.id === attRegId) || null;
+          }
+          document.getElementById('login-screen').classList.add('hidden');
+          document.getElementById('app-shell').classList.add('hidden');
+          const wrap = document.createElement('div');
+          wrap.style.cssText = 'max-width:860px; margin:20px auto; padding:20px; background:#fff; border-radius:16px; border:2px solid #D4AF37; box-shadow:0 8px 28px rgba(0,0,0,0.08);';
+          const atts = getRegAttachments(regObj);
+          if (!regObj || !atts.length) {
+            wrap.innerHTML = `<div style="text-align:center; padding:28px;"><h2 style="color:var(--emerald);">مرفقات المتسابق</h2><p style="margin-top:10px; color:var(--text-muted); font-weight:700;">لا توجد مرفقات محفوظة لهذا السجل أو تعذر جلبها.</p></div>`;
+            document.body.appendChild(wrap);
+            return true;
+          }
+          wrap.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:2px solid #0B3D2E; padding-bottom:12px; margin-bottom:16px;">
+              <div>
+                <h2 style="color:#0B3D2E; margin:0 0 4px;">مرفقات الإرسالية — ${escapeHtml(regObj.fullName || '')}</h2>
+                <div style="font-size:0.86rem; color:#556660;">الفئة: <strong>${escapeHtml(regObj.category || '-')}</strong> | الجهة: <strong>${escapeHtml(regObj.entityName || '-')}</strong></div>
+              </div>
+              <button type="button" id="pub-att-print-all" class="btn btn-primary btn-sm no-print">طباعة الكل</button>
+            </div>
+            <div id="pub-att-list" style="display:flex; flex-direction:column; gap:14px;">
+              ${atts.map((a, idx) => {
+                const isImg = (a.type || '').startsWith('image/') || a.dataUrl.startsWith('data:image/');
+                const isPdf = (a.type || '') === 'application/pdf' || (a.name || '').toLowerCase().endsWith('.pdf') || a.dataUrl.startsWith('data:application/pdf');
+                return `
+                  <div style="border:1px solid #d9e2dc; border-radius:12px; padding:12px; background:#fcfdfb;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                      <strong>${idx + 1}. ${escapeHtml(a.name)}</strong>
+                      <div class="no-print" style="display:flex; gap:6px;">
+                        <button type="button" class="btn btn-outline btn-sm pub-att-dl" data-idx="${idx}">تنزيل</button>
+                      </div>
+                    </div>
+                    ${isImg ? `<img src="${a.dataUrl}" style="max-width:100%; max-height:75vh; display:block; margin:0 auto; border-radius:8px; border:1px solid #ddd;" />` : (isPdf ? `<iframe src="${a.dataUrl}" style="width:100%; height:480px; border:1px solid #ddd; border-radius:8px;"></iframe>` : `<p style="color:#556660; font-size:0.9rem;">ملف مرفق (${escapeHtml(a.type || 'ملف')}) — اضغط على «تنزيل» لفتحه.</p>`)}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `;
+          document.body.appendChild(wrap);
+          document.getElementById('pub-att-print-all').addEventListener('click', () => window.print());
+          wrap.querySelectorAll('.pub-att-dl').forEach((b) => b.addEventListener('click', function () {
+            const att = atts[Number(this.getAttribute('data-idx'))];
+            if (att) downloadDataUrlFile(att.dataUrl, (regObj.fullName ? regObj.fullName + '_' : '') + att.name);
+          }));
+          return true;
+        }
 
         if (regCompId) {
           let compMeta = null;
@@ -6010,8 +6151,8 @@
                 <div class="form-group"><label class="form-label">الجهة التي يمثلها *</label><input type="text" id="pub-creg-entity" class="form-control" required placeholder="اسم المركز / الدار / المدرسة" /></div>
               </div>
               <div class="form-group">
-                <label class="form-label">صورة الإرسالية من الجهة التي يمثلها (إن وجدت)</label>
-                <input type="file" id="pub-creg-img" class="form-control" accept="image/*" />
+                <label class="form-label">صورة الإرسالية أو الملفات المرفقة من الجهة (صور، PDF، مستندات — يدعم أكثر من ملف)</label>
+                <input type="file" id="pub-creg-img" class="form-control" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" multiple />
                 <div id="pub-creg-img-prev" style="margin-top:8px;"></div>
               </div>
               <div class="form-group"><label class="form-label">ملاحظات إضافية</label><textarea id="pub-creg-notes" class="form-control" rows="2" placeholder="أي تفاصيل أو رواية محددة..."></textarea></div>
@@ -6023,18 +6164,42 @@
             </div>
           `;
           document.body.appendChild(wrap);
-          let uploadedDispatchUrl = '';
-          document.getElementById('pub-creg-img').addEventListener('change', async function () {
-            const file = this.files && this.files[0];
-            if (!file) return;
-            uploadedDispatchUrl = await compressImageFileToDataUrl(file, 900, 0.72);
-            document.getElementById('pub-creg-img-prev').innerHTML = `<img src="${uploadedDispatchUrl}" style="max-height:140px; border-radius:8px; border:1px solid var(--border);" />`;
+          let uploadedDispatchFiles = [];
+          let pendingFilesPromise = Promise.resolve();
+          document.getElementById('pub-creg-img').addEventListener('change', function () {
+            const prevEl = document.getElementById('pub-creg-img-prev');
+            const submitBtn = document.getElementById('pub-creg-submit');
+            if (!this.files || !this.files.length) {
+              uploadedDispatchFiles = [];
+              prevEl.innerHTML = '';
+              return;
+            }
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'جاري تجهيز المرفقات...';
+            prevEl.innerHTML = '<small style="color:var(--emerald); font-weight:700;">جاري ضغط وتجهيز الملفات المحددة...</small>';
+            pendingFilesPromise = readCompetitionFiles(this.files).then((list) => {
+              uploadedDispatchFiles = list;
+              prevEl.innerHTML = '<div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">' + list.map((f) => {
+                if ((f.type || '').startsWith('image/')) {
+                  return `<div style="text-align:center;"><img src="${f.dataUrl}" style="max-height:110px; border-radius:8px; border:1px solid var(--border); display:block;" /><small style="color:var(--emerald);">✓ ${escapeHtml(f.name)}</small></div>`;
+                }
+                return `<span class="badge badge-emerald">✓ ${escapeHtml(f.name)}</span>`;
+              }).join('') + '</div>';
+            }).catch((err) => {
+              uploadedDispatchFiles = [];
+              prevEl.innerHTML = `<small style="color:var(--danger); font-weight:700;">${escapeHtml(err && err.message ? err.message : 'تعذر قراءة الملف')}</small>`;
+            }).finally(() => {
+              submitBtn.disabled = false;
+              submitBtn.textContent = 'إرسال التسجيل في المسابقة';
+            });
           });
           document.getElementById('pub-comp-reg-form').addEventListener('submit', async function (e) {
             e.preventDefault();
             const btn = document.getElementById('pub-creg-submit');
             btn.disabled = true;
-            btn.textContent = 'جاري الإرسال...';
+            btn.textContent = 'جاري الإرسال والرفع...';
+            try { await pendingFilesPromise; } catch (e2) {}
+            const firstImg = uploadedDispatchFiles.find((f) => (f.type || '').startsWith('image/'));
             const regObj = {
               id: 'creg_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
               compId: regCompId,
@@ -6044,7 +6209,8 @@
               memorizationAmount: document.getElementById('pub-creg-mem').value.trim(),
               category: document.getElementById('pub-creg-cat').value,
               entityName: document.getElementById('pub-creg-entity').value.trim(),
-              dispatchImageDataUrl: uploadedDispatchUrl,
+              dispatchImageDataUrl: firstImg ? firstImg.dataUrl : '',
+              dispatchFiles: uploadedDispatchFiles,
               notes: document.getElementById('pub-creg-notes').value.trim(),
               status: 'قيد المراجعة',
               scores: {},
@@ -6055,7 +6221,7 @@
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(regObj)
-              }, 8000);
+              }, 25000);
               if (res.ok) {
                 document.getElementById('pub-comp-reg-form').classList.add('hidden');
                 document.getElementById('pub-creg-done').classList.remove('hidden');
@@ -6275,7 +6441,7 @@
                   <div class="form-group"><label class="form-label">الجهة التي يمثلها *</label><input type="text" id="creg-entity" class="form-control" required /></div>
                 </div>
                 <div class="grid-2">
-                  <div class="form-group"><label class="form-label">صورة الإرسالية (من المعرض)</label><input type="file" id="creg-img" class="form-control" accept="image/*" /></div>
+                  <div class="form-group"><label class="form-label">صورة الإرسالية أو المرفقات (صور / PDF / مستندات)</label><input type="file" id="creg-img" class="form-control" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" multiple /><div id="creg-img-status" style="margin-top:4px;"></div></div>
                   <div class="form-group"><label class="form-label">ملاحظات</label><input type="text" id="creg-notes" class="form-control" /></div>
                 </div>
                 <button type="submit" class="btn btn-primary btn-sm">حفظ المشارك</button>
@@ -6326,7 +6492,7 @@
                 <td>${escapeHtml(r.memorizationAmount || '-')}</td>
                 <td><span class="badge badge-gold">${escapeHtml(r.category)}</span></td>
                 <td>${escapeHtml(r.entityName || '-')}</td>
-                <td>${r.dispatchImageDataUrl ? `<button type="button" class="btn btn-outline btn-sm btn-view-disp" data-rid="${r.id}">عرض الصورة</button>` : '<small style="color:var(--text-muted);">لا توجد</small>'}</td>
+                <td>${(() => { const atts = getRegAttachments(r); return atts.length ? `<button type="button" class="btn btn-primary btn-sm btn-view-disp" data-rid="${r.id}">عرض / تنزيل / طباعة (${atts.length})</button>` : `<button type="button" class="btn btn-outline btn-sm btn-view-disp" data-rid="${r.id}">+ إرفاق</button>`; })()}</td>
                 <td>
                   <select class="form-control creg-status-sel" data-rid="${r.id}" style="min-width:110px; font-size:0.8rem;">
                     ${['قيد المراجعة', 'معتمد', 'مرفوض'].map((st) => `<option value="${st}" ${(r.status || 'قيد المراجعة') === st ? 'selected' : ''}>${st}</option>`).join('')}
@@ -6336,10 +6502,113 @@
               </tr>
             `).join('') : '<tr><td colspan="9" style="text-align:center;">لا يوجد مسجلون بعد</td></tr>';
 
+            function openRegAttachmentsModal(r) {
+              const atts = getRegAttachments(r);
+              const attUrl = getCompAttachmentUrl(r.id);
+              openModal(`
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                  <h3 style="color:var(--emerald); margin:0;">مرفقات الإرسالية — ${escapeHtml(r.fullName)}</h3>
+                  ${attUrl ? `<button type="button" id="m-att-copy-link" class="btn btn-gold btn-sm">نسخ رابط المرفقات</button>` : ''}
+                </div>
+                <div style="max-height:58vh; overflow-y:auto; display:flex; flex-direction:column; gap:10px; margin-bottom:12px;">
+                  ${atts.length ? atts.map((a, idx) => {
+                    const isImg = (a.type || '').startsWith('image/') || a.dataUrl.startsWith('data:image/');
+                    const isPdf = (a.type || '') === 'application/pdf' || (a.name || '').toLowerCase().endsWith('.pdf') || a.dataUrl.startsWith('data:application/pdf');
+                    return `
+                      <div style="border:1px solid var(--border); border-radius:10px; padding:10px; background:#f8faf8;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                          <strong style="font-size:0.86rem;">${idx + 1}. ${escapeHtml(a.name)}</strong>
+                          <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                            <button type="button" class="btn btn-outline btn-sm m-att-open" data-idx="${idx}">فتح</button>
+                            <button type="button" class="btn btn-outline btn-sm m-att-dl" data-idx="${idx}">تنزيل</button>
+                            ${(isImg || isPdf) ? `<button type="button" class="btn btn-primary btn-sm m-att-print" data-idx="${idx}">طباعة</button>` : ''}
+                            <button type="button" class="btn btn-outline btn-sm m-att-del" data-idx="${idx}" style="color:var(--danger);">حذف</button>
+                          </div>
+                        </div>
+                        ${isImg ? `<img src="${a.dataUrl}" style="max-width:100%; max-height:240px; display:block; margin:0 auto; border-radius:8px;" />` : (isPdf ? `<iframe src="${a.dataUrl}" style="width:100%; height:220px; border:1px solid var(--border); border-radius:8px;"></iframe>` : `<small style="color:var(--text-muted);">ملف مرفق (${escapeHtml(a.type || 'ملف')}) — اضغط «تنزيل» لفتحه.</small>`)}
+                      </div>
+                    `;
+                  }).join('') : '<p style="color:var(--text-muted); text-align:center; padding:14px;">لا توجد مرفقات لهذا المشارك بعد.</p>'}
+                </div>
+                <div style="border-top:1px solid var(--border); padding-top:10px; margin-bottom:10px;">
+                  <label class="form-label" style="font-size:0.84rem;">إضافة صورة أو ملف جديد لهذا المشارك:</label>
+                  <input type="file" id="m-att-add-file" class="form-control" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" multiple />
+                </div>
+                <button type="button" id="m-att-close" class="btn btn-outline" style="width:100%;">إغلاق</button>
+              `);
+              document.getElementById('m-att-close').addEventListener('click', closeModal);
+              const copyBtn = document.getElementById('m-att-copy-link');
+              if (copyBtn && attUrl) {
+                copyBtn.addEventListener('click', () => {
+                  pushSingleCompRegToCloud(r);
+                  try { navigator.clipboard.writeText(attUrl); } catch (e) {}
+                  showToast('تم نسخ رابط مرفقات المتسابق ✓');
+                });
+              }
+              document.querySelectorAll('.m-att-open').forEach((btn) => btn.addEventListener('click', function () {
+                const att = atts[Number(this.getAttribute('data-idx'))];
+                if (!att) return;
+                const w = window.open();
+                if (w) {
+                  w.document.write('<html dir="rtl"><head><title>' + escapeHtml(att.name) + '</title></head><body style="margin:0;text-align:center;background:#111;">' + (((att.type || '').startsWith('image/') || att.dataUrl.startsWith('data:image/')) ? '<img src="' + att.dataUrl + '" style="max-width:100%;max-height:100vh;" />' : '<iframe src="' + att.dataUrl + '" style="width:100%;height:100vh;border:none;"></iframe>') + '</body></html>');
+                  w.document.close();
+                } else {
+                  downloadDataUrlFile(att.dataUrl, att.name);
+                }
+              }));
+              document.querySelectorAll('.m-att-dl').forEach((btn) => btn.addEventListener('click', function () {
+                const att = atts[Number(this.getAttribute('data-idx'))];
+                if (att) downloadDataUrlFile(att.dataUrl, (r.fullName ? r.fullName + '_' : '') + att.name);
+              }));
+              document.querySelectorAll('.m-att-print').forEach((btn) => btn.addEventListener('click', function () {
+                const att = atts[Number(this.getAttribute('data-idx'))];
+                if (!att) return;
+                const isImg = (att.type || '').startsWith('image/') || att.dataUrl.startsWith('data:image/');
+                closeModal();
+                printArea.innerHTML = `
+                  <div class="card" style="text-align:center;">
+                    <h3 style="color:var(--emerald); margin-bottom:6px;">مرفق الإرسالية — ${escapeHtml(r.fullName)}</h3>
+                    <div style="margin-bottom:10px; font-size:0.9rem;">الفئة: ${escapeHtml(r.category || '-')} | الجهة: ${escapeHtml(r.entityName || '-')} | الملف: ${escapeHtml(att.name)}</div>
+                    ${isImg ? `<img src="${att.dataUrl}" style="max-width:100%; max-height:80vh; border-radius:8px;" />` : `<iframe src="${att.dataUrl}" style="width:100%; height:85vh; border:none;"></iframe>`}
+                  </div>
+                `;
+                setTimeout(() => window.print(), 250);
+              }));
+              document.querySelectorAll('.m-att-del').forEach((btn) => btn.addEventListener('click', function () {
+                const idx = Number(this.getAttribute('data-idx'));
+                if (!confirm('حذف هذا المرفق؟')) return;
+                const updated = atts.slice();
+                updated.splice(idx, 1);
+                r.dispatchFiles = updated;
+                const firstImg = updated.find((f) => (f.type || '').startsWith('image/'));
+                r.dispatchImageDataUrl = firstImg ? firstImg.dataUrl : '';
+                saveDB();
+                pushSingleCompRegToCloud(r);
+                openRegAttachmentsModal(r);
+                renderRegsTable();
+              }));
+              document.getElementById('m-att-add-file').addEventListener('change', async function () {
+                if (!this.files || !this.files.length) return;
+                try {
+                  const newFiles = await readCompetitionFiles(this.files);
+                  const merged = atts.concat(newFiles);
+                  r.dispatchFiles = merged;
+                  const firstImg = merged.find((f) => (f.type || '').startsWith('image/'));
+                  r.dispatchImageDataUrl = firstImg ? firstImg.dataUrl : '';
+                  saveDB();
+                  pushSingleCompRegToCloud(r);
+                  showToast('تمت إضافة المرفقات بنجاح ✓');
+                  openRegAttachmentsModal(r);
+                  renderRegsTable();
+                } catch (err) {
+                  showToast(err && err.message ? err.message : 'تعذر إضافة الملف', true);
+                }
+              });
+            }
+
             document.querySelectorAll('.btn-view-disp').forEach((b) => b.addEventListener('click', function () {
-              const r = compRegs.find((x) => x.id === this.getAttribute('data-rid'));
-              if (!r || !r.dispatchImageDataUrl) return;
-              openModal(`<h3 style="color:var(--emerald); margin-bottom:10px;">صورة الإرسالية — ${escapeHtml(r.fullName)}</h3><img src="${r.dispatchImageDataUrl}" style="max-width:100%; max-height:70vh; display:block; margin:0 auto 12px; border-radius:10px;" /><button type="button" class="btn btn-outline" style="width:100%;" onclick="document.getElementById('modal-root').classList.add('hidden')">إغلاق</button>`);
+              const r = db.competitionRegistrations.find((x) => x.id === this.getAttribute('data-rid'));
+              if (r) openRegAttachmentsModal(r);
             }));
             document.querySelectorAll('.creg-status-sel').forEach((s) => s.addEventListener('change', function () {
               const r = db.competitionRegistrations.find((x) => x.id === this.getAttribute('data-rid'));
@@ -6361,13 +6630,25 @@
             document.getElementById(id).addEventListener('change', renderRegsTable);
           });
 
-          let adminImgData = '';
-          document.getElementById('creg-img').addEventListener('change', async function () {
-            if (this.files && this.files[0]) adminImgData = await compressImageFileToDataUrl(this.files[0], 900, 0.72);
+          let adminFilesData = [];
+          let adminPendingFiles = Promise.resolve();
+          document.getElementById('creg-img').addEventListener('change', function () {
+            const stEl = document.getElementById('creg-img-status');
+            if (!this.files || !this.files.length) { adminFilesData = []; stEl.innerHTML = ''; return; }
+            stEl.innerHTML = '<small style="color:var(--emerald);">جاري تجهيز المرفقات...</small>';
+            adminPendingFiles = readCompetitionFiles(this.files).then((list) => {
+              adminFilesData = list;
+              stEl.innerHTML = `<small style="color:var(--emerald); font-weight:700;">تم تجهيز ${list.length} مرفق ✓</small>`;
+            }).catch((err) => {
+              adminFilesData = [];
+              stEl.innerHTML = `<small style="color:var(--danger);">${escapeHtml(err && err.message ? err.message : 'تعذر قراءة الملف')}</small>`;
+            });
           });
-          document.getElementById('comp-admin-reg-form').addEventListener('submit', function (e) {
+          document.getElementById('comp-admin-reg-form').addEventListener('submit', async function (e) {
             e.preventDefault();
-            db.competitionRegistrations.push({
+            try { await adminPendingFiles; } catch (e2) {}
+            const firstImg = adminFilesData.find((f) => (f.type || '').startsWith('image/'));
+            const newReg = {
               id: 'creg_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
               compId: comp.id,
               fullName: document.getElementById('creg-name').value.trim(),
@@ -6376,13 +6657,16 @@
               memorizationAmount: document.getElementById('creg-mem').value.trim(),
               category: document.getElementById('creg-cat').value,
               entityName: document.getElementById('creg-entity').value.trim(),
-              dispatchImageDataUrl: adminImgData,
+              dispatchImageDataUrl: firstImg ? firstImg.dataUrl : '',
+              dispatchFiles: adminFilesData,
               notes: document.getElementById('creg-notes').value.trim(),
               status: 'معتمد',
               scores: {},
               createdAt: new Date().toISOString().split('T')[0]
-            });
+            };
+            db.competitionRegistrations.push(newReg);
             saveDB();
+            pushSingleCompRegToCloud(newReg);
             syncCompetitionToCloud(comp);
             showToast('تم تسجيل المشارك بنجاح');
             renderCompetitions(el);
@@ -6414,8 +6698,18 @@
               <div class="card">
                 <h3 style="color:var(--emerald); text-align:center; margin-bottom:10px;">كشف المسجلين في: ${escapeHtml(comp.title)}</h3>
                 <table>
-                  <thead><tr><th>#</th><th>الاسم الرباعي</th><th>الهاتف</th><th>مقدار الحفظ</th><th>الفئة</th><th>الجهة</th><th>الحالة</th></tr></thead>
-                  <tbody>${list.map((r, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(r.fullName)}</td><td>${escapeHtml(r.phone || '-')}</td><td>${escapeHtml(r.memorizationAmount || '-')}</td><td>${escapeHtml(r.category)}</td><td>${escapeHtml(r.entityName || '-')}</td><td>${escapeHtml(r.status || 'قيد المراجعة')}</td></tr>`).join('')}</tbody>
+                  <thead><tr><th>#</th><th>الاسم الرباعي</th><th>الهاتف</th><th>مقدار الحفظ</th><th>الفئة</th><th>الجهة</th><th>الإرسالية والمرفقات</th><th>الحالة</th></tr></thead>
+                  <tbody>${list.map((r, i) => {
+                    const atts = getRegAttachments(r);
+                    const attUrl = getCompAttachmentUrl(r.id);
+                    const firstImg = atts.find((a) => (a.type || '').startsWith('image/') || a.dataUrl.startsWith('data:image/'));
+                    let attCell = '<span style="color:#777;">لا توجد</span>';
+                    if (atts.length) {
+                      attCell = (attUrl ? `<a href="${escapeHtml(attUrl)}" target="_blank" style="color:#0B3D2E; font-weight:700; text-decoration:underline;">فتح المرفقات (${atts.length}) ↗</a>` : `<span>مرفقات (${atts.length})</span>`)
+                        + (firstImg ? `<img src="${firstImg.dataUrl}" style="max-height:42px; max-width:65px; display:block; margin-top:4px; border-radius:4px; border:1px solid #ccc;" />` : '');
+                    }
+                    return `<tr><td>${i + 1}</td><td>${escapeHtml(r.fullName)}</td><td>${escapeHtml(r.phone || '-')}</td><td>${escapeHtml(r.memorizationAmount || '-')}</td><td>${escapeHtml(r.category)}</td><td>${escapeHtml(r.entityName || '-')}</td><td>${attCell}</td><td>${escapeHtml(r.status || 'قيد المراجعة')}</td></tr>`;
+                  }).join('')}</tbody>
                 </table>
               </div>
             `;
@@ -6423,7 +6717,12 @@
           });
           document.getElementById('creg-export-xls').addEventListener('click', () => {
             const list = getFilteredRegs();
-            const tbl = `<table border="1"><tr><th>#</th><th>الاسم الرباعي</th><th>الهاتف</th><th>سنة الميلاد</th><th>مقدار الحفظ</th><th>الفئة</th><th>الجهة</th><th>الحالة</th><th>التاريخ</th></tr>${list.map((r, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(r.fullName)}</td><td>${escapeHtml(r.phone || '')}</td><td>${escapeHtml(r.birthYear || '')}</td><td>${escapeHtml(r.memorizationAmount || '')}</td><td>${escapeHtml(r.category)}</td><td>${escapeHtml(r.entityName || '')}</td><td>${escapeHtml(r.status || '')}</td><td>${escapeHtml(r.createdAt || '')}</td></tr>`).join('')}</table>`;
+            const tbl = `<table border="1"><tr><th>#</th><th>الاسم الرباعي</th><th>الهاتف</th><th>سنة الميلاد</th><th>مقدار الحفظ</th><th>الفئة</th><th>الجهة</th><th>رابط الإرسالية / المرفقات</th><th>الحالة</th><th>التاريخ</th></tr>${list.map((r, i) => {
+              const atts = getRegAttachments(r);
+              const attUrl = getCompAttachmentUrl(r.id);
+              const attCell = atts.length ? (attUrl ? `<a href="${escapeHtml(attUrl)}">فتح المرفقات (${atts.length}) - ${escapeHtml(atts.map((a) => a.name).join('، '))}</a>` : escapeHtml(atts.map((a) => a.name).join('، '))) : 'لا توجد';
+              return `<tr><td>${i + 1}</td><td>${escapeHtml(r.fullName)}</td><td>${escapeHtml(r.phone || '')}</td><td>${escapeHtml(r.birthYear || '')}</td><td>${escapeHtml(r.memorizationAmount || '')}</td><td>${escapeHtml(r.category)}</td><td>${escapeHtml(r.entityName || '')}</td><td>${attCell}</td><td>${escapeHtml(r.status || '')}</td><td>${escapeHtml(r.createdAt || '')}</td></tr>`;
+            }).join('')}</table>`;
             const blob = new Blob(['\uFEFF<html dir="rtl"><meta charset="UTF-8"><body>' + tbl + '</body></html>'], { type: 'application/vnd.ms-excel;charset=utf-8' });
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
@@ -7433,7 +7732,7 @@
         checkPublicParentReportView().then((isSharedReport) => {
           if (!isSharedReport) restoreSessionOnLoad();
         });
-      } else if (initParams.get('comp_reg') || initParams.get('comp_res')) {
+      } else if (initParams.get('comp_reg') || initParams.get('comp_res') || initParams.get('comp_att')) {
         checkPublicCompetitionViews().then((isCompView) => {
           if (!isCompView) restoreSessionOnLoad();
         });
