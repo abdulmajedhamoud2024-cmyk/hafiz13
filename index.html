@@ -504,6 +504,45 @@
         margin-bottom: 14px;
       }
       th { background: #0B3D2E !important; color: #E8CC8C !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      body.public-view-mode #app-shell,
+      body.public-view-mode #login-screen,
+      body.public-view-mode #maintenance-screen { display: none !important; }
+      body.public-view-mode .public-report-card {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 auto !important;
+        padding: 12px !important;
+        box-shadow: none !important;
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+    }
+    .public-report-card {
+      width: calc(100% - 16px);
+      max-width: 780px;
+      margin: 12px auto;
+      padding: 14px;
+      background: #fff;
+      border-radius: 16px;
+      border: 2px solid #D4AF37;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.08);
+      box-sizing: border-box;
+      overflow: hidden;
+    }
+    .pr-report-table {
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: collapse;
+      margin-bottom: 14px;
+      font-size: clamp(0.73rem, 2.7vw, 0.92rem);
+    }
+    .pr-report-table th,
+    .pr-report-table td {
+      border: 1px solid #d9e2dc;
+      padding: 7px 5px;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      vertical-align: middle;
     }
     html.has-saved-session #login-screen { display: none !important; }
     .avatar-circle { border-radius: 50%; object-fit: cover; border: 2px solid var(--gold); vertical-align: middle; flex-shrink: 0; background: #F0F5F2; }
@@ -950,7 +989,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.64';
+      const APP_VERSION = '4.65';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1245,10 +1284,11 @@
           if (!res.ok) return false;
           const d = await res.json();
           if (!d || !d.studentName) return false;
+          document.body.classList.add('public-view-mode');
           document.getElementById('login-screen').classList.add('hidden');
           document.getElementById('app-shell').classList.add('hidden');
           const wrap = document.createElement('div');
-          wrap.style.cssText = 'max-width:780px; margin:24px auto; padding:18px; background:#fff; border-radius:16px; border:2px solid #D4AF37; box-shadow:0 8px 28px rgba(0,0,0,0.08);';
+          wrap.className = 'public-report-card';
           wrap.innerHTML = `
             <div style="text-align:center; border-bottom:2px solid #0B3D2E; padding-bottom:12px; margin-bottom:16px;">
               <h2 style="color:#0B3D2E; margin:0 0 6px;">${escapeHtml(d.appName || 'رفيق الحافظ V4')}</h2>
@@ -1262,40 +1302,49 @@
                 <strong>المركز / الحلقة:</strong> ${escapeHtml(d.centerName)} — ${escapeHtml(d.circleName)}
               </p>
             </div>
-            <table style="width:100%; border-collapse:collapse; margin-bottom:16px; border-radius:10px; overflow:hidden;">
-              <thead>
-                <tr>
-                  <th style="border:1px solid #d9e2dc; padding:9px; background:#0B3D2E; color:#E8CC8C; text-align:right;">المجال</th>
-                  <th style="border:1px solid #d9e2dc; padding:9px; background:#0B3D2E; color:#E8CC8C; text-align:right;">من سورة ← إلى سورة</th>
-                  <th style="border:1px solid #d9e2dc; padding:9px; background:#0B3D2E; color:#E8CC8C; text-align:center;">عدد الصفحات</th>
-                  <th style="border:1px solid #d9e2dc; padding:9px; background:#0B3D2E; color:#E8CC8C; text-align:center;">التقدير</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <th style="border:1px solid #d9e2dc; padding:9px; background:#F2F8F4; color:#0B3D2E; text-align:right;">الحفظ الجديد</th>
-                  <td style="border:1px solid #d9e2dc; padding:9px;">${escapeHtml(d.rangeText || 'لا يوجد تسجيل')}</td>
-                  <td style="border:1px solid #d9e2dc; padding:9px; text-align:center; font-weight:700; color:#0B3D2E;">${d.nmPages} صفحة <small style="color:#667;">(${d.juzCount} جزء)</small></td>
-                  <td style="border:1px solid #d9e2dc; padding:9px; text-align:center;"><span class="badge badge-gold">${escapeHtml(d.nmGrade || '—')}</span></td>
-                </tr>
-                <tr>
-                  <th style="border:1px solid #d9e2dc; padding:9px; background:#F2F8F4; color:#0B3D2E; text-align:right;">المراجعة</th>
-                  <td style="border:1px solid #d9e2dc; padding:9px;">${escapeHtml(d.revRange || 'لا يوجد تسجيل')}</td>
-                  <td style="border:1px solid #d9e2dc; padding:9px; text-align:center; font-weight:700; color:#0B3D2E;">${d.revPages} صفحة</td>
-                  <td style="border:1px solid #d9e2dc; padding:9px; text-align:center;"><span class="badge badge-gold">${escapeHtml(d.revGrade || '—')}</span></td>
-                </tr>
-                <tr>
-                  <th style="border:1px solid #d9e2dc; padding:9px; background:#F2F8F4; color:#0B3D2E; text-align:right;">التثبيت والسرد</th>
-                  <td style="border:1px solid #d9e2dc; padding:9px;">${escapeHtml(d.tathbitRange || 'لا يوجد تسجيل')}</td>
-                  <td style="border:1px solid #d9e2dc; padding:9px; text-align:center; font-weight:700; color:#0B3D2E;">${d.tathbitPages} صفحة</td>
-                  <td style="border:1px solid #d9e2dc; padding:9px; text-align:center;"><span class="badge badge-gold">${escapeHtml(d.tathbitGrade || '—')}</span></td>
-                </tr>
-              </tbody>
-            </table>
-            <table style="width:100%; border-collapse:collapse; margin-bottom:16px;">
-              <tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right; width:34%;">الحضور والغياب</th><td style="border:1px solid #d9e2dc; padding:8px;">حضور: <strong>${d.presentCnt}</strong> | غياب/تأخر: <strong>${d.absentCnt}</strong></td></tr>
-              ${d.lastG ? `<tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right;">آخر تقييم (من 200)</th><td style="border:1px solid #d9e2dc; padding:8px;"><strong>${d.lastG.total} / 200</strong> (${d.lastG.avgText} — ${escapeHtml(d.lastG.rating)})</td></tr>` : ''}
-              ${d.plansText ? `<tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right;">الخطط المعتمدة</th><td style="border:1px solid #d9e2dc; padding:8px;">${escapeHtml(d.plansText)}</td></tr>` : ''}
+            <div style="width:100%; overflow-x:auto;">
+              <table class="pr-report-table">
+                <colgroup>
+                  <col style="width:22%;" />
+                  <col style="width:38%;" />
+                  <col style="width:21%;" />
+                  <col style="width:19%;" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th style="background:#0B3D2E; color:#E8CC8C; text-align:right;">المجال</th>
+                    <th style="background:#0B3D2E; color:#E8CC8C; text-align:right;">النطاق (السورة والآيات)</th>
+                    <th style="background:#0B3D2E; color:#E8CC8C; text-align:center;">الصفحات</th>
+                    <th style="background:#0B3D2E; color:#E8CC8C; text-align:center;">التقدير</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th style="background:#F2F8F4; color:#0B3D2E; text-align:right;">الحفظ الجديد</th>
+                    <td>${escapeHtml(d.rangeText || 'لا يوجد تسجيل')}</td>
+                    <td style="text-align:center; font-weight:700; color:#0B3D2E;">${d.nmPages} ص<br><small style="color:#667;">(${d.juzCount} جزء)</small></td>
+                    <td style="text-align:center;"><span class="badge badge-gold" style="white-space:normal;">${escapeHtml(d.nmGrade || '—')}</span></td>
+                  </tr>
+                  <tr>
+                    <th style="background:#F2F8F4; color:#0B3D2E; text-align:right;">المراجعة</th>
+                    <td>${escapeHtml(d.revRange || 'لا يوجد تسجيل')}</td>
+                    <td style="text-align:center; font-weight:700; color:#0B3D2E;">${d.revPages} ص</td>
+                    <td style="text-align:center;"><span class="badge badge-gold" style="white-space:normal;">${escapeHtml(d.revGrade || '—')}</span></td>
+                  </tr>
+                  <tr>
+                    <th style="background:#F2F8F4; color:#0B3D2E; text-align:right;">التثبيت والسرد</th>
+                    <td>${escapeHtml(d.tathbitRange || 'لا يوجد تسجيل')}</td>
+                    <td style="text-align:center; font-weight:700; color:#0B3D2E;">${d.tathbitPages} ص</td>
+                    <td style="text-align:center;"><span class="badge badge-gold" style="white-space:normal;">${escapeHtml(d.tathbitGrade || '—')}</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <table class="pr-report-table">
+              <colgroup><col style="width:32%;" /><col style="width:68%;" /></colgroup>
+              <tr><th style="background:#0B3D2E; color:#fff; text-align:right;">الحضور والغياب</th><td>حضور: <strong>${d.presentCnt}</strong> | غياب/تأخر: <strong>${d.absentCnt}</strong></td></tr>
+              ${d.lastG ? `<tr><th style="background:#0B3D2E; color:#fff; text-align:right;">آخر تقييم (من 200)</th><td><strong>${d.lastG.total} / 200</strong> (${d.lastG.avgText} — ${escapeHtml(d.lastG.rating)})</td></tr>` : ''}
+              ${d.plansText ? `<tr><th style="background:#0B3D2E; color:#fff; text-align:right;">الخطط المعتمدة</th><td>${escapeHtml(d.plansText)}</td></tr>` : ''}
             </table>
             <div style="background:#F7FAF8; padding:10px 14px; border-radius:10px; margin-bottom:16px; font-weight:700; color:#0B3D2E;">
               مُعد التقرير: ${escapeHtml(d.creatorName || '')} (${escapeHtml(d.creatorRole || '')})
@@ -4730,7 +4779,13 @@
         if (!firstSurah && !lastSurah) return emptyText || 'لا يوجد';
         const fName = firstSurah ? firstSurah[1] : '';
         const lName = lastSurah ? lastSurah[1] : fName;
-        return 'من سورة ' + fName + ' إلى سورة ' + lName;
+        const fAyah = firstRec.fromAyah ? String(firstRec.fromAyah) : '';
+        const lAyah = lastRec.toAyah ? String(lastRec.toAyah) : '';
+        if (fName === lName) {
+          if (fAyah && lAyah) return 'سورة ' + fName + ' (من آية ' + fAyah + ' إلى آية ' + lAyah + ')';
+          return 'سورة ' + fName;
+        }
+        return 'من سورة ' + fName + (fAyah ? ' (آية ' + fAyah + ')' : '') + ' إلى سورة ' + lName + (lAyah ? ' (آية ' + lAyah + ')' : '');
       }
 
       function formatSurahRangeText(r) {
