@@ -505,7 +505,20 @@
       }
       th { background: #0B3D2E !important; color: #E8CC8C !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     }
+    html.has-saved-session #login-screen { display: none !important; }
+    .avatar-circle { border-radius: 50%; object-fit: cover; border: 2px solid var(--gold); vertical-align: middle; flex-shrink: 0; background: #F0F5F2; }
+    .avatar-initials { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--emerald); color: #E8CC8C; font-weight: 800; border: 2px solid var(--gold); vertical-align: middle; flex-shrink: 0; }
   </style>
+  <script>
+    (function () {
+      try {
+        var p = new URLSearchParams(location.search);
+        if (localStorage.getItem('rafiq_al_hafiz_v4_session') || p.get('report') || p.get('comp_reg') || p.get('comp_res') || p.get('comp_att')) {
+          document.documentElement.classList.add('has-saved-session');
+        }
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
 
@@ -937,7 +950,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.58';
+      const APP_VERSION = '4.59';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1181,10 +1194,13 @@
               <div style="font-weight:700; color:#8A6212;">تقرير ولي الأمر (${escapeHtml(d.periodLabel || '')})</div>
               <div style="font-size:0.86rem; color:#556660; margin-top:4px;">${escapeHtml(d.dateTimeDetailed || '')}</div>
             </div>
-            <p style="font-size:0.96rem; margin-bottom:12px;">
-              <strong>الطالب:</strong> ${escapeHtml(d.studentName)} (${escapeHtml(d.studentId)})<br/>
-              <strong>المركز / الحلقة:</strong> ${escapeHtml(d.centerName)} — ${escapeHtml(d.circleName)}
-            </p>
+            <div style="display:flex; align-items:center; gap:12px; margin-bottom:14px; flex-wrap:wrap;">
+              ${d.studentPhoto ? `<img src="${d.studentPhoto}" alt="${escapeHtml(d.studentName)}" style="width:56px; height:56px; border-radius:50%; object-fit:cover; border:2px solid #D4AF37;" />` : ''}
+              <p style="font-size:0.96rem; margin:0;">
+                <strong>الطالب:</strong> ${escapeHtml(d.studentName)} (${escapeHtml(d.studentId)})<br/>
+                <strong>المركز / الحلقة:</strong> ${escapeHtml(d.centerName)} — ${escapeHtml(d.circleName)}
+              </p>
+            </div>
             <table style="width:100%; border-collapse:collapse; margin-bottom:16px;">
               <tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right;">الحفظ الجديد</th><td style="border:1px solid #d9e2dc; padding:8px;">${d.nmPages} صفحة (${d.juzCount} جزء) — ${escapeHtml(d.rangeText)}</td></tr>
               <tr><th style="border:1px solid #d9e2dc; padding:8px; background:#0B3D2E; color:#fff; text-align:right;">المراجعة</th><td style="border:1px solid #d9e2dc; padding:8px;">${d.revPages} صفحة</td></tr>
@@ -1624,6 +1640,47 @@
         return c ? c.name : 'غير محدد';
       }
 
+      function renderAvatarHtml(photoDataUrl, name, sizePx) {
+        const sz = sizePx || 30;
+        if (photoDataUrl) {
+          return `<img src="${photoDataUrl}" alt="${escapeHtml(name || '')}" class="avatar-circle" style="width:${sz}px; height:${sz}px;" />`;
+        }
+        const ch = (name || '؟').trim().charAt(0) || '؟';
+        const fs = Math.max(11, Math.round(sz * 0.44));
+        return `<span class="avatar-initials" style="width:${sz}px; height:${sz}px; font-size:${fs}px;">${escapeHtml(ch)}</span>`;
+      }
+
+      function compressProfilePhotoFile(file, callback) {
+        if (!file) { callback(''); return; }
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+          const img = new Image();
+          img.onload = function () {
+            const maxDim = 220;
+            let w = img.width || maxDim;
+            let h = img.height || maxDim;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            try {
+              callback(canvas.toDataURL('image/jpeg', 0.8));
+            } catch (err) {
+              callback(ev.target.result || '');
+            }
+          };
+          img.onerror = function () { callback(''); };
+          img.src = ev.target.result;
+        };
+        reader.onerror = function () { callback(''); };
+        reader.readAsDataURL(file);
+      }
+
       function getStudentName(studentId) {
         const s = db.students.find((x) => x.id === studentId);
         return s ? s.fullName : studentId;
@@ -1640,6 +1697,7 @@
 
       function clearSession() {
         try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+        try { document.documentElement.classList.remove('has-saved-session'); } catch (e) {}
       }
 
       function isUserSuspended(u) {
@@ -1692,9 +1750,12 @@
         saveSession(user.id, activeTab);
         if (checkMaintenanceLock(user)) return;
         document.getElementById('login-screen').classList.add('hidden');
+        document.documentElement.classList.remove('has-saved-session');
         document.getElementById('app-shell').classList.remove('hidden');
-        document.getElementById('current-user-badge').textContent =
-          user.fullName + ' (' + (ROLE_LABELS[user.role] || user.role) + ')';
+        document.getElementById('current-user-badge').innerHTML =
+          '<span style="display:inline-flex; align-items:center; gap:6px;">' +
+          renderAvatarHtml(user.photoDataUrl, user.fullName, 22) +
+          '<span>' + escapeHtml(user.fullName) + ' (' + escapeHtml(ROLE_LABELS[user.role] || user.role) + ')</span></span>';
         updateMyPresence(true);
         fetchPresenceMap();
         setTimeout(checkWhatsAppScheduleTrigger, 4500);
@@ -1705,7 +1766,10 @@
       function restoreSessionOnLoad() {
         try {
           const raw = localStorage.getItem(SESSION_KEY);
-          if (!raw) return;
+          if (!raw) {
+            document.documentElement.classList.remove('has-saved-session');
+            return;
+          }
           const sess = JSON.parse(raw);
           const user = db.users.find((u) => u.id === sess.userId);
           const susp = user ? isUserSuspended(user) : { suspended: true };
@@ -1714,7 +1778,9 @@
           } else {
             clearSession();
           }
-        } catch (e) {}
+        } catch (e) {
+          document.documentElement.classList.remove('has-saved-session');
+        }
       }
 
       document.getElementById('login-form').addEventListener('submit', async function (e) {
@@ -2354,6 +2420,7 @@
           periodLabel,
           studentId: stu.id,
           studentName: stu.fullName,
+          studentPhoto: stu.photoDataUrl || '',
           centerName: getCenterName(stu.centerId),
           circleName: stu.circleName,
           nmPages,
@@ -2775,7 +2842,7 @@
                     const phText = stuCh === 'telegram' ? '@username أو 771234567' : (stuCh === 'messenger' ? 'معرّف فيسبوك أو m.me' : 'مثال: 771234567');
                     return `
                     <tr>
-                      <td><strong>${escapeHtml(s.fullName)}</strong><br><small>${escapeHtml(s.id)}</small></td>
+                      <td><div style="display:flex; align-items:center; gap:8px;">${renderAvatarHtml(s.photoDataUrl, s.fullName, 32)}<div><strong>${escapeHtml(s.fullName)}</strong><br><small>${escapeHtml(s.id)}</small></div></div></td>
                       <td>${escapeHtml(getCenterName(s.centerId))} — ${escapeHtml(s.circleName)}</td>
                       <td>
                         <select class="form-control wa-channel-sel" data-sid="${s.id}" style="min-width:125px;">
@@ -2843,7 +2910,7 @@
           return `
             <div class="card">
               <div class="card-header">
-                <div class="card-title">متابعة الطالب: ${escapeHtml(stu.fullName)} (${escapeHtml(stu.id)})</div>
+                <div class="card-title" style="display:flex; align-items:center; gap:8px;">${renderAvatarHtml(stu.photoDataUrl, stu.fullName, 34)}<span>متابعة الطالب: ${escapeHtml(stu.fullName)} (${escapeHtml(stu.id)})</span></div>
                 <span class="badge badge-gold">${escapeHtml(getCenterName(stu.centerId))} — ${escapeHtml(stu.circleName)}</span>
               </div>
               <div class="grid-4" style="margin-bottom:14px;">
@@ -3453,8 +3520,10 @@
       function renderTeachers(el) {
         if (!hasPerm('manage_teachers')) return;
         const scopedCenters = getScopedCenters();
+        const allCenters = isGlobalScopeUser() ? db.centers : scopedCenters;
         const centerIds = new Set(scopedCenters.map((c) => c.id));
         const teachers = (db.teachers || []).filter((t) => centerIds.has(t.centerId));
+        let newTchPhoto = '';
 
         el.innerHTML = `
           <div class="card no-print">
@@ -3484,6 +3553,10 @@
                   </select>
                 </div>
               </div>
+              <div class="form-group" style="max-width:340px;">
+                <label class="form-label">صورة شخصية للمعلم (اختياري)</label>
+                <input type="file" id="tch-photo-file" class="form-control" accept="image/*" />
+              </div>
               <button type="submit" class="btn btn-primary" ${scopedCenters.length ? '' : 'disabled'}>إضافة المعلم</button>
             </form>
           </div>
@@ -3496,13 +3569,16 @@
                 <tbody>
                   ${teachers.length ? teachers.map((t) => `
                     <tr>
-                      <td><strong>${escapeHtml(t.fullName)}</strong></td>
+                      <td><div style="display:flex; align-items:center; gap:8px;">${renderAvatarHtml(t.photoDataUrl, t.fullName, 30)}<strong>${escapeHtml(t.fullName)}</strong></div></td>
                       <td>${escapeHtml(getCenterName(t.centerId))}</td>
                       <td>${escapeHtml(t.circleName || '-')}</td>
                       <td>${escapeHtml(t.phone || '-')}</td>
                       <td>${escapeHtml(t.qualification || '-')}</td>
                       <td><span class="badge ${t.status === 'نشط' || t.status === 'متفرغ' ? 'badge-success' : 'badge-warning'}">${escapeHtml(t.status || 'نشط')}</span></td>
-                      <td class="no-print"><button type="button" class="btn btn-danger btn-sm btn-del-tch" data-tid="${t.id}">حذف</button></td>
+                      <td class="no-print" style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-outline btn-sm btn-edit-tch" data-tid="${t.id}">تعديل / نقل</button>
+                        <button type="button" class="btn btn-danger btn-sm btn-del-tch" data-tid="${t.id}">حذف</button>
+                      </td>
                     </tr>
                   `).join('') : '<tr><td colspan="7" style="text-align:center;">لا يوجد معلمون مسجلون بعد</td></tr>'}
                 </tbody>
@@ -3521,6 +3597,14 @@
         cSel.addEventListener('change', syncTchCircles);
         syncTchCircles();
 
+        const tchPhotoInp = document.getElementById('tch-photo-file');
+        if (tchPhotoInp) {
+          tchPhotoInp.addEventListener('change', function () {
+            const f = this.files && this.files[0];
+            compressProfilePhotoFile(f, (dataUrl) => { newTchPhoto = dataUrl; });
+          });
+        }
+
         document.getElementById('add-teacher-form').addEventListener('submit', function (e) {
           e.preventDefault();
           const fullName = document.getElementById('tch-name').value.trim();
@@ -3533,6 +3617,7 @@
             phone: document.getElementById('tch-phone').value.trim(),
             qualification: document.getElementById('tch-qual').value.trim(),
             status: document.getElementById('tch-status').value,
+            photoDataUrl: newTchPhoto || '',
             createdAt: new Date().toISOString().split('T')[0]
           });
           saveDB();
@@ -3540,6 +3625,84 @@
           showToast('تمت إضافة المعلم بنجاح');
           renderTeachers(el);
         });
+
+        el.querySelectorAll('.btn-edit-tch').forEach((b) => b.addEventListener('click', function () {
+          const tid = this.getAttribute('data-tid');
+          const t = db.teachers.find((x) => x.id === tid);
+          if (!t) return;
+          let editedPhoto = t.photoDataUrl || '';
+          openModal(`
+            <h3 style="color:var(--emerald); margin-bottom:14px;">تعديل / نقل المعلم: ${escapeHtml(t.fullName)}</h3>
+            <form id="modal-edit-tch-form">
+              <div class="grid-2">
+                <div class="form-group"><label class="form-label">اسم المعلم</label><input type="text" id="mt-name" class="form-control" value="${escapeHtml(t.fullName)}" required /></div>
+                <div class="form-group">
+                  <label class="form-label">المركز (نقل لمركز آخر)</label>
+                  <select id="mt-center" class="form-control" required>
+                    ${allCenters.map((c) => `<option value="${c.id}" ${c.id === t.centerId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">الحلقة (نقل لحلقة أخرى)</label>
+                  <select id="mt-circle" class="form-control"></select>
+                </div>
+                <div class="form-group"><label class="form-label">رقم الهاتف</label><input type="tel" id="mt-phone" class="form-control" value="${escapeHtml(t.phone || '')}" /></div>
+                <div class="form-group"><label class="form-label">المؤهل / الإجازة</label><input type="text" id="mt-qual" class="form-control" value="${escapeHtml(t.qualification || '')}" /></div>
+                <div class="form-group">
+                  <label class="form-label">الحالة</label>
+                  <select id="mt-status" class="form-control">
+                    ${['نشط', 'متفرغ', 'إجازة', 'غير نشط'].map((st) => `<option value="${st}" ${(t.status || 'نشط') === st ? 'selected' : ''}>${st}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">الصورة الشخصية (اختياري)</label>
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                  <span id="mt-photo-prev">${renderAvatarHtml(editedPhoto, t.fullName, 40)}</span>
+                  <input type="file" id="mt-photo-file" class="form-control" accept="image/*" style="max-width:260px;" />
+                  <label class="perm-item"><input type="checkbox" id="mt-photo-clear" /> إزالة الصورة</label>
+                </div>
+              </div>
+              <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" id="mt-cancel" class="btn btn-outline">إلغاء</button>
+                <button type="submit" class="btn btn-primary">حفظ التعديلات</button>
+              </div>
+            </form>
+          `);
+          const mtCenter = document.getElementById('mt-center');
+          const mtCircle = document.getElementById('mt-circle');
+          function syncMtCircles(selectedCir) {
+            const c = db.centers.find((x) => x.id === mtCenter.value);
+            const list = c ? (c.circles || []) : [];
+            mtCircle.innerHTML = '<option value="">عام بالمركز</option>' + list.map((n) => `<option value="${escapeHtml(n)}" ${n === selectedCir ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('');
+          }
+          mtCenter.addEventListener('change', () => syncMtCircles(''));
+          syncMtCircles(t.circleName || '');
+          document.getElementById('mt-photo-file').addEventListener('change', function () {
+            const f = this.files && this.files[0];
+            compressProfilePhotoFile(f, (dataUrl) => {
+              editedPhoto = dataUrl;
+              document.getElementById('mt-photo-prev').innerHTML = renderAvatarHtml(editedPhoto, t.fullName, 40);
+            });
+          });
+          document.getElementById('mt-cancel').addEventListener('click', closeModal);
+          document.getElementById('modal-edit-tch-form').addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            const oldInfo = getCenterName(t.centerId) + ' / ' + (t.circleName || 'عام');
+            t.fullName = document.getElementById('mt-name').value.trim();
+            t.centerId = mtCenter.value;
+            t.circleName = mtCircle.value;
+            t.phone = document.getElementById('mt-phone').value.trim();
+            t.qualification = document.getElementById('mt-qual').value.trim();
+            t.status = document.getElementById('mt-status').value;
+            t.photoDataUrl = document.getElementById('mt-photo-clear').checked ? '' : editedPhoto;
+            saveDB();
+            closeModal();
+            logOperation('تعديل / نقل معلم', t.fullName + ' (' + oldInfo + ' ← ' + getCenterName(t.centerId) + ' / ' + (t.circleName || 'عام') + ')');
+            showToast('تم حفظ تعديلات ونقل المعلم بنجاح');
+            renderTeachers(el);
+          });
+        }));
 
         el.querySelectorAll('.btn-del-tch').forEach((b) => b.addEventListener('click', function () {
           const tid = this.getAttribute('data-tid');
@@ -3865,9 +4028,12 @@
       // =========================================================================
       function renderStudents(el) {
         const canAdd = hasPerm('add_students');
+        const canEdit = canAdd || hasPerm('manage_students') || hasPerm('gm_only');
         const canDel = hasPerm('delete_students');
+        const showActionCol = canEdit || canDel;
         const students = getScopedStudents();
         const centerOptions = db.centers.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+        let newStuPhoto = '';
 
         el.innerHTML = `
           ${canAdd ? `
@@ -3892,9 +4058,15 @@
                     <input type="text" id="stu-fullname" class="form-control" placeholder="الاسم الرباعي كاملاً" required />
                   </div>
                 </div>
-                <div class="form-group" style="max-width:320px;">
-                  <label class="form-label">رقم واتساب ولي الأمر (اختياري)</label>
-                  <input type="text" id="stu-parent-phone" class="form-control" placeholder="مثال: 771234567" />
+                <div class="grid-2" style="max-width:680px;">
+                  <div class="form-group">
+                    <label class="form-label">رقم واتساب ولي الأمر (اختياري)</label>
+                    <input type="text" id="stu-parent-phone" class="form-control" placeholder="مثال: 771234567" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">صورة شخصية للطالب (اختياري)</label>
+                    <input type="file" id="stu-photo-file" class="form-control" accept="image/*" />
+                  </div>
                 </div>
                 <button type="submit" class="btn btn-primary">حفظ الطالب</button>
               </form>
@@ -3909,7 +4081,7 @@
             <div class="table-responsive">
               <table>
                 <thead>
-                  <tr><th>الرقم</th><th>اسم الطالب الرباعي</th><th>المركز</th><th>الحلقة</th><th>تاريخ التسجيل</th>${canDel ? '<th class="no-print">إجراء</th>' : ''}</tr>
+                  <tr><th>الرقم</th><th>اسم الطالب الرباعي</th><th>المركز</th><th>الحلقة</th><th>تاريخ التسجيل</th>${showActionCol ? '<th class="no-print">إجراء</th>' : ''}</tr>
                 </thead>
                 <tbody id="students-tbody"></tbody>
               </table>
@@ -3931,6 +4103,14 @@
           centerSel.addEventListener('change', syncCircles);
           syncCircles();
 
+          const stuPhotoInp = document.getElementById('stu-photo-file');
+          if (stuPhotoInp) {
+            stuPhotoInp.addEventListener('change', function () {
+              const f = this.files && this.files[0];
+              compressProfilePhotoFile(f, (dataUrl) => { newStuPhoto = dataUrl; });
+            });
+          }
+
           document.getElementById('add-student-form').addEventListener('submit', function (e) {
             e.preventDefault();
             const fullName = document.getElementById('stu-fullname').value.trim();
@@ -3944,6 +4124,7 @@
               centerId: centerSel.value,
               circleName: circleSel.value,
               parentPhone: (document.getElementById('stu-parent-phone')?.value || '').trim(),
+              photoDataUrl: newStuPhoto || '',
               createdAt: new Date().toISOString().split('T')[0]
             };
             db.nextStudentSeq += 1;
@@ -3962,13 +4143,92 @@
           tbody.innerHTML = filtered.length ? filtered.map((s) => `
             <tr>
               <td><span class="badge badge-gold">${escapeHtml(s.id)}</span></td>
-              <td><strong>${escapeHtml(s.fullName)}</strong></td>
+              <td><div style="display:flex; align-items:center; gap:8px;">${renderAvatarHtml(s.photoDataUrl, s.fullName, 30)}<strong>${escapeHtml(s.fullName)}</strong></div></td>
               <td>${escapeHtml(getCenterName(s.centerId))}</td>
               <td>${escapeHtml(s.circleName)}</td>
               <td>${escapeHtml(s.createdAt)}</td>
-              ${canDel ? `<td class="no-print"><button type="button" class="btn btn-danger btn-sm btn-del-stu" data-id="${s.id}">حذف</button></td>` : ''}
+              ${showActionCol ? `<td class="no-print" style="display:flex; gap:6px; flex-wrap:wrap;">
+                ${canEdit ? `<button type="button" class="btn btn-outline btn-sm btn-edit-stu" data-id="${s.id}">تعديل / نقل</button>` : ''}
+                ${canDel ? `<button type="button" class="btn btn-danger btn-sm btn-del-stu" data-id="${s.id}">حذف</button>` : ''}
+              </td>` : ''}
             </tr>
-          `).join('') : '<tr><td colspan="6" style="text-align:center;">لا يوجد طلاب</td></tr>';
+          `).join('') : `<tr><td colspan="${showActionCol ? 6 : 5}" style="text-align:center;">لا يوجد طلاب</td></tr>`;
+
+          if (canEdit) {
+            tbody.querySelectorAll('.btn-edit-stu').forEach((btn) => btn.addEventListener('click', function () {
+              const id = this.getAttribute('data-id');
+              const s = db.students.find((x) => x.id === id);
+              if (!s) return;
+              let editedPhoto = s.photoDataUrl || '';
+              const availCenters = isGlobalScopeUser() ? db.centers : getScopedCenters();
+              openModal(`
+                <h3 style="color:var(--emerald); margin-bottom:14px;">تعديل / نقل الطالب: ${escapeHtml(s.fullName)} (${escapeHtml(s.id)})</h3>
+                <form id="modal-edit-stu-form">
+                  <div class="grid-2">
+                    <div class="form-group"><label class="form-label">اسم الطالب الرباعي</label><input type="text" id="ms-name" class="form-control" value="${escapeHtml(s.fullName)}" required /></div>
+                    <div class="form-group"><label class="form-label">رقم ولي الأمر (اختياري)</label><input type="text" id="ms-phone" class="form-control" value="${escapeHtml(s.parentPhone || '')}" /></div>
+                    <div class="form-group">
+                      <label class="form-label">المركز (نقل لمركز آخر)</label>
+                      <select id="ms-center" class="form-control" required>
+                        ${availCenters.map((c) => `<option value="${c.id}" ${c.id === s.centerId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">الحلقة (نقل لحلقة أخرى)</label>
+                      <select id="ms-circle" class="form-control" required></select>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">الصورة الشخصية (اختياري)</label>
+                    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                      <span id="ms-photo-prev">${renderAvatarHtml(editedPhoto, s.fullName, 40)}</span>
+                      <input type="file" id="ms-photo-file" class="form-control" accept="image/*" style="max-width:260px;" />
+                      <label class="perm-item"><input type="checkbox" id="ms-photo-clear" /> إزالة الصورة</label>
+                    </div>
+                  </div>
+                  <div style="display:flex; gap:10px; justify-content:flex-end;">
+                    <button type="button" id="ms-cancel" class="btn btn-outline">إلغاء</button>
+                    <button type="submit" class="btn btn-primary">حفظ التعديلات</button>
+                  </div>
+                </form>
+              `);
+              const msCenter = document.getElementById('ms-center');
+              const msCircle = document.getElementById('ms-circle');
+              function syncMsCircles(selectedCir) {
+                const c = db.centers.find((x) => x.id === msCenter.value);
+                const list = c ? (c.circles || []) : [];
+                msCircle.innerHTML = list.map((cir) => `<option value="${escapeHtml(cir)}" ${cir === selectedCir ? 'selected' : ''}>${escapeHtml(cir)}</option>`).join('');
+              }
+              msCenter.addEventListener('change', () => syncMsCircles(''));
+              syncMsCircles(s.circleName || '');
+              document.getElementById('ms-photo-file').addEventListener('change', function () {
+                const f = this.files && this.files[0];
+                compressProfilePhotoFile(f, (dataUrl) => {
+                  editedPhoto = dataUrl;
+                  document.getElementById('ms-photo-prev').innerHTML = renderAvatarHtml(editedPhoto, s.fullName, 40);
+                });
+              });
+              document.getElementById('ms-cancel').addEventListener('click', closeModal);
+              document.getElementById('modal-edit-stu-form').addEventListener('submit', function (ev) {
+                ev.preventDefault();
+                const fullName = document.getElementById('ms-name').value.trim();
+                if (fullName.split(/\s+/).filter(Boolean).length < 4) {
+                  return showToast('يرجى إدخال اسم الطالب الرباعي (4 مقاطع)', true);
+                }
+                const oldLoc = getCenterName(s.centerId) + ' / ' + (s.circleName || '');
+                s.fullName = fullName;
+                s.parentPhone = document.getElementById('ms-phone').value.trim();
+                s.centerId = msCenter.value;
+                s.circleName = msCircle.value;
+                s.photoDataUrl = document.getElementById('ms-photo-clear').checked ? '' : editedPhoto;
+                saveDB();
+                closeModal();
+                logOperation('تعديل / نقل طالب', s.fullName + ' (' + oldLoc + ' ← ' + getCenterName(s.centerId) + ' / ' + s.circleName + ')');
+                showToast('تم حفظ بيانات ونقل الطالب بنجاح');
+                renderStudents(el);
+              });
+            }));
+          }
 
           if (canDel) {
             tbody.querySelectorAll('.btn-del-stu').forEach((btn) => btn.addEventListener('click', function () {
@@ -4051,7 +4311,7 @@
             </div>
             <div class="table-responsive">
               <table>
-                <thead><tr><th>التاريخ والوقت</th><th>الطالب</th><th>من سورة ← إلى سورة</th><th>من آية ← إلى آية</th><th>الصفحات</th><th>التقدير</th><th>المسجل</th><th>ملاحظات</th></tr></thead>
+                <thead><tr><th>التاريخ والوقت</th><th>الطالب</th><th>من سورة ← إلى سورة</th><th>من آية ← إلى آية</th><th>الصفحات</th><th>التقدير</th><th>المسجل</th><th>ملاحظات</th>${canRecord || hasPerm('gm_only') ? '<th class="no-print">إجراء</th>' : ''}</tr></thead>
                 <tbody>
                   ${records.length ? records.map((r) => `
                     <tr>
@@ -4063,8 +4323,12 @@
                       <td><span class="badge badge-success">${escapeHtml(r.grade)}</span></td>
                       <td>${escapeHtml(r.recordedBy)}</td>
                       <td>${escapeHtml(r.notes || '-')}</td>
+                      ${canRecord || hasPerm('gm_only') ? `<td class="no-print" style="display:flex; gap:4px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-outline btn-sm btn-edit-nm" data-id="${r.id}">تعديل</button>
+                        <button type="button" class="btn btn-danger btn-sm btn-del-nm" data-id="${r.id}">حذف</button>
+                      </td>` : ''}
                     </tr>
-                  `).join('') : '<tr><td colspan="8" style="text-align:center;">لا توجد سجلات حفظ جديد</td></tr>'}
+                  `).join('') : `<tr><td colspan="${canRecord || hasPerm('gm_only') ? 9 : 8}" style="text-align:center;">لا توجد سجلات حفظ جديد</td></tr>`}
                 </tbody>
               </table>
             </div>
@@ -4099,6 +4363,62 @@
             showToast('تم حفظ سجل الحفظ الجديد');
             renderNewMemorization(el);
           });
+        }
+        if (canRecord || hasPerm('gm_only')) {
+          el.querySelectorAll('.btn-edit-nm').forEach((b) => b.addEventListener('click', function () {
+            const id = this.getAttribute('data-id');
+            const rec = db.newMemorization.find((x) => x.id === id);
+            if (!rec) return;
+            openModal(`
+              <h3 style="color:var(--emerald); margin-bottom:14px;">تعديل سجل الحفظ الجديد</h3>
+              <form id="modal-edit-nm-form">
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label">الطالب</label><select id="mnm-stu" class="form-control">${students.map((s) => `<option value="${s.id}" ${s.id === rec.studentId ? 'selected' : ''}>${escapeHtml(s.fullName)}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">التاريخ</label><input type="date" id="mnm-date" class="form-control" value="${escapeHtml(rec.date || '')}" required /></div>
+                  <div class="form-group"><label class="form-label">من سورة</label><select id="mnm-fs" class="form-control">${SURAHS.map((s) => `<option value="${s[0]}" ${s[0] === (rec.fromSurahId || rec.surahId) ? 'selected' : ''}>${s[1]}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">من آية</label><input type="number" id="mnm-fa" class="form-control" min="1" value="${rec.fromAyah || 1}" required /></div>
+                  <div class="form-group"><label class="form-label">إلى سورة</label><select id="mnm-ts" class="form-control">${SURAHS.map((s) => `<option value="${s[0]}" ${s[0] === (rec.toSurahId || rec.surahId) ? 'selected' : ''}>${s[1]}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">إلى آية</label><input type="number" id="mnm-ta" class="form-control" min="1" value="${rec.toAyah || 1}" required /></div>
+                  <div class="form-group"><label class="form-label">عدد الصفحات</label><input type="number" step="0.5" min="0.5" id="mnm-pages" class="form-control" value="${rec.pages || 1}" required /></div>
+                  <div class="form-group"><label class="form-label">التقدير</label><select id="mnm-grade" class="form-control">${['ممتاز', 'جيد جداً', 'جيد', 'مقبول', 'يحتاج مراجعة'].map((g) => `<option value="${g}" ${g === rec.grade ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
+                </div>
+                <div class="form-group"><label class="form-label">ملاحظات</label><input type="text" id="mnm-notes" class="form-control" value="${escapeHtml(rec.notes || '')}" /></div>
+                <div style="display:flex; gap:10px; justify-content:flex-end;">
+                  <button type="button" id="mnm-cancel" class="btn btn-outline">إلغاء</button>
+                  <button type="submit" class="btn btn-primary">حفظ التعديل</button>
+                </div>
+              </form>
+            `);
+            document.getElementById('mnm-cancel').addEventListener('click', closeModal);
+            document.getElementById('modal-edit-nm-form').addEventListener('submit', function (ev) {
+              ev.preventDefault();
+              rec.studentId = document.getElementById('mnm-stu').value;
+              rec.fromSurahId = Number(document.getElementById('mnm-fs').value);
+              rec.surahId = rec.fromSurahId;
+              rec.toSurahId = Number(document.getElementById('mnm-ts').value);
+              rec.fromAyah = Number(document.getElementById('mnm-fa').value);
+              rec.toAyah = Number(document.getElementById('mnm-ta').value);
+              rec.pages = Number(document.getElementById('mnm-pages').value);
+              rec.grade = document.getElementById('mnm-grade').value;
+              rec.date = document.getElementById('mnm-date').value;
+              rec.notes = document.getElementById('mnm-notes').value.trim();
+              saveDB();
+              closeModal();
+              logOperation('تعديل حفظ جديد', getStudentName(rec.studentId) + ' — ' + rec.pages + ' صفحة');
+              showToast('تم تعديل السجل بنجاح');
+              renderNewMemorization(el);
+            });
+          }));
+          el.querySelectorAll('.btn-del-nm').forEach((b) => b.addEventListener('click', function () {
+            const id = this.getAttribute('data-id');
+            const target = db.newMemorization.find((x) => x.id === id);
+            if (target) moveToTrash('new_memorization', getStudentName(target.studentId) + ' — ' + (target.date || ''), target);
+            db.newMemorization = db.newMemorization.filter((x) => x.id !== id);
+            saveDB();
+            logOperation('حذف سجل حفظ جديد', target ? getStudentName(target.studentId) : id);
+            showToast('تم نقل السجل إلى سلة المهملات');
+            renderNewMemorization(el);
+          }));
         }
       }
 
@@ -4146,7 +4466,7 @@
             </div>
             <div class="table-responsive">
               <table>
-                <thead><tr><th>التاريخ والوقت</th><th>الطالب</th><th>من سورة ← إلى سورة</th><th>من آية ← إلى آية</th><th>الصفحات</th><th>التقدير</th><th>المسجل</th><th>ملاحظات</th></tr></thead>
+                <thead><tr><th>التاريخ والوقت</th><th>الطالب</th><th>من سورة ← إلى سورة</th><th>من آية ← إلى آية</th><th>الصفحات</th><th>التقدير</th><th>المسجل</th><th>ملاحظات</th>${canRecord || hasPerm('gm_only') ? '<th class="no-print">إجراء</th>' : ''}</tr></thead>
                 <tbody>
                   ${records.length ? records.map((r) => `
                     <tr>
@@ -4158,8 +4478,12 @@
                       <td><span class="badge badge-success">${escapeHtml(r.grade)}</span></td>
                       <td>${escapeHtml(r.recordedBy)}</td>
                       <td>${escapeHtml(r.notes || '-')}</td>
+                      ${canRecord || hasPerm('gm_only') ? `<td class="no-print" style="display:flex; gap:4px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-outline btn-sm btn-edit-rs" data-id="${r.id}">تعديل</button>
+                        <button type="button" class="btn btn-danger btn-sm btn-del-rs" data-id="${r.id}">حذف</button>
+                      </td>` : ''}
                     </tr>
-                  `).join('') : '<tr><td colspan="8" style="text-align:center;">لا توجد سجلات مراجعة</td></tr>'}
+                  `).join('') : `<tr><td colspan="${canRecord || hasPerm('gm_only') ? 9 : 8}" style="text-align:center;">لا توجد سجلات مراجعة</td></tr>`}
                 </tbody>
               </table>
             </div>
@@ -4195,6 +4519,62 @@
             showToast('تم حفظ سجل المراجعة بنجاح');
             renderReviewSard(el);
           });
+        }
+        if (canRecord || hasPerm('gm_only')) {
+          el.querySelectorAll('.btn-edit-rs').forEach((b) => b.addEventListener('click', function () {
+            const id = this.getAttribute('data-id');
+            const rec = db.reviewSard.find((x) => x.id === id);
+            if (!rec) return;
+            openModal(`
+              <h3 style="color:var(--emerald); margin-bottom:14px;">تعديل سجل المراجعة</h3>
+              <form id="modal-edit-rs-form">
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label">الطالب</label><select id="mrs-stu" class="form-control">${students.map((s) => `<option value="${s.id}" ${s.id === rec.studentId ? 'selected' : ''}>${escapeHtml(s.fullName)}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">التاريخ</label><input type="date" id="mrs-date" class="form-control" value="${escapeHtml(rec.date || '')}" required /></div>
+                  <div class="form-group"><label class="form-label">من سورة</label><select id="mrs-fs" class="form-control">${SURAHS.map((s) => `<option value="${s[0]}" ${s[0] === (rec.fromSurahId || rec.surahId) ? 'selected' : ''}>${s[1]}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">من آية</label><input type="number" id="mrs-fa" class="form-control" min="1" value="${rec.fromAyah || 1}" required /></div>
+                  <div class="form-group"><label class="form-label">إلى سورة</label><select id="mrs-ts" class="form-control">${SURAHS.map((s) => `<option value="${s[0]}" ${s[0] === (rec.toSurahId || rec.surahId) ? 'selected' : ''}>${s[1]}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">إلى آية</label><input type="number" id="mrs-ta" class="form-control" min="1" value="${rec.toAyah || 1}" required /></div>
+                  <div class="form-group"><label class="form-label">عدد الصفحات</label><input type="number" step="0.5" min="0.5" id="mrs-pages" class="form-control" value="${rec.pages || 1}" required /></div>
+                  <div class="form-group"><label class="form-label">التقدير</label><select id="mrs-grade" class="form-control">${['ممتاز', 'جيد جداً', 'جيد', 'مقبول', 'يحتاج مراجعة'].map((g) => `<option value="${g}" ${g === rec.grade ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
+                </div>
+                <div class="form-group"><label class="form-label">ملاحظات</label><input type="text" id="mrs-notes" class="form-control" value="${escapeHtml(rec.notes || '')}" /></div>
+                <div style="display:flex; gap:10px; justify-content:flex-end;">
+                  <button type="button" id="mrs-cancel" class="btn btn-outline">إلغاء</button>
+                  <button type="submit" class="btn btn-primary">حفظ التعديل</button>
+                </div>
+              </form>
+            `);
+            document.getElementById('mrs-cancel').addEventListener('click', closeModal);
+            document.getElementById('modal-edit-rs-form').addEventListener('submit', function (ev) {
+              ev.preventDefault();
+              rec.studentId = document.getElementById('mrs-stu').value;
+              rec.fromSurahId = Number(document.getElementById('mrs-fs').value);
+              rec.surahId = rec.fromSurahId;
+              rec.toSurahId = Number(document.getElementById('mrs-ts').value);
+              rec.fromAyah = Number(document.getElementById('mrs-fa').value);
+              rec.toAyah = Number(document.getElementById('mrs-ta').value);
+              rec.pages = Number(document.getElementById('mrs-pages').value);
+              rec.grade = document.getElementById('mrs-grade').value;
+              rec.date = document.getElementById('mrs-date').value;
+              rec.notes = document.getElementById('mrs-notes').value.trim();
+              saveDB();
+              closeModal();
+              logOperation('تعديل مراجعة', getStudentName(rec.studentId) + ' — ' + rec.pages + ' صفحة');
+              showToast('تم تعديل سجل المراجعة بنجاح');
+              renderReviewSard(el);
+            });
+          }));
+          el.querySelectorAll('.btn-del-rs').forEach((b) => b.addEventListener('click', function () {
+            const id = this.getAttribute('data-id');
+            const target = db.reviewSard.find((x) => x.id === id);
+            if (target) moveToTrash('review_sard', getStudentName(target.studentId) + ' — ' + (target.date || ''), target);
+            db.reviewSard = db.reviewSard.filter((x) => x.id !== id);
+            saveDB();
+            logOperation('حذف سجل مراجعة', target ? getStudentName(target.studentId) : id);
+            showToast('تم نقل السجل إلى سلة المهملات');
+            renderReviewSard(el);
+          }));
         }
       }
 
@@ -4243,7 +4623,7 @@
             </div>
             <div class="table-responsive">
               <table>
-                <thead><tr><th>التاريخ والوقت</th><th>النوع</th><th>الطالب</th><th>من سورة ← إلى سورة</th><th>من آية ← إلى آية</th><th>الصفحات</th><th>التقدير</th><th>المسجل</th><th>ملاحظات</th></tr></thead>
+                <thead><tr><th>التاريخ والوقت</th><th>النوع</th><th>الطالب</th><th>من سورة ← إلى سورة</th><th>من آية ← إلى آية</th><th>الصفحات</th><th>التقدير</th><th>المسجل</th><th>ملاحظات</th>${canRecord || hasPerm('gm_only') ? '<th class="no-print">إجراء</th>' : ''}</tr></thead>
                 <tbody>
                   ${records.length ? records.map((r) => `
                     <tr>
@@ -4256,8 +4636,12 @@
                       <td><span class="badge badge-success">${escapeHtml(r.grade)}</span></td>
                       <td>${escapeHtml(r.recordedBy)}</td>
                       <td>${escapeHtml(r.notes || '-')}</td>
+                      ${canRecord || hasPerm('gm_only') ? `<td class="no-print" style="display:flex; gap:4px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-outline btn-sm btn-edit-ts" data-id="${r.id}">تعديل</button>
+                        <button type="button" class="btn btn-danger btn-sm btn-del-ts" data-id="${r.id}">حذف</button>
+                      </td>` : ''}
                     </tr>
-                  `).join('') : '<tr><td colspan="9" style="text-align:center;">لا توجد سجلات تثبيت أو سرد</td></tr>'}
+                  `).join('') : `<tr><td colspan="${canRecord || hasPerm('gm_only') ? 10 : 9}" style="text-align:center;">لا توجد سجلات تثبيت أو سرد</td></tr>`}
                 </tbody>
               </table>
             </div>
@@ -4295,6 +4679,64 @@
             renderTathbitSard(el);
           });
         }
+        if (canRecord || hasPerm('gm_only')) {
+          el.querySelectorAll('.btn-edit-ts').forEach((b) => b.addEventListener('click', function () {
+            const id = this.getAttribute('data-id');
+            const rec = db.reviewSard.find((x) => x.id === id);
+            if (!rec) return;
+            openModal(`
+              <h3 style="color:var(--emerald); margin-bottom:14px;">تعديل سجل التثبيت والسرد</h3>
+              <form id="modal-edit-ts-form">
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label">النوع</label><select id="mts-kind" class="form-control"><option value="تثبيت" ${rec.kind === 'تثبيت' ? 'selected' : ''}>تثبيت</option><option value="سرد" ${rec.kind === 'سرد' ? 'selected' : ''}>سرد</option></select></div>
+                  <div class="form-group"><label class="form-label">الطالب</label><select id="mts-stu" class="form-control">${students.map((s) => `<option value="${s.id}" ${s.id === rec.studentId ? 'selected' : ''}>${escapeHtml(s.fullName)}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">التاريخ</label><input type="date" id="mts-date" class="form-control" value="${escapeHtml(rec.date || '')}" required /></div>
+                  <div class="form-group"><label class="form-label">التقدير</label><select id="mts-grade" class="form-control">${['ممتاز', 'جيد جداً', 'جيد', 'مقبول', 'يحتاج مراجعة'].map((g) => `<option value="${g}" ${g === rec.grade ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">من سورة</label><select id="mts-fs" class="form-control">${SURAHS.map((s) => `<option value="${s[0]}" ${s[0] === (rec.fromSurahId || rec.surahId) ? 'selected' : ''}>${s[1]}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">من آية</label><input type="number" id="mts-fa" class="form-control" min="1" value="${rec.fromAyah || 1}" required /></div>
+                  <div class="form-group"><label class="form-label">إلى سورة</label><select id="mts-ts" class="form-control">${SURAHS.map((s) => `<option value="${s[0]}" ${s[0] === (rec.toSurahId || rec.surahId) ? 'selected' : ''}>${s[1]}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">إلى آية</label><input type="number" id="mts-ta" class="form-control" min="1" value="${rec.toAyah || 1}" required /></div>
+                  <div class="form-group"><label class="form-label">عدد الصفحات</label><input type="number" step="0.5" min="0.5" id="mts-pages" class="form-control" value="${rec.pages || 1}" required /></div>
+                  <div class="form-group"><label class="form-label">ملاحظات</label><input type="text" id="mts-notes" class="form-control" value="${escapeHtml(rec.notes || '')}" /></div>
+                </div>
+                <div style="display:flex; gap:10px; justify-content:flex-end;">
+                  <button type="button" id="mts-cancel" class="btn btn-outline">إلغاء</button>
+                  <button type="submit" class="btn btn-primary">حفظ التعديل</button>
+                </div>
+              </form>
+            `);
+            document.getElementById('mts-cancel').addEventListener('click', closeModal);
+            document.getElementById('modal-edit-ts-form').addEventListener('submit', function (ev) {
+              ev.preventDefault();
+              rec.kind = document.getElementById('mts-kind').value;
+              rec.studentId = document.getElementById('mts-stu').value;
+              rec.fromSurahId = Number(document.getElementById('mts-fs').value);
+              rec.surahId = rec.fromSurahId;
+              rec.toSurahId = Number(document.getElementById('mts-ts').value);
+              rec.fromAyah = Number(document.getElementById('mts-fa').value);
+              rec.toAyah = Number(document.getElementById('mts-ta').value);
+              rec.pages = Number(document.getElementById('mts-pages').value);
+              rec.grade = document.getElementById('mts-grade').value;
+              rec.date = document.getElementById('mts-date').value;
+              rec.notes = document.getElementById('mts-notes').value.trim();
+              saveDB();
+              closeModal();
+              logOperation('تعديل ' + rec.kind, getStudentName(rec.studentId) + ' — ' + rec.pages + ' صفحة');
+              showToast('تم تعديل السجل بنجاح');
+              renderTathbitSard(el);
+            });
+          }));
+          el.querySelectorAll('.btn-del-ts').forEach((b) => b.addEventListener('click', function () {
+            const id = this.getAttribute('data-id');
+            const target = db.reviewSard.find((x) => x.id === id);
+            if (target) moveToTrash('review_sard', (target.kind || 'تثبيت') + ': ' + getStudentName(target.studentId), target);
+            db.reviewSard = db.reviewSard.filter((x) => x.id !== id);
+            saveDB();
+            logOperation('حذف سجل تثبيت/سرد', target ? getStudentName(target.studentId) : id);
+            showToast('تم نقل السجل إلى سلة المهملات');
+            renderTathbitSard(el);
+          }));
+        }
       }
 
       // =========================================================================
@@ -4326,12 +4768,12 @@
             <div class="card-header"><div class="card-title">سجل الحضور والغياب (${records.length})</div></div>
             <div class="table-responsive">
               <table>
-                <thead><tr><th>التاريخ</th><th>الطالب</th><th>الحالة</th><th>سبب الغياب</th><th>المسجل</th></tr></thead>
+                <thead><tr><th>التاريخ</th><th>الطالب</th><th>الحالة</th><th>سبب الغياب</th><th>المسجل</th>${canRecord || hasPerm('gm_only') ? '<th class="no-print">إجراء</th>' : ''}</tr></thead>
                 <tbody>
                   ${records.length ? records.map((r) => {
                     const cls = r.status === 'حاضر' ? 'badge-success' : (r.status === 'غائب' ? 'badge-danger' : 'badge-warning');
-                    return `<tr><td>${escapeHtml(r.date)}</td><td><strong>${escapeHtml(getStudentName(r.studentId))}</strong></td><td><span class="badge ${cls}">${escapeHtml(r.status)}</span></td><td>${escapeHtml(r.reason || '-')}</td><td>${escapeHtml(r.recordedBy)}</td></tr>`;
-                  }).join('') : '<tr><td colspan="5" style="text-align:center;">لا توجد سجلات حضور</td></tr>'}
+                    return `<tr><td>${escapeHtml(r.date)}</td><td><strong>${escapeHtml(getStudentName(r.studentId))}</strong></td><td><span class="badge ${cls}">${escapeHtml(r.status)}</span></td><td>${escapeHtml(r.reason || '-')}</td><td>${escapeHtml(r.recordedBy)}</td>${canRecord || hasPerm('gm_only') ? `<td class="no-print" style="display:flex; gap:4px; flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm btn-edit-att" data-id="${r.id}">تعديل</button><button type="button" class="btn btn-danger btn-sm btn-del-att" data-id="${r.id}">حذف</button></td>` : ''}</tr>`;
+                  }).join('') : `<tr><td colspan="${canRecord || hasPerm('gm_only') ? 6 : 5}" style="text-align:center;">لا توجد سجلات حضور</td></tr>`}
                 </tbody>
               </table>
             </div>
@@ -4362,6 +4804,56 @@
             showToast('تم حفظ التحضير');
             renderAttendance(el);
           });
+        }
+        if (canRecord || hasPerm('gm_only')) {
+          el.querySelectorAll('.btn-edit-att').forEach((b) => b.addEventListener('click', function () {
+            const id = this.getAttribute('data-id');
+            const rec = db.attendance.find((x) => x.id === id);
+            if (!rec) return;
+            openModal(`
+              <h3 style="color:var(--emerald); margin-bottom:14px;">تعديل سجل الحضور والغياب</h3>
+              <form id="modal-edit-att-form">
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label">الطالب</label><select id="matt-stu" class="form-control">${students.map((s) => `<option value="${s.id}" ${s.id === rec.studentId ? 'selected' : ''}>${escapeHtml(s.fullName)}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">الحالة</label><select id="matt-status" class="form-control">${ATTENDANCE_STATUSES.map((s) => `<option value="${s}" ${s === rec.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">التاريخ</label><input type="date" id="matt-date" class="form-control" value="${escapeHtml(rec.date || '')}" required /></div>
+                  <div class="form-group"><label class="form-label">سبب الغياب / العذر</label><input type="text" id="matt-reason" class="form-control" value="${escapeHtml(rec.reason || '')}" /></div>
+                </div>
+                <div style="display:flex; gap:10px; justify-content:flex-end;">
+                  <button type="button" id="matt-cancel" class="btn btn-outline">إلغاء</button>
+                  <button type="submit" class="btn btn-primary">حفظ التعديل</button>
+                </div>
+              </form>
+            `);
+            document.getElementById('matt-cancel').addEventListener('click', closeModal);
+            document.getElementById('modal-edit-att-form').addEventListener('submit', function (ev) {
+              ev.preventDefault();
+              const status = document.getElementById('matt-status').value;
+              const reason = document.getElementById('matt-reason').value.trim();
+              if ((status === 'غائب بعذر' || status === 'مستأذن') && !reason) {
+                return showToast('يرجى كتابة سبب الغياب أو الاستئذان', true);
+              }
+              rec.studentId = document.getElementById('matt-stu').value;
+              rec.status = status;
+              rec.reason = reason;
+              rec.date = document.getElementById('matt-date').value;
+              saveDB();
+              closeModal();
+              logOperation('تعديل سجل حضور', getStudentName(rec.studentId) + ' — ' + rec.status);
+              showToast('تم تعديل سجل الحضور');
+              renderAttendance(el);
+            });
+          }));
+          el.querySelectorAll('.btn-del-att').forEach((b) => b.addEventListener('click', function () {
+            const id = this.getAttribute('data-id');
+            const target = db.attendance.find((x) => x.id === id);
+            if (target) moveToTrash('attendance', getStudentName(target.studentId) + ' — ' + (target.date || ''), target);
+            db.attendance = db.attendance.filter((x) => x.id !== id);
+            saveDB();
+            logOperation('حذف سجل حضور', target ? getStudentName(target.studentId) : id);
+            showToast('تم نقل السجل إلى سلة المهملات');
+            renderAttendance(el);
+          }));
         }
       }
 
@@ -4794,7 +5286,7 @@
             <div class="card-header"><div class="card-title">سجل تقارير الإشراف والتوجيه (${records.length})</div></div>
             <div class="table-responsive">
               <table>
-                <thead><tr><th>التاريخ</th><th>المركز</th><th>الحلقة</th><th>الموجه</th><th>التقييم</th><th>التوصيات</th>${hasPerm('gm_only') ? '<th class="no-print">إجراء</th>' : ''}</tr></thead>
+                <thead><tr><th>التاريخ</th><th>المركز</th><th>الحلقة</th><th>الموجه</th><th>التقييم</th><th>التوصيات</th><th class="no-print">إجراء</th></tr></thead>
                 <tbody>
                   ${records.length ? records.map((r) => `
                     <tr>
@@ -4804,9 +5296,12 @@
                       <td><strong>${escapeHtml(r.supervisorName)}</strong></td>
                       <td><span class="badge badge-gold">${escapeHtml(r.evaluation)}</span></td>
                       <td>${escapeHtml(r.notes)}</td>
-                      ${hasPerm('gm_only') ? `<td class="no-print"><button type="button" class="btn btn-danger btn-sm btn-del-sup" data-id="${r.id}">حذف</button></td>` : ''}
+                      <td class="no-print" style="display:flex; gap:4px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-outline btn-sm btn-edit-sup" data-id="${r.id}">تعديل / نقل</button>
+                        <button type="button" class="btn btn-danger btn-sm btn-del-sup" data-id="${r.id}">حذف</button>
+                      </td>
                     </tr>
-                  `).join('') : `<tr><td colspan="${hasPerm('gm_only') ? 7 : 6}" style="text-align:center;">لا توجد تقارير إشرافية مسجلة</td></tr>`}
+                  `).join('') : '<tr><td colspan="7" style="text-align:center;">لا توجد تقارير إشرافية مسجلة</td></tr>'}
                 </tbody>
               </table>
             </div>
@@ -4833,10 +5328,63 @@
           renderSupervision(el);
         });
 
+        el.querySelectorAll('.btn-edit-sup').forEach((b) => b.addEventListener('click', function () {
+          const id = this.getAttribute('data-id');
+          const r = db.supervisionRecords.find((x) => x.id === id);
+          if (!r) return;
+          const allCenters = isGlobalScopeUser() ? db.centers : scopedCenters;
+          openModal(`
+            <h3 style="color:var(--emerald); margin-bottom:14px;">تعديل / نقل التقرير الإشرافي</h3>
+            <form id="modal-edit-sup-form">
+              <div class="grid-2">
+                <div class="form-group">
+                  <label class="form-label">المركز (نقل لمركز آخر)</label>
+                  <select id="msup-center" class="form-control" required>
+                    ${allCenters.map((c) => `<option value="${c.id}" ${c.id === r.centerId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-group"><label class="form-label">الحلقة</label><input type="text" id="msup-circle" class="form-control" value="${escapeHtml(r.circleName || '')}" required /></div>
+                <div class="form-group"><label class="form-label">اسم الموجه</label><input type="text" id="msup-name" class="form-control" value="${escapeHtml(r.supervisorName || '')}" required /></div>
+                <div class="form-group">
+                  <label class="form-label">تقييم الأداء</label>
+                  <select id="msup-eval" class="form-control">
+                    ${['ممتاز', 'جيد جداً', 'جيد', 'يحتاج متابعة'].map((ev) => `<option value="${ev}" ${ev === r.evaluation ? 'selected' : ''}>${ev}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-group"><label class="form-label">تاريخ الزيارة</label><input type="date" id="msup-date" class="form-control" value="${escapeHtml(r.date || '')}" required /></div>
+                <div class="form-group"><label class="form-label">التوصيات والملاحظات</label><input type="text" id="msup-notes" class="form-control" value="${escapeHtml(r.notes || '')}" required /></div>
+              </div>
+              <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" id="msup-cancel" class="btn btn-outline">إلغاء</button>
+                <button type="submit" class="btn btn-primary">حفظ التعديل</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('msup-cancel').addEventListener('click', closeModal);
+          document.getElementById('modal-edit-sup-form').addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            r.centerId = document.getElementById('msup-center').value;
+            r.circleName = document.getElementById('msup-circle').value.trim();
+            r.supervisorName = document.getElementById('msup-name').value.trim();
+            r.evaluation = document.getElementById('msup-eval').value;
+            r.date = document.getElementById('msup-date').value;
+            r.notes = document.getElementById('msup-notes').value.trim();
+            saveDB();
+            closeModal();
+            logOperation('تعديل تقرير إشرافي', getCenterName(r.centerId) + ' — ' + r.circleName);
+            showToast('تم تعديل التقرير الإشرافي بنجاح');
+            renderSupervision(el);
+          });
+        }));
+
         el.querySelectorAll('.btn-del-sup').forEach((b) => b.addEventListener('click', function () {
           const id = this.getAttribute('data-id');
+          const target = db.supervisionRecords.find((x) => x.id === id);
+          if (target) moveToTrash('supervision', (target.supervisorName || '') + ' — ' + getCenterName(target.centerId), target);
           db.supervisionRecords = db.supervisionRecords.filter((x) => x.id !== id);
           saveDB();
+          logOperation('حذف تقرير إشرافي', target ? target.supervisorName : id);
+          showToast('تم نقل التقرير الإشرافي لسلة المهملات');
           renderSupervision(el);
         }));
       }
@@ -7799,6 +8347,7 @@
                     <select id="nu-center" class="form-control"><option value="">الكل</option>${db.centers.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}</select>
                   </div>
                   <div class="form-group"><label id="nu-stuid-label" class="form-label">رقم مدير المركز</label><input type="text" id="nu-stuid" class="form-control" placeholder="مثال: CM-101" /></div>
+                  <div class="form-group"><label class="form-label">الصورة الشخصية (اختياري)</label><input type="file" id="nu-photo-file" class="form-control" accept="image/*" /></div>
                 </div>
                 <button type="submit" class="btn btn-primary">إنشاء الحساب</button>
               </form>
@@ -7814,7 +8363,7 @@
                         : (susp.type === 'temporary' ? 'موقوف حتى ' + escapeHtml(susp.until) : 'موقوف دائماً');
                       return `
                       <tr>
-                        <td><strong>${escapeHtml(u.fullName)}</strong>${susp.suspended && susp.reason ? `<br><small style="color:var(--text-muted);">${escapeHtml(susp.reason)}</small>` : ''}</td>
+                        <td><div style="display:flex; align-items:center; gap:8px;">${renderAvatarHtml(u.photoDataUrl, u.fullName, 30)}<div><strong>${escapeHtml(u.fullName)}</strong>${u.centerId ? `<br><small style="color:var(--text-muted);">${escapeHtml(getCenterName(u.centerId))}${u.circleName ? ' — ' + escapeHtml(u.circleName) : ''}</small>` : ''}${susp.suspended && susp.reason ? `<br><small style="color:#C0392B;">${escapeHtml(susp.reason)}</small>` : ''}</div></div></td>
                         <td>${escapeHtml(u.username)}</td>
                         <td><span class="badge badge-gold">${ROLE_LABELS[u.role] || u.role}</span></td>
                         <td>${formatPresenceBadge(u.id)}</td>
@@ -8211,6 +8760,15 @@
             syncRoleCodeLabel();
           }
 
+          let newNuPhoto = '';
+          const nuPhotoInp = document.getElementById('nu-photo-file');
+          if (nuPhotoInp) {
+            nuPhotoInp.addEventListener('change', function () {
+              const f = this.files && this.files[0];
+              compressProfilePhotoFile(f, (dataUrl) => { newNuPhoto = dataUrl; });
+            });
+          }
+
           document.getElementById('add-user-form').addEventListener('submit', function (e) {
             e.preventDefault();
             const username = document.getElementById('nu-username').value.trim();
@@ -8229,6 +8787,7 @@
               circleName: '',
               studentId: isStudentOrParent ? codeVal : '',
               staffCode: isStudentOrParent ? '' : codeVal,
+              photoDataUrl: newNuPhoto || '',
               permissions: defaultPermsForRole(role),
               active: true
             });
@@ -8323,24 +8882,53 @@
             const u = db.users.find((x) => x.id === uid);
             if (!u) return;
             const perms = u.permissions || defaultPermsForRole(u.role);
+            let editedUserPhoto = u.photoDataUrl || '';
+            const codeInit = (u.role === 'student' || u.role === 'parent') ? (u.studentId || '') : (u.staffCode || '');
             openModal(`
-              <h3 style="color:var(--emerald); margin-bottom:14px;">إدارة الحساب والصلاحيات: ${escapeHtml(u.fullName)}</h3>
+              <h3 style="color:var(--emerald); margin-bottom:14px;">إدارة الحساب والنقل والصلاحيات: ${escapeHtml(u.fullName)}</h3>
               <form id="modal-edit-user-form">
                 <div class="grid-2">
                   <div class="form-group"><label class="form-label">الاسم الكامل</label><input type="text" id="mu-fullname" class="form-control" value="${escapeHtml(u.fullName)}" required /></div>
                   <div class="form-group"><label class="form-label">اسم المستخدم</label><input type="text" id="mu-username" class="form-control" value="${escapeHtml(u.username)}" required /></div>
                   <div class="form-group"><label class="form-label">كلمة المرور</label><input type="text" id="mu-password" class="form-control" value="${escapeHtml(u.password)}" required /></div>
                   <div class="form-group">
-                    <label class="form-label">الدور</label>
+                    <label class="form-label">الوظيفة / الدور (نقل لوظيفة أخرى)</label>
                     <select id="mu-role" class="form-control">
                       ${Object.keys(ROLE_LABELS).map((rk) => `<option value="${rk}" ${u.role === rk ? 'selected' : ''}>${ROLE_LABELS[rk]}</option>`).join('')}
                     </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">المركز (نقل لمركز آخر)</label>
+                    <select id="mu-center" class="form-control">
+                      <option value="">الكل / عام</option>
+                      ${db.centers.map((c) => `<option value="${c.id}" ${u.centerId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">الحلقة (اختياري)</label>
+                    <select id="mu-circle" class="form-control"></select>
+                  </div>
+                  <div class="form-group"><label class="form-label">الرقم الوظيفي / رقم الطالب</label><input type="text" id="mu-code" class="form-control" value="${escapeHtml(codeInit)}" /></div>
+                  <div class="form-group">
+                    <label class="form-label">الصورة الشخصية (اختياري)</label>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                      <span id="mu-photo-prev">${renderAvatarHtml(editedUserPhoto, u.fullName, 36)}</span>
+                      <input type="file" id="mu-photo-file" class="form-control" accept="image/*" style="max-width:200px;" />
+                      <label class="perm-item"><input type="checkbox" id="mu-photo-clear" /> إزالة</label>
+                    </div>
                   </div>
                 </div>
                 <div class="form-group">
                   <label class="perm-item"><input type="checkbox" id="mu-active" ${u.active !== false ? 'checked' : ''} /> الحساب نشط (يسمح بالدخول)</label>
                 </div>
-                <div class="form-label">فتح / تخصيص الصلاحيات لهذا المستخدم:</div>
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                  <div class="form-label" style="margin:0;">فتح / تخصيص الصلاحيات لهذا المستخدم:</div>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" id="mu-perms-all" class="btn btn-primary btn-sm">منح كل الصلاحيات</button>
+                    <button type="button" id="mu-perms-role" class="btn btn-outline btn-sm">صلاحيات الدور الافتراضية</button>
+                    <button type="button" id="mu-perms-none" class="btn btn-outline btn-sm">إلغاء الكل</button>
+                  </div>
+                </div>
                 <div class="perm-grid">
                   ${PERMISSION_DEFS.map((p) => `
                     <label class="perm-item">
@@ -8355,6 +8943,32 @@
                 </div>
               </form>
             `);
+            const muCenter = document.getElementById('mu-center');
+            const muCircle = document.getElementById('mu-circle');
+            function syncMuCircles(selectedCir) {
+              const c = db.centers.find((x) => x.id === muCenter.value);
+              const list = c ? (c.circles || []) : [];
+              muCircle.innerHTML = '<option value="">عام / بدون حلقة محددة</option>' + list.map((n) => `<option value="${escapeHtml(n)}" ${n === selectedCir ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('');
+            }
+            muCenter.addEventListener('change', () => syncMuCircles(''));
+            syncMuCircles(u.circleName || '');
+            document.getElementById('mu-photo-file').addEventListener('change', function () {
+              const f = this.files && this.files[0];
+              compressProfilePhotoFile(f, (dataUrl) => {
+                editedUserPhoto = dataUrl;
+                document.getElementById('mu-photo-prev').innerHTML = renderAvatarHtml(editedUserPhoto, u.fullName, 36);
+              });
+            });
+            document.getElementById('mu-perms-all').addEventListener('click', () => {
+              document.querySelectorAll('.mu-perm-cb').forEach((cb) => { cb.checked = true; });
+            });
+            document.getElementById('mu-perms-none').addEventListener('click', () => {
+              document.querySelectorAll('.mu-perm-cb').forEach((cb) => { cb.checked = false; });
+            });
+            document.getElementById('mu-perms-role').addEventListener('click', () => {
+              const rp = defaultPermsForRole(document.getElementById('mu-role').value);
+              document.querySelectorAll('.mu-perm-cb').forEach((cb) => { cb.checked = !!rp[cb.value]; });
+            });
             document.getElementById('mu-cancel').addEventListener('click', closeModal);
             document.getElementById('modal-edit-user-form').addEventListener('submit', function (ev) {
               ev.preventDefault();
@@ -8362,18 +8976,34 @@
               if (db.users.some((other) => other.id !== u.id && other.username === newUname)) {
                 return showToast('اسم المستخدم مستخدم لحساب آخر', true);
               }
+              const newRole = document.getElementById('mu-role').value;
+              const codeVal = document.getElementById('mu-code').value.trim();
               u.fullName = document.getElementById('mu-fullname').value.trim();
               u.username = newUname;
               u.password = document.getElementById('mu-password').value;
-              u.role = document.getElementById('mu-role').value;
+              u.role = newRole;
+              u.centerId = muCenter.value;
+              u.circleName = muCircle.value;
+              if (newRole === 'student' || newRole === 'parent') {
+                u.studentId = codeVal;
+              } else {
+                u.staffCode = codeVal;
+              }
+              u.photoDataUrl = document.getElementById('mu-photo-clear').checked ? '' : editedUserPhoto;
               u.active = document.getElementById('mu-active').checked;
               const newPerms = {};
               document.querySelectorAll('.mu-perm-cb').forEach((cb) => { newPerms[cb.value] = cb.checked; });
               u.permissions = newPerms;
-              if (currentUser.id === u.id) currentUser = u;
+              if (currentUser.id === u.id) {
+                currentUser = u;
+                document.getElementById('current-user-badge').innerHTML =
+                  '<span style="display:inline-flex; align-items:center; gap:6px;">' +
+                  renderAvatarHtml(u.photoDataUrl, u.fullName, 22) +
+                  '<span>' + escapeHtml(u.fullName) + ' (' + escapeHtml(ROLE_LABELS[u.role] || u.role) + ')</span></span>';
+              }
               saveDB();
               closeModal();
-              logOperation('تعديل مستخدم وصلاحيات', u.fullName + ' (' + u.username + ')');
+              logOperation('تعديل / نقل مستخدم وصلاحيات', u.fullName + ' (' + (ROLE_LABELS[u.role] || u.role) + ' — ' + getCenterName(u.centerId) + ')');
               showToast('تم حفظ بيانات وصلاحيات المستخدم');
               renderSettings(el);
             });
