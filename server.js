@@ -214,7 +214,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ok: true,
       serverMode: true,
-      version: '4.54',
+      version: '4.56',
       hasTelegram: !!TG_TOKEN,
       hasGemini: !!GEMINI_API_KEY,
       hasWhatsApp: !!(WA_PHONE_ID && WA_TOKEN)
@@ -247,7 +247,7 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const apiKey = (GEMINI_API_KEY || body.apiKey || '').trim();
       if (!apiKey) return sendJson(res, 400, { ok: false, error: 'لم يتم ضبط GEMINI_API_KEY في الخادم أو الإعدادات' });
-      const model = body.model || 'gemini-2.5-flash';
+      const model = (!body.model || body.model === 'gemini-2.5-flash') ? 'gemini-3.5-flash-lite' : body.model;
       const prompt = body.prompt || '';
       const gRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
         method: 'POST',

@@ -937,7 +937,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.55';
+      const APP_VERSION = '4.56';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -7184,7 +7184,8 @@
       }
 
       function getGeminiModel() {
-        return localStorage.getItem('rafiq_gemini_model') || (db.settings && db.settings.geminiModel) || 'gemini-2.5-flash';
+        const m = localStorage.getItem('rafiq_gemini_model') || (db.settings && db.settings.geminiModel) || 'gemini-3.5-flash-lite';
+        return m === 'gemini-2.5-flash' ? 'gemini-3.5-flash-lite' : m;
       }
 
       async function callGeminiAPI(promptText, systemContext) {
@@ -7496,7 +7497,8 @@
                   <div class="form-group">
                     <label class="form-label">نموذج الذكاء الاصطناعي</label>
                     <select id="set-gemini-model" class="form-control">
-                      <option value="gemini-2.5-flash" ${getGeminiModel() === 'gemini-2.5-flash' ? 'selected' : ''}>Gemini 2.5 Flash (سريع ومجاني)</option>
+                      <option value="gemini-3.5-flash-lite" ${getGeminiModel() === 'gemini-3.5-flash-lite' ? 'selected' : ''}>Gemini 3.5 Flash Lite (الأحدث والأسرع مجاناً)</option>
+                      <option value="gemini-3.5-flash" ${getGeminiModel() === 'gemini-3.5-flash' ? 'selected' : ''}>Gemini 3.5 Flash</option>
                       <option value="gemini-2.5-pro" ${getGeminiModel() === 'gemini-2.5-pro' ? 'selected' : ''}>Gemini 2.5 Pro (تحليل أعمق)</option>
                     </select>
                   </div>
