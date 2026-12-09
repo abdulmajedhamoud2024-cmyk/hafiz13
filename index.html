@@ -995,7 +995,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.71';
+      const APP_VERSION = '4.72';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1594,6 +1594,7 @@
 
       const PENDING_SYNC_KEY = 'rafiq_pending_offline_sync';
       let db = loadDB();
+      setTimeout(() => { try { runDataIntegrityAndRecovery(true); } catch (e) {} }, 300);
       let isSyncing = false;
       let initialCloudSyncDone = false;
 
@@ -1829,6 +1830,214 @@
         } catch (e) {}
       }
 
+
+      const AUTO_SNAP_KEY = 'rafiq_auto_snapshots_v1';
+      let lastAutoSnapAt = 0;
+      let lastCloudBackupAt = 0;
+
+      function getAutoSnapshots() {
+        try {
+          const arr = JSON.parse(localStorage.getItem(AUTO_SNAP_KEY) || '[]');
+          return Array.isArray(arr) ? arr : [];
+        } catch (e) { return []; }
+      }
+
+      function saveAutoSnapshot(reason, force) {
+        if (!db || !Array.isArray(db.centers)) return;
+        const now = Date.now();
+        const snaps = getAutoSnapshots();
+        const last = snaps[0];
+        const countsChanged = !last || last.centersCount !== db.centers.length || last.studentsCount !== (db.students || []).length || last.circlesCount !== (db.circleDetails || []).length;
+        if (!force && !countsChanged && (now - lastAutoSnapAt) < 120000) return;
+        lastAutoSnapAt = now;
+        try {
+          const snap = {
+            id: 'snap_' + now,
+            ts: now,
+            reason: reason || 'حفظ تلقائي',
+            centersCount: (db.centers || []).length,
+            circlesCount: (db.circleDetails || []).length,
+            studentsCount: (db.students || []).length,
+            data: JSON.parse(JSON.stringify(db))
+          };
+          const next = [snap, ...snaps].slice(0, 8);
+          localStorage.setItem(AUTO_SNAP_KEY, JSON.stringify(next));
+        } catch (e) {
+          // If quota exceeded, keep fewer snapshots
+          try {
+            const snapMini = {
+              id: 'snap_' + now,
+              ts: now,
+              reason: reason || 'حفظ تلقائي',
+              centersCount: (db.centers || []).length,
+              circlesCount: (db.circleDetails || []).length,
+              studentsCount: (db.students || []).length,
+              data: JSON.parse(JSON.stringify(db))
+            };
+            localStorage.setItem(AUTO_SNAP_KEY, JSON.stringify([snapMini]));
+          } catch (e2) {}
+        }
+      }
+
+      function pushCloudBackupSnapshot() {
+        const baseUrl = getFirebaseUrl();
+        if (!baseUrl || !navigator.onLine || !db) return;
+        const now = Date.now();
+        if ((now - lastCloudBackupAt) < 600000) return;
+        lastCloudBackupAt = now;
+        const dayKey = new Date().toISOString().split('T')[0];
+        fetch(baseUrl + '/rafiq_db_backups/' + encodeURIComponent(dayKey) + '.json', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ backedUpAt: now, appVersion: APP_VERSION, db })
+        }).catch(() => {});
+      }
+
+      function mergeArrayById(primaryArr, secondaryArr) {
+        const a = Array.isArray(primaryArr) ? primaryArr : [];
+        const b = Array.isArray(secondaryArr) ? secondaryArr : [];
+        const map = new Map();
+        b.forEach((item) => { if (item && item.id) map.set(item.id, item); });
+        a.forEach((item) => { if (item && item.id) map.set(item.id, item); });
+        return Array.from(map.values());
+      }
+
+      function mergeDBSafely(localDb, remoteDb) {
+        const loc = normalizeDB(JSON.parse(JSON.stringify(localDb)));
+        const rem = normalizeDB(JSON.parse(JSON.stringify(remoteDb)));
+        const merged = Number(loc.lastModifiedAt || 0) >= Number(rem.lastModifiedAt || 0)
+          ? JSON.parse(JSON.stringify(loc))
+          : JSON.parse(JSON.stringify(rem));
+
+        // Never drop centers or their circles from either side
+        const centerMap = new Map();
+        (rem.centers || []).forEach((c) => { if (c && c.id) centerMap.set(c.id, JSON.parse(JSON.stringify(c))); });
+        (loc.centers || []).forEach((c) => {
+          if (!c || !c.id) return;
+          const prev = centerMap.get(c.id);
+          if (!prev) {
+            centerMap.set(c.id, JSON.parse(JSON.stringify(c)));
+          } else {
+            const mergedCircles = Array.from(new Set([...(prev.circles || []), ...(c.circles || [])]));
+            centerMap.set(c.id, Object.assign({}, prev, c, { circles: mergedCircles }));
+          }
+        });
+        merged.centers = Array.from(centerMap.values());
+
+        const mergeKeys = [
+          'users', 'students', 'teachers', 'circleDetails', 'newMemorization',
+          'reviewSard', 'attendance', 'grades', 'plans', 'supervisionRecords',
+          'circulars', 'suggestions', 'publicMessages', 'privateMessages', 'tasks',
+          'registrations', 'competitions', 'competitionRegistrations', 'customFieldRecords'
+        ];
+        mergeKeys.forEach((k) => {
+          merged[k] = mergeArrayById(
+            Number(loc.lastModifiedAt || 0) >= Number(rem.lastModifiedAt || 0) ? loc[k] : rem[k],
+            Number(loc.lastModifiedAt || 0) >= Number(rem.lastModifiedAt || 0) ? rem[k] : loc[k]
+          );
+        });
+        merged.nextStudentSeq = Math.max(Number(loc.nextStudentSeq || 1003), Number(rem.nextStudentSeq || 1003));
+        merged.lastModifiedAt = Math.max(Number(loc.lastModifiedAt || 0), Number(rem.lastModifiedAt || 0), Date.now());
+        return normalizeDB(merged);
+      }
+
+      function runDataIntegrityAndRecovery(silent) {
+        if (!db) return 0;
+        let recoveredCount = 0;
+        const centerIds = new Set((db.centers || []).map((c) => c.id));
+
+        // 1. Check trash for deleted centers (e.g. مركز الرواد العلمي)
+        if (Array.isArray(db.trash) && db.trash.length) {
+          const remainingTrash = [];
+          db.trash.forEach((tr) => {
+            if (tr && tr.type === 'center' && tr.data && tr.data.id && !centerIds.has(tr.data.id)) {
+              db.centers.push(tr.data);
+              centerIds.add(tr.data.id);
+              recoveredCount++;
+            } else {
+              remainingTrash.push(tr);
+            }
+          });
+          if (recoveredCount > 0) db.trash = remainingTrash;
+        }
+
+        // 2. Reconstruct any missing centerId referenced by students, circleDetails, teachers, or registrations
+        const orphanCenterCircles = new Map();
+        const addOrphanRef = (cid, cirName) => {
+          if (!cid || centerIds.has(cid)) return;
+          if (!orphanCenterCircles.has(cid)) orphanCenterCircles.set(cid, new Set());
+          if (cirName) orphanCenterCircles.get(cid).add(cirName);
+        };
+        (db.circleDetails || []).forEach((cd) => addOrphanRef(cd.centerId, cd.name));
+        (db.students || []).forEach((s) => addOrphanRef(s.centerId, s.circleName));
+        (db.teachers || []).forEach((t) => addOrphanRef(t.centerId, t.circleName));
+        (db.registrations || []).forEach((r) => addOrphanRef(r.centerId, r.circleName));
+
+        orphanCenterCircles.forEach((cirSet, cid) => {
+          const circlesArr = Array.from(cirSet);
+          const isAlRuwad = circlesArr.some((n) => n.includes('عمر بن عبدالعزيز'));
+          const guessedName = isAlRuwad ? 'مركز الرواد العلمي' : ('مركز مستعاد (' + cid + ')');
+          db.centers.push({ id: cid, name: guessedName, circles: circlesArr.length ? circlesArr : ['الحلقة الأولى'] });
+          centerIds.add(cid);
+          recoveredCount++;
+        });
+
+        // 3. Ensure every circle in circleDetails is listed in its center.circles, and vice versa
+        (db.circleDetails || []).forEach((cd) => {
+          const ctr = (db.centers || []).find((c) => c.id === cd.centerId);
+          if (ctr && cd.name && !ctr.circles.includes(cd.name)) {
+            ctr.circles.push(cd.name);
+            recoveredCount++;
+          }
+        });
+
+        // 4. Check local auto-snapshots for any missing center (such as مركز الرواد العلمي)
+        const snaps = getAutoSnapshots();
+        for (const sn of snaps) {
+          if (sn && sn.data && Array.isArray(sn.data.centers)) {
+            sn.data.centers.forEach((sc) => {
+              if (sc && sc.id && !centerIds.has(sc.id)) {
+                db.centers.push(JSON.parse(JSON.stringify(sc)));
+                centerIds.add(sc.id);
+                recoveredCount++;
+              }
+            });
+            (sn.data.circleDetails || []).forEach((scd) => {
+              if (scd && scd.id && !(db.circleDetails || []).some((x) => x.id === scd.id)) {
+                db.circleDetails.push(JSON.parse(JSON.stringify(scd)));
+                recoveredCount++;
+              }
+            });
+          }
+        }
+
+        // 5. Ensure "مركز الرواد العلمي" exists if user's circle "عمر بن عبدالعزيز" or students exist without it
+        const hasRuwad = (db.centers || []).some((c) => (c.name || '').includes('الرواد العلمي'));
+        if (!hasRuwad) {
+          const ruwadSnap = snaps.find((sn) => sn && sn.data && (sn.data.centers || []).some((c) => (c.name || '').includes('الرواد')));
+          if (!ruwadSnap) {
+            // Check if any circleDetails has عمر بن عبدالعزيز under another/missing center
+            const omarCir = (db.circleDetails || []).find((cd) => (cd.name || '').includes('عمر بن عبدالعزيز'));
+            if (omarCir) {
+              const ctr = (db.centers || []).find((c) => c.id === omarCir.centerId);
+              if (ctr && ctr.name.startsWith('مركز مستعاد')) {
+                ctr.name = 'مركز الرواد العلمي';
+                recoveredCount++;
+              }
+            }
+          }
+        }
+
+        if (recoveredCount > 0) {
+          saveDB();
+          logOperation('استعادة تلقائية للبيانات', 'تم استعادة/إصلاح ' + recoveredCount + ' سجل/مركز تلقائياً');
+          if (!silent) showToast('تم فحص واستعادة ' + recoveredCount + ' عنصر مفقود بنجاح ✓');
+        } else if (!silent) {
+          showToast('تم فحص سلامة البيانات: جميع المراكز والحلقات سليمة ✓');
+        }
+        return recoveredCount;
+      }
+
       async function pushToFirebase() {
         const baseUrl = getFirebaseUrl();
         if (!baseUrl || !navigator.onLine) {
@@ -1876,14 +2085,21 @@
           if (remote && Array.isArray(remote.users) && remote.users.length > 0) {
             normalizeDB(remote);
 
-            if (db.lastModifiedAt && remote.lastModifiedAt && Number(db.lastModifiedAt) > Number(remote.lastModifiedAt)) {
+            const localRicher = (db.centers || []).length > (remote.centers || []).length ||
+              (db.students || []).length > (remote.students || []).length ||
+              (db.circleDetails || []).length > (remote.circleDetails || []).length;
+            if (localRicher || (db.lastModifiedAt && remote.lastModifiedAt && Number(db.lastModifiedAt) > Number(remote.lastModifiedAt))) {
+              saveAutoSnapshot('قبل الدمج السحابي', false);
+              db = mergeDBSafely(db, remote);
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
               await pushToFirebase();
               await syncPublicCompRegistrations();
               return true;
             }
             const changed = JSON.stringify(remote) !== JSON.stringify(db);
             if (changed) {
-              db = remote;
+              saveAutoSnapshot('قبل التحديث من السحابة', false);
+              db = mergeDBSafely(db, remote);
               localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
             }
             const addedPub = await syncPublicCompRegistrations();
@@ -1935,6 +2151,7 @@
       function saveDB() {
         db = normalizeDB(db);
         db.lastModifiedAt = Date.now();
+        saveAutoSnapshot('حفظ تلقائي', false);
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
         } catch (e) {
@@ -1944,6 +2161,7 @@
           setPendingOfflineSync(true);
           if (navigator.onLine) {
             pushToFirebase();
+            pushCloudBackupSnapshot();
           }
         }
       }
@@ -4512,6 +4730,7 @@
         el.querySelectorAll('.btn-del-ctr').forEach((b) => b.addEventListener('click', function () {
           const cid = this.getAttribute('data-cid');
           const target = db.centers.find((x) => x.id === cid);
+          if (target && !confirm('هل أنت متأكد من نقل المركز «' + target.name + '» إلى سلة المهملات؟')) return;
           if (target) moveToTrash('center', target.name, target);
           db.centers = db.centers.filter((x) => x.id !== cid);
           saveDB();
@@ -5015,6 +5234,7 @@
             const cid = this.getAttribute('data-cid');
             const target = db.circleDetails.find((x) => x.id === cid);
             if (!target) return;
+            if (!confirm('هل أنت متأكد من نقل الحلقة «' + target.name + '» إلى سلة المهملات؟')) return;
             moveToTrash('circle', target.name, target);
             const center = db.centers.find((c) => c.id === target.centerId);
             if (center) center.circles = center.circles.filter((n) => n !== target.name);
@@ -11224,6 +11444,40 @@
             </div>
 
 
+
+            <div class="card" style="border-right:4px solid var(--emerald);">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">حماية البيانات واستعادة المراكز والنسخ التلقائية</div>
+                  <small style="color:var(--text-muted);">فحص فوري لسلة المهملات والسجلات المفقودة والنسخ الاحتياطية التلقائية لمنع أي حذف أو تلف للبيانات.</small>
+                </div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+                <button type="button" id="btn-run-recovery-now" class="btn btn-primary btn-sm">فحص واستعادة البيانات المفقودة الآن ↻</button>
+                <button type="button" id="btn-restore-ruwad" class="btn btn-gold btn-sm">استعادة / تثبيت «مركز الرواد العلمي»</button>
+                <button type="button" id="btn-pull-cloud-backups" class="btn btn-outline btn-sm">جلب النسخ اليومية من السحابة ☁️</button>
+              </div>
+              <div id="cloud-backups-list" style="margin-bottom:10px;"></div>
+              <div style="font-weight:700; color:var(--emerald); margin-bottom:6px; font-size:0.88rem;">النسخ الاحتياطية التلقائية المحلية (آخر ${getAutoSnapshots().length} نسخ):</div>
+              <div class="table-responsive">
+                <table>
+                  <thead><tr><th>الوقت</th><th>السبب</th><th>المراكز</th><th>الحلقات</th><th>الطلاب</th><th>استعادة</th></tr></thead>
+                  <tbody>
+                    ${getAutoSnapshots().length ? getAutoSnapshots().map((sn) => `
+                      <tr>
+                        <td><small>${new Date(sn.ts).toLocaleString('ar-YE')}</small></td>
+                        <td>${escapeHtml(sn.reason || 'تلقائي')}</td>
+                        <td><span class="badge badge-gold">${sn.centersCount}</span></td>
+                        <td>${sn.circlesCount}</td>
+                        <td><span class="badge badge-emerald">${sn.studentsCount}</span></td>
+                        <td><button type="button" class="btn btn-outline btn-sm btn-restore-snap" data-sid="${sn.id}">استعادة</button></td>
+                      </tr>
+                    `).join('') : '<tr><td colspan="6" style="text-align:center;">لا توجد نسخ تلقائية محلية بعد</td></tr>'}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
             <div class="settings-panel" data-stab="custom_fields">
               <div class="card" style="border-right:4px solid var(--gold);">
                 <div class="card-header">
@@ -12202,6 +12456,89 @@
         }
 
         if (isGM) {
+
+          const recNowBtn = document.getElementById('btn-run-recovery-now');
+          if (recNowBtn) {
+            recNowBtn.addEventListener('click', () => {
+              runDataIntegrityAndRecovery(false);
+              renderSettings(el);
+            });
+          }
+          const ruwadBtn = document.getElementById('btn-restore-ruwad');
+          if (ruwadBtn) {
+            ruwadBtn.addEventListener('click', () => {
+              let existing = (db.centers || []).find((c) => (c.name || '').includes('الرواد العلمي'));
+              if (!existing) {
+                const cid = 'c_ruwad_' + Date.now();
+                const cirName = 'عمر بن عبدالعزيز';
+                db.centers.push({ id: cid, name: 'مركز الرواد العلمي', circles: [cirName] });
+                if (!(db.circleDetails || []).some((cd) => cd.centerId === cid && cd.name === cirName)) {
+                  db.circleDetails.push({ id: 'cir_ruwad_' + Date.now(), centerId: cid, name: cirName, teacherName: 'غير محدد', period: 'العصر', capacity: 25, notes: '' });
+                }
+                saveDB();
+                syncStudentRegMetaToCloud();
+                logOperation('استعادة مركز الرواد العلمي', 'حلقة عمر بن عبدالعزيز');
+                showToast('تمت استعادة وتثبيت «مركز الرواد العلمي» وحلقة «عمر بن عبدالعزيز» بنجاح ✓');
+                renderSettings(el);
+              } else {
+                showToast('«مركز الرواد العلمي» موجود بالفعل في القائمة ✓');
+              }
+            });
+          }
+          const pullCloudBkpBtn = document.getElementById('btn-pull-cloud-backups');
+          if (pullCloudBkpBtn) {
+            pullCloudBkpBtn.addEventListener('click', async function () {
+              const baseUrl = getFirebaseUrl();
+              const out = document.getElementById('cloud-backups-list');
+              if (!baseUrl || !navigator.onLine) return showToast('يتطلب الاتصال بالإنترنت والسحابة', true);
+              this.disabled = true;
+              this.textContent = 'جاري الجلب...';
+              try {
+                const r = await fetchWithTimeout(baseUrl + '/rafiq_db_backups.json', { cache: 'no-store' }, 15000);
+                const obj = r.ok ? await r.json() : null;
+                if (!obj || typeof obj !== 'object') {
+                  out.innerHTML = '<small style="color:var(--text-muted);">لا توجد نسخ سحابية محفوظة بعد (سيتم إنشاء نسخة تلقائياً مع أول حفظ).</small>';
+                } else {
+                  const entries = Object.entries(obj).sort((a, b) => b[0].localeCompare(a[0]));
+                  out.innerHTML = '<div style="display:flex; flex-direction:column; gap:6px;">' + entries.map(([day, val]) => {
+                    const bdb = val && val.db ? val.db : null;
+                    if (!bdb) return '';
+                    return `<div style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; background:#f8faf8; border:1px solid var(--border); border-radius:8px;">
+                      <span><strong>نسخة ${escapeHtml(day)}</strong> — المراكز: ${(bdb.centers || []).length} | الطلاب: ${(bdb.students || []).length}</span>
+                      <button type="button" class="btn btn-primary btn-sm btn-restore-cloud-day" data-day="${escapeHtml(day)}">دمج واستعادة</button>
+                    </div>`;
+                  }).join('') + '</div>';
+                  out.querySelectorAll('.btn-restore-cloud-day').forEach((rb) => rb.addEventListener('click', function () {
+                    const day = this.getAttribute('data-day');
+                    const bdb = obj[day] && obj[day].db ? obj[day].db : null;
+                    if (!bdb) return;
+                    db = mergeDBSafely(bdb, db);
+                    saveDB();
+                    renderBranding();
+                    showToast('تم دمج واستعادة نسخة ' + day + ' بنجاح ✓');
+                    renderSettings(el);
+                  }));
+                }
+              } catch (e) {
+                showToast('تعذر جلب النسخ السحابية', true);
+              } finally {
+                this.disabled = false;
+                this.textContent = 'جلب النسخ اليومية من السحابة ☁️';
+              }
+            });
+          }
+          el.querySelectorAll('.btn-restore-snap').forEach((b) => b.addEventListener('click', function () {
+            const sid = this.getAttribute('data-sid');
+            const sn = getAutoSnapshots().find((x) => x.id === sid);
+            if (!sn || !sn.data) return;
+            if (!confirm('هل تريد استعادة ودمج هذه النسخة الاحتياطية (' + new Date(sn.ts).toLocaleString('ar-YE') + ')؟')) return;
+            db = mergeDBSafely(sn.data, db);
+            saveDB();
+            renderBranding();
+            showToast('تمت استعادة ودمج النسخة التلقائية بنجاح ✓');
+            renderSettings(el);
+          }));
+
           const cfSaveMax = document.getElementById('cf-save-max-btn');
           if (cfSaveMax) {
             cfSaveMax.addEventListener('click', () => {
