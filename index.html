@@ -480,6 +480,7 @@
       @page { size: A4 landscape; margin: 10mm; }
       html, body { background: #fff !important; color: #000 !important; width: 100% !important; max-width: 100% !important; overflow: visible !important; }
       .sidebar, .sidebar-backdrop, .topbar, .no-print, .btn, #toast-container { display: none !important; }
+      table.ma-has-checked tbody tr.ma-row-unchecked { display: none !important; }
       #app-shell { display: block !important; }
       .main-area, .content-wrap { margin: 0 !important; padding: 0 !important; width: 100% !important; max-width: 100% !important; overflow: visible !important; }
       .card { box-shadow: none !important; border: none !important; padding: 0 !important; margin-bottom: 10px !important; overflow: visible !important; }
@@ -552,7 +553,7 @@
     (function () {
       try {
         var p = new URLSearchParams(location.search);
-        if (localStorage.getItem('rafiq_al_hafiz_v4_session') || p.get('report') || p.get('comp_reg') || p.get('comp_res') || p.get('comp_att')) {
+        if (localStorage.getItem('rafiq_al_hafiz_v4_session') || p.get('report') || p.get('student_reg') || p.get('comp_reg') || p.get('comp_res') || p.get('comp_att')) {
           document.documentElement.classList.add('has-saved-session');
         }
       } catch (e) {}
@@ -989,7 +990,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.65';
+      const APP_VERSION = '4.66';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -999,6 +1000,7 @@
         { key: 'record_review_sard', label: 'تسجيل المراجعة والتثبيت' },
         { key: 'record_attendance', label: 'تسجيل الحضور والغياب' },
         { key: 'view_reports', label: 'عرض وتصدير التقارير' },
+        { key: 'view_mem_archive', label: 'الاطلاع والبحث وطباعة سجل الحفظ والمراجعة والتثبيت' },
         { key: 'manage_grades', label: 'رصد الدرجات والتقييم' },
         { key: 'manage_tasks', label: 'إدارة وتعيين المهام' },
         { key: 'manage_trash', label: 'إدارة سلة المهملات' },
@@ -1056,7 +1058,8 @@
             whatsappSendTime: '16:00',
             whatsappReportFormat: 'text',
             whatsappWebhookUrl: '',
-            whatsappLastAutoRun: ''
+            whatsappLastAutoRun: '',
+            studentRegLink: { mode: 'active', pauseUntil: '', pauseMessage: '' }
           },
           schemaVersion: 2,
           centers: [
@@ -1191,12 +1194,262 @@
         if (!parsed.settings.whatsappReportFormat) parsed.settings.whatsappReportFormat = 'text';
         if (!parsed.settings.whatsappWebhookUrl) parsed.settings.whatsappWebhookUrl = '';
         if (!parsed.settings.whatsappLastAutoRun) parsed.settings.whatsappLastAutoRun = '';
+        if (!parsed.settings.studentRegLink || typeof parsed.settings.studentRegLink !== 'object') {
+          parsed.settings.studentRegLink = { mode: 'active', pauseUntil: '', pauseMessage: '' };
+        }
+        if (!['active', 'paused_temp', 'paused_perm'].includes(parsed.settings.studentRegLink.mode)) {
+          parsed.settings.studentRegLink.mode = 'active';
+        }
         if (typeof parsed.settings.securityXssGuard !== 'boolean') parsed.settings.securityXssGuard = true;
         if (typeof parsed.settings.securityAutoLockMinutes !== 'number') parsed.settings.securityAutoLockMinutes = 0;
         if (typeof parsed.settings.securityAutoBackupBeforeRestore !== 'boolean') parsed.settings.securityAutoBackupBeforeRestore = true;
         if (!Number.isFinite(Number(parsed.nextStudentSeq))) parsed.nextStudentSeq = def.nextStudentSeq || 1003;
         parsed.schemaVersion = 2;
         return parsed;
+      }
+
+
+      function evaluateLinkStatus(cfg) {
+        if (!cfg || typeof cfg !== 'object') return { open: true, mode: 'active', reason: '' };
+        const mode = cfg.mode || 'active';
+        if (mode === 'paused_perm') {
+          return {
+            open: false,
+            mode: 'paused_perm',
+            reason: (cfg.pauseMessage && cfg.pauseMessage.trim()) ? cfg.pauseMessage.trim() : 'تم إيقاف رابط التسجيل بشكل دائم من قبل الإدارة.'
+          };
+        }
+        if (mode === 'paused_temp') {
+          const until = cfg.pauseUntil ? new Date(cfg.pauseUntil) : null;
+          if (until && !isNaN(until.getTime()) && until.getTime() <= Date.now()) {
+            return { open: true, mode: 'active', autoResumed: true, reason: '' };
+          }
+          const untilStr = (until && !isNaN(until.getTime()))
+            ? until.toLocaleString('ar-YE', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+            : '';
+          const baseMsg = (cfg.pauseMessage && cfg.pauseMessage.trim()) ? cfg.pauseMessage.trim() : 'رابط التسجيل موقوف مؤقتاً حالياً.';
+          return {
+            open: false,
+            mode: 'paused_temp',
+            reason: untilStr ? (baseMsg + ' (يُعاد تفعيله تلقائياً في: ' + untilStr + ')') : baseMsg
+          };
+        }
+        return { open: true, mode: 'active', reason: '' };
+      }
+
+      let studentRegAutoPulledThisVisit = false;
+      function syncStudentRegMetaToCloud() {
+        const baseUrl = getFirebaseUrl();
+        if (!baseUrl || !navigator.onLine) return Promise.resolve(false);
+        const cfg = (db.settings && db.settings.studentRegLink) ? db.settings.studentRegLink : { mode: 'active', pauseUntil: '', pauseMessage: '' };
+        const payload = {
+          linkConfig: cfg,
+          appName: (db.settings && db.settings.appName) || 'رفيق الحافظ V4',
+          appHeader: (db.settings && db.settings.appHeader) || '',
+          centers: (db.centers || []).map((c) => ({ id: c.id, name: c.name, circles: c.circles || [] })),
+          updatedAt: Date.now()
+        };
+        return fetchWithTimeout(baseUrl + '/rafiq_student_reg_meta.json', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }, 15000).then((r) => r.ok).catch(() => false);
+      }
+
+      async function syncPublicStudentRegistrations() {
+        const baseUrl = getFirebaseUrl();
+        if (!baseUrl || !navigator.onLine) return 0;
+        try {
+          const res = await fetchWithTimeout(baseUrl + '/rafiq_student_regs.json', { cache: 'no-store' }, 20000);
+          if (!res.ok) return 0;
+          const obj = await res.json();
+          if (!obj || typeof obj !== 'object') return 0;
+          if (!Array.isArray(db.registrations)) db.registrations = [];
+          const byId = new Map(db.registrations.map((x) => [x.id, x]));
+          let added = 0;
+          Object.values(obj).forEach((reg) => {
+            if (!reg || !reg.id) return;
+            if (!byId.has(reg.id)) {
+              db.registrations.push(reg);
+              byId.set(reg.id, reg);
+              added++;
+            }
+          });
+          if (added > 0) {
+            db.lastModifiedAt = Date.now();
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+            pushToFirebase().catch(() => {});
+          }
+          return added;
+        } catch (e) {
+          return 0;
+        }
+      }
+
+      async function checkPublicStudentRegView() {
+        const params = new URLSearchParams(location.search);
+        if (!params.get('student_reg')) return false;
+        const baseUrl = getFirebaseUrl();
+        let meta = null;
+        if (baseUrl && navigator.onLine) {
+          try {
+            const r = await fetchWithTimeout(baseUrl + '/rafiq_student_reg_meta.json', { cache: 'no-store' }, 8000);
+            if (r.ok) meta = await r.json();
+          } catch (e) {}
+        }
+        if (!meta) {
+          meta = {
+            linkConfig: (db.settings && db.settings.studentRegLink) || { mode: 'active', pauseUntil: '', pauseMessage: '' },
+            appName: (db.settings && db.settings.appName) || 'رفيق الحافظ V4',
+            appHeader: (db.settings && db.settings.appHeader) || 'النظام المؤسسي لإدارة مراكز وحلقات تحفيظ القرآن الكريم',
+            centers: (db.centers || []).map((c) => ({ id: c.id, name: c.name, circles: c.circles || [] }))
+          };
+        }
+        document.getElementById('login-screen').classList.add('hidden');
+        document.getElementById('app-shell').classList.add('hidden');
+        document.body.classList.add('public-view-mode');
+
+        const wrap = document.createElement('div');
+        wrap.className = 'public-report-card';
+        wrap.style.cssText = 'max-width:760px; margin:20px auto; padding:22px; background:#fff; border-radius:16px; border:2px solid #D4AF37; box-shadow:0 8px 28px rgba(0,0,0,0.08);';
+        const linkStatus = evaluateLinkStatus(meta.linkConfig);
+        if (!linkStatus.open) {
+          wrap.innerHTML = `
+            <div style="text-align:center; padding:28px 14px;">
+              <h2 style="color:var(--emerald); margin-bottom:10px;">${escapeHtml(meta.appName || 'رفيق الحافظ V4')}</h2>
+              <p style="font-size:0.9rem; color:var(--text-muted); margin-bottom:16px;">استمارة التسجيل الإلكتروني للطلاب الجدد</p>
+              <div style="background:#FFF3CD; border:1px solid #F0AD4E; color:#7A4B00; padding:16px; border-radius:12px; font-weight:700; line-height:1.7;">
+                ${escapeHtml(linkStatus.reason)}
+              </div>
+            </div>
+          `;
+          document.body.appendChild(wrap);
+          return true;
+        }
+
+        const centersList = Array.isArray(meta.centers) ? meta.centers : [];
+        let uploadedPhotoDataUrl = '';
+        wrap.innerHTML = `
+          <div style="text-align:center; border-bottom:2px solid #0B3D2E; padding-bottom:12px; margin-bottom:16px;">
+            <h2 style="color:#0B3D2E; margin:0 0 4px;">${escapeHtml(meta.appName || 'رفيق الحافظ V4')}</h2>
+            <div style="font-size:0.92rem; color:#B68A1E; font-weight:800;">استمارة التسجيل الإلكتروني للطلاب الجدد</div>
+            <div style="font-size:0.82rem; color:#556660; margin-top:4px;">يرجى تعبئة جميع البيانات بدقة؛ ستتم مراجعة الطلب من الإدارة وإضافتكم للحلقة المناسبة</div>
+          </div>
+          <form id="pub-stu-reg-form">
+            <div class="grid-2">
+              <div class="form-group"><label class="form-label">اسم الطالب الرباعي *</label><input type="text" id="psreg-name" class="form-control" required placeholder="الاسم الرباعي كاملاً" /></div>
+              <div class="form-group"><label class="form-label">العمر / تاريخ الميلاد *</label><input type="text" id="psreg-age" class="form-control" required placeholder="مثال: 12 سنة أو 2014" /></div>
+              <div class="form-group"><label class="form-label">رقم هاتف / واتساب ولي الأمر *</label><input type="tel" id="psreg-phone" class="form-control" required placeholder="مثال: 771234567" /></div>
+              <div class="form-group"><label class="form-label">العنوان / الحي</label><input type="text" id="psreg-addr" class="form-control" placeholder="تعز - المنطقة / الحي" /></div>
+              <div class="form-group">
+                <label class="form-label">المركز المفضل (اختياري)</label>
+                <select id="psreg-center" class="form-control">
+                  <option value="">تحديده من قبل الإدارة</option>
+                  ${centersList.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-group"><label class="form-label">مقدار الحفظ السابق</label><input type="text" id="psreg-prev" class="form-control" placeholder="مثال: جزء عمّ / مبتدئ / 5 أجزاء" /></div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">صورة شخصية للطالب (اختياري)</label>
+              <input type="file" id="psreg-photo" class="form-control" accept="image/*" />
+              <div id="psreg-photo-prev" style="margin-top:8px;"></div>
+            </div>
+            <div class="form-group"><label class="form-label">ملاحظات إضافية</label><textarea id="psreg-notes" class="form-control" rows="2" placeholder="أي تفاصيل عن الوقت المناسب أو المستوى..."></textarea></div>
+            <button type="submit" id="psreg-submit" class="btn btn-primary" style="width:100%;">إرسال طلب التسجيل الإلكتروني</button>
+          </form>
+        `;
+        document.body.appendChild(wrap);
+
+        const photoInp = document.getElementById('psreg-photo');
+        const photoPrev = document.getElementById('psreg-photo-prev');
+        if (photoInp) {
+          photoInp.addEventListener('change', async function () {
+            const file = this.files && this.files[0];
+            if (!file) { uploadedPhotoDataUrl = ''; photoPrev.innerHTML = ''; return; }
+            try {
+              uploadedPhotoDataUrl = await compressImageFile(file, 360, 0.78);
+              photoPrev.innerHTML = `<img src="${uploadedPhotoDataUrl}" style="width:76px; height:76px; object-fit:cover; border-radius:50%; border:2px solid #D4AF37;" />`;
+            } catch (e) {
+              uploadedPhotoDataUrl = '';
+            }
+          });
+        }
+
+        document.getElementById('pub-stu-reg-form').addEventListener('submit', async function (e) {
+          e.preventDefault();
+          const fullName = sanitizeCleanText(document.getElementById('psreg-name').value.trim());
+          if (fullName.split(/\s+/).filter(Boolean).length < 4) {
+            alert('يرجى إدخال اسم الطالب الرباعي كاملاً (4 أسماء على الأقل).');
+            return;
+          }
+          const phone = sanitizeCleanText(document.getElementById('psreg-phone').value.trim());
+          const age = sanitizeCleanText(document.getElementById('psreg-age').value.trim());
+          const address = sanitizeCleanText(document.getElementById('psreg-addr').value.trim());
+          const centerId = document.getElementById('psreg-center').value || '';
+          const prevMem = sanitizeCleanText(document.getElementById('psreg-prev').value.trim());
+          const notes = sanitizeCleanText(document.getElementById('psreg-notes').value.trim());
+
+          const btn = document.getElementById('psreg-submit');
+          btn.disabled = true;
+          btn.textContent = 'جاري إرسال الطلب...';
+
+          const today = new Date().toISOString().split('T')[0];
+          const regObj = {
+            id: 'pub_reg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            studentId: '',
+            fullName,
+            age,
+            phone,
+            address,
+            centerId,
+            circleName: '',
+            prevMem: prevMem || 'مبتدئ',
+            photoDataUrl: uploadedPhotoDataUrl || '',
+            status: 'قيد المراجعة',
+            source: 'public_link',
+            notes,
+            createdAt: today,
+            createdBy: 'التسجيل الإلكتروني العام'
+          };
+
+          let ok = false;
+          if (baseUrl && navigator.onLine) {
+            try {
+              const r = await fetchWithTimeout(baseUrl + '/rafiq_student_regs/' + encodeURIComponent(regObj.id) + '.json', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(regObj)
+              }, 20000);
+              ok = r.ok;
+            } catch (err) {}
+          }
+          if (!ok) {
+            // Fallback local save if same origin offline
+            try {
+              if (!Array.isArray(db.registrations)) db.registrations = [];
+              db.registrations.push(regObj);
+              saveDB();
+              ok = true;
+            } catch (err) {}
+          }
+
+          if (ok) {
+            wrap.innerHTML = `
+              <div style="text-align:center; padding:28px 16px;">
+                <div style="font-size:2.4rem; margin-bottom:10px;">✅</div>
+                <h2 style="color:var(--emerald); margin-bottom:8px;">تم إرسال طلب التسجيل بنجاح</h2>
+                <p style="color:var(--text-muted); margin-bottom:14px;">تم استلام بيانات الطالب <strong>${escapeHtml(fullName)}</strong> بنجاح، وستقوم الإدارة بمراجعتها وإضافته إلى الحلقة المناسبة والتواصل مع ولي الأمر.</p>
+                <button type="button" class="btn btn-primary" onclick="location.reload()">تقديم طلب تسجيل آخر</button>
+              </div>
+            `;
+          } else {
+            btn.disabled = false;
+            btn.textContent = 'إرسال طلب التسجيل الإلكتروني';
+            alert('تعذر إرسال الطلب، يرجى التحقق من الاتصال بالإنترنت والمحاولة مرة أخرى.');
+          }
+        });
+        return true;
       }
 
       const MALICIOUS_RE = /(<\s*script|javascript:|onerror\s*=|onload\s*=|onclick\s*=|<\s*iframe|<\s*object|eval\s*\(|document\.cookie|window\.location\s*=)/i;
@@ -2245,6 +2498,7 @@
           { id: 'tathbit_sard', group: 'الحفظ والتقييم والتقارير', label: 'التثبيت والسرد', show: true },
           { id: 'attendance', group: 'الحفظ والتقييم والتقارير', label: 'الحضور والغياب', show: true },
           { id: 'grades', group: 'الحفظ والتقييم والتقارير', label: 'الدرجات والتقييم', show: true },
+          { id: 'mem_archive', group: 'الحفظ والتقييم والتقارير', label: 'سجل الحفظ والمراجعة والتثبيت', show: hasPerm('view_mem_archive') || currentUser.role === 'general_manager' },
           { id: 'reports', group: 'الحفظ والتقييم والتقارير', label: 'التقارير الدورية', show: hasPerm('view_reports') },
 
           { id: 'centers', group: 'الإدارة والتوجيه', label: 'إدارة المراكز', show: hasPerm('manage_centers') },
@@ -2354,6 +2608,7 @@
           review_sard: 'المراجعة (مستقل ومزمن)',
           tathbit_sard: 'التثبيت والسرد (خانة مستقلة ومزمنة)',
           attendance: 'الحضور والغياب',
+          mem_archive: 'سجل الحفظ والمراجعة والتثبيت الشامل',
           reports: 'التقارير الدورية (أسبوعية ← سنوية)',
           supervision: 'إدارة الإشراف والتوجيه',
           circulars: 'التعاميم والإعلانات المؤسسية',
@@ -2409,6 +2664,7 @@
         else if (activeTab === 'review_sard') renderReviewSard(el);
         else if (activeTab === 'tathbit_sard') renderTathbitSard(el);
         else if (activeTab === 'attendance') renderAttendance(el);
+        else if (activeTab === 'mem_archive') renderMemArchive(el);
         else if (activeTab === 'reports') renderReports(el);
         else if (activeTab === 'supervision') renderSupervision(el);
         else if (activeTab === 'circulars') renderCirculars(el);
@@ -4340,13 +4596,70 @@
         const centerOptions = scopedCenters.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
         const regs = (isGlobalScopeUser()
           ? db.registrations
-          : db.registrations.filter((r) => r.centerId === currentUser.centerId)
+          : db.registrations.filter((r) => !r.centerId || r.centerId === currentUser.centerId)
         ).slice().reverse();
 
+        if (!studentRegAutoPulledThisVisit && navigator.onLine) {
+          studentRegAutoPulledThisVisit = true;
+          syncPublicStudentRegistrations().then((added) => {
+            if (added > 0 && activeTab === 'registration') renderRegistration(el);
+          });
+        }
+
+        const linkCfg = (db.settings && db.settings.studentRegLink) ? db.settings.studentRegLink : { mode: 'active', pauseUntil: '', pauseMessage: '' };
+        const linkEval = evaluateLinkStatus(linkCfg);
+        const cleanBase = location.href.split('?')[0].split('#')[0];
+        const publicStuRegUrl = location.protocol.startsWith('http') ? (cleanBase + '?student_reg=1') : '';
+
         el.innerHTML = `
+          <div class="card no-print" style="border-right:4px solid var(--gold);">
+            <div class="card-header" style="margin-bottom:10px;">
+              <div>
+                <div class="card-title">رابط التسجيل الإلكتروني العام للطلاب الجدد</div>
+                <small style="color:var(--text-muted);">أرسل الرابط للطلاب الجدد لرفع بياناتهم كاملة ثم قبولهم وإضافتهم لأي مركز وحلقة.</small>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                ${currentUser.role === 'general_manager' ? `<button type="button" id="reg-btn-perms" class="btn btn-gold btn-sm">صلاحيات التسجيل الإلكتروني</button>` : ''}
+                <button type="button" id="reg-pull-cloud" class="btn btn-outline btn-sm">جلب الطلبات الإلكترونية ↻</button>
+                <button type="button" id="reg-copy-pub-url" class="btn btn-primary btn-sm">نسخ رابط التسجيل العام</button>
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom:10px;">
+              <input type="text" class="form-control" readonly value="${escapeHtml(publicStuRegUrl || 'ارفع التطبيق على رابط https ليظهر الرابط العام')}" style="font-size:0.82rem;" />
+            </div>
+            <div style="background:#f8faf8; border:1px solid var(--border); border-radius:10px; padding:12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <strong>حالة رابط التسجيل الإلكتروني:</strong>
+                <span class="badge ${linkEval.open ? 'badge-success' : 'badge-danger'}">${linkEval.open ? 'مفعّل ومفتوح ✓' : (linkCfg.mode === 'paused_perm' ? 'موقوف دائماً' : 'موقوف مؤقتاً')}</span>
+              </div>
+              <div class="grid-3" style="align-items:end;">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label class="form-label">التحكم بالرابط (تفعيل / إيقاف مؤقت / إيقاف دائم)</label>
+                  <select id="sreg-link-mode" class="form-control">
+                    <option value="active" ${linkCfg.mode === 'active' ? 'selected' : ''}>مفعّل (مفتوح للطلاب الجدد)</option>
+                    <option value="paused_temp" ${linkCfg.mode === 'paused_temp' ? 'selected' : ''}>موقوف مؤقتاً لفترة محددة</option>
+                    <option value="paused_perm" ${linkCfg.mode === 'paused_perm' ? 'selected' : ''}>موقوف دائماً</option>
+                  </select>
+                </div>
+                <div class="form-group" id="sreg-until-wrap" style="margin-bottom:0; ${linkCfg.mode === 'paused_temp' ? '' : 'display:none;'}">
+                  <label class="form-label">إعادة التفعيل تلقائياً في</label>
+                  <input type="datetime-local" id="sreg-link-until" class="form-control" value="${escapeHtml(linkCfg.pauseUntil || '')}" />
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label class="form-label">رسالة الإيقاف للزائر (اختياري)</label>
+                  <input type="text" id="sreg-link-msg" class="form-control" value="${escapeHtml(linkCfg.pauseMessage || '')}" placeholder="مثال: التسجيل متوقف مؤقتاً..." />
+                </div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+                <button type="button" id="sreg-link-save" class="btn btn-primary btn-sm">حفظ حالة الرابط</button>
+                ${!linkEval.open ? `<button type="button" id="sreg-link-restore" class="btn btn-gold btn-sm">استعادة التفعيل الآن ✓</button>` : ''}
+              </div>
+            </div>
+          </div>
+
           <div class="card no-print">
             <div class="card-header">
-              <div class="card-title">استمارة شؤون التسجيل والقبول</div>
+              <div class="card-title">استمارة شؤون التسجيل والقبول (إداري)</div>
               <span class="badge badge-gold">رقم القيد التالي: TZ-${db.nextStudentSeq}</span>
             </div>
             <form id="reg-form">
@@ -4380,19 +4693,28 @@
             </div>
             <div class="table-responsive">
               <table>
-                <thead><tr><th>رقم القيد</th><th>الطالب</th><th>العمر</th><th>ولي الأمر</th><th>المركز والحلقة</th><th>الحفظ السابق</th><th>الحالة</th><th class="no-print">إجراءات</th></tr></thead>
+                <thead><tr><th>رقم القيد</th><th>الطالب</th><th>العمر</th><th>ولي الأمر</th><th>المركز والحلقة</th><th>الحفظ السابق</th><th>المصدر / الحالة</th><th class="no-print">إجراءات</th></tr></thead>
                 <tbody>
                   ${regs.length ? regs.map((r) => `
                     <tr>
                       <td><span class="badge badge-gold">${escapeHtml(r.studentId || 'قيد المراجعة')}</span></td>
-                      <td><strong>${escapeHtml(r.fullName)}</strong></td>
-                      <td>${escapeHtml(r.age)}</td>
-                      <td>${escapeHtml(r.phone)}</td>
-                      <td>${escapeHtml(getCenterName(r.centerId))} — ${escapeHtml(r.circleName)}</td>
+                      <td>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                          ${r.photoDataUrl ? `<img src="${r.photoDataUrl}" style="width:34px; height:34px; border-radius:50%; object-fit:cover; border:1px solid var(--gold);" />` : ''}
+                          <div><strong>${escapeHtml(r.fullName)}</strong>${r.address ? `<br><small style="color:var(--text-muted);">${escapeHtml(r.address)}</small>` : ''}</div>
+                        </div>
+                      </td>
+                      <td>${escapeHtml(r.age || '-')}</td>
+                      <td>${escapeHtml(r.phone || '-')}</td>
+                      <td>${r.centerId ? escapeHtml(getCenterName(r.centerId)) : 'غير محدد'} — ${escapeHtml(r.circleName || 'لم تحدد حلقة')}</td>
                       <td>${escapeHtml(r.prevMem || 'مبتدئ')}</td>
-                      <td><span class="badge ${r.status === 'مقبول ومقيد' ? 'badge-success' : 'badge-warning'}">${escapeHtml(r.status)}</span></td>
+                      <td>
+                        <span class="badge ${r.source === 'public_link' ? 'badge-gold' : 'badge-outline'}" style="margin-bottom:4px; display:inline-block;">${r.source === 'public_link' ? 'رابط إلكتروني' : 'إداري'}</span><br>
+                        <span class="badge ${r.status === 'مقبول ومقيد' ? 'badge-success' : (r.status === 'مرفوض' ? 'badge-danger' : 'badge-warning')}">${escapeHtml(r.status)}</span>
+                      </td>
                       <td class="no-print" style="display:flex; gap:6px; flex-wrap:wrap;">
-                        ${r.status !== 'مقبول ومقيد' ? `<button type="button" class="btn btn-primary btn-sm btn-approve-reg" data-rid="${r.id}">اعتماد وقيد</button>` : ''}
+                        ${r.status !== 'مقبول ومقيد' ? `<button type="button" class="btn btn-primary btn-sm btn-approve-reg" data-rid="${r.id}">قبول وإضافة لحلقة</button>` : ''}
+                        ${r.status !== 'مرفوض' && r.status !== 'مقبول ومقيد' ? `<button type="button" class="btn btn-outline btn-sm btn-reject-reg" data-rid="${r.id}" style="color:var(--danger);">رفض</button>` : ''}
                         <button type="button" class="btn btn-outline btn-sm btn-transfer-reg" data-rid="${r.id}">نقل</button>
                         <button type="button" class="btn btn-danger btn-sm btn-del-reg" data-rid="${r.id}">حذف</button>
                       </td>
@@ -4403,6 +4725,93 @@
             </div>
           </div>
         `;
+
+        const regPermsBtn = document.getElementById('reg-btn-perms');
+        if (regPermsBtn) {
+          regPermsBtn.addEventListener('click', () => {
+            const staff = (db.users || []).filter((u) => u.role !== 'general_manager' && u.role !== 'student' && u.role !== 'parent');
+            openModal(`
+              <h3 style="color:var(--emerald); margin-bottom:10px;">صلاحيات شؤون التسجيل الإلكتروني</h3>
+              <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:12px;">حدّد المستخدمين المخولين بمراجعة طلبات التسجيل وقبول الطلاب وإضافتهم للحلقات والتحكم بالرابط:</p>
+              <div style="max-height:280px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
+                ${staff.map((u) => `
+                  <label style="display:flex; justify-content:space-between; align-items:center; padding:8px; border:1px solid var(--border); border-radius:8px; cursor:pointer;">
+                    <span><strong>${escapeHtml(u.fullName)}</strong> <small>(${ROLE_LABELS[u.role] || u.role})</small></span>
+                    <input type="checkbox" class="reg-perm-chk" data-uid="${u.id}" ${u.permissions && u.permissions.manage_registration ? 'checked' : ''} />
+                  </label>
+                `).join('')}
+              </div>
+              <div style="display:flex; gap:8px;">
+                <button type="button" id="reg-perm-save" class="btn btn-primary" style="flex:1;">حفظ الصلاحيات</button>
+                <button type="button" id="reg-perm-close" class="btn btn-outline">إغلاق</button>
+              </div>
+            `);
+            document.getElementById('reg-perm-close').addEventListener('click', closeModal);
+            document.getElementById('reg-perm-save').addEventListener('click', () => {
+              document.querySelectorAll('.reg-perm-chk').forEach((chk) => {
+                const u = db.users.find((x) => x.id === chk.getAttribute('data-uid'));
+                if (u) {
+                  if (!u.permissions) u.permissions = defaultPermsForRole(u.role);
+                  u.permissions.manage_registration = chk.checked;
+                }
+              });
+              saveDB();
+              logOperation('تحديث صلاحيات شؤون التسجيل الإلكتروني', '');
+              closeModal();
+              showToast('تم حفظ الصلاحيات بنجاح');
+            });
+          });
+        }
+
+        const modeSel = document.getElementById('sreg-link-mode');
+        const untilWrap = document.getElementById('sreg-until-wrap');
+        if (modeSel && untilWrap) {
+          modeSel.addEventListener('change', () => {
+            untilWrap.style.display = modeSel.value === 'paused_temp' ? '' : 'none';
+          });
+        }
+        document.getElementById('sreg-link-save').addEventListener('click', () => {
+          const m = modeSel.value;
+          const u = document.getElementById('sreg-link-until').value;
+          if (m === 'paused_temp' && !u) {
+            return showToast('يرجى تحديد تاريخ ووقت إعادة التفعيل للإيقاف المؤقت', true);
+          }
+          db.settings.studentRegLink = {
+            mode: m,
+            pauseUntil: m === 'paused_temp' ? u : '',
+            pauseMessage: document.getElementById('sreg-link-msg').value.trim()
+          };
+          saveDB();
+          syncStudentRegMetaToCloud();
+          logOperation('تحديث حالة رابط التسجيل الإلكتروني', m);
+          showToast('تم حفظ حالة رابط التسجيل الإلكتروني ✓');
+          renderRegistration(el);
+        });
+        const restoreBtn = document.getElementById('sreg-link-restore');
+        if (restoreBtn) {
+          restoreBtn.addEventListener('click', () => {
+            db.settings.studentRegLink = { mode: 'active', pauseUntil: '', pauseMessage: '' };
+            saveDB();
+            syncStudentRegMetaToCloud();
+            logOperation('استعادة تفعيل رابط التسجيل الإلكتروني', '');
+            showToast('تمت استعادة تفعيل الرابط بنجاح ✓');
+            renderRegistration(el);
+          });
+        }
+        document.getElementById('reg-copy-pub-url').addEventListener('click', () => {
+          if (!publicStuRegUrl) return showToast('الرابط العام يتطلب تشغيل التطبيق على https', true);
+          syncStudentRegMetaToCloud();
+          try { navigator.clipboard.writeText(publicStuRegUrl); } catch (e) {}
+          showToast('تم نسخ رابط التسجيل الإلكتروني العام ✓');
+        });
+        document.getElementById('reg-pull-cloud').addEventListener('click', async function () {
+          this.disabled = true;
+          this.textContent = 'جاري الجلب...';
+          const added = await syncPublicStudentRegistrations();
+          await pullFromFirebase(true);
+          showToast(added > 0 ? (`تم جلب ${added} طلب تسجيل إلكتروني جديد ✓`) : 'تم الفحص: لا توجد طلبات جديدة');
+          renderRegistration(el);
+        });
 
         const cSel = document.getElementById('reg-center');
         const cirSel = document.getElementById('reg-circle');
@@ -4430,7 +4839,7 @@
           if (status === 'مقبول ومقيد') {
             studentId = 'TZ-' + db.nextStudentSeq;
             db.nextStudentSeq += 1;
-            db.students.push({ id: studentId, fullName, centerId, circleName, createdAt: today });
+            db.students.push({ id: studentId, fullName, phone: document.getElementById('reg-phone').value.trim(), centerId, circleName, createdAt: today });
           }
 
           db.registrations.push({
@@ -4444,6 +4853,7 @@
             circleName,
             prevMem: document.getElementById('reg-prev').value.trim(),
             status,
+            source: 'admin',
             notes: document.getElementById('reg-notes').value.trim(),
             createdAt: today,
             createdBy: currentUser.fullName
@@ -4457,15 +4867,73 @@
         el.querySelectorAll('.btn-approve-reg').forEach((b) => b.addEventListener('click', function () {
           const r = db.registrations.find((x) => x.id === this.getAttribute('data-rid'));
           if (!r) return;
-          r.status = 'مقبول ومقيد';
-          if (!r.studentId) {
-            r.studentId = 'TZ-' + db.nextStudentSeq;
-            db.nextStudentSeq += 1;
-            db.students.push({ id: r.studentId, fullName: r.fullName, centerId: r.centerId, circleName: r.circleName, createdAt: new Date().toISOString().split('T')[0] });
+          const availCenters = isGlobalScopeUser() ? db.centers : scopedCenters;
+          openModal(`
+            <h3 style="color:var(--emerald); margin-bottom:10px;">قبول الطالب وإضافته إلى حلقة</h3>
+            <p style="font-size:0.88rem; margin-bottom:12px;">الطالب: <strong>${escapeHtml(r.fullName)}</strong>${r.prevMem ? ` • الحفظ السابق: ${escapeHtml(r.prevMem)}` : ''}</p>
+            <form id="approve-reg-modal-form">
+              <div class="form-group">
+                <label class="form-label">اختر المركز *</label>
+                <select id="ap-center" class="form-control" required>
+                  ${availCenters.map((c) => `<option value="${c.id}" ${c.id === r.centerId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">اختر الحلقة القرآنية *</label>
+                <select id="ap-circle" class="form-control" required></select>
+              </div>
+              <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" id="ap-cancel" class="btn btn-outline">إلغاء</button>
+                <button type="submit" class="btn btn-primary">تأكيد القبول والإضافة</button>
+              </div>
+            </form>
+          `);
+          const apc = document.getElementById('ap-center');
+          const apcir = document.getElementById('ap-circle');
+          function syncApCircles() {
+            const c = db.centers.find((x) => x.id === apc.value);
+            const cirs = c ? (c.circles || []) : [];
+            apcir.innerHTML = cirs.map((n) => `<option value="${escapeHtml(n)}" ${n === r.circleName ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('');
           }
+          apc.addEventListener('change', syncApCircles);
+          syncApCircles();
+          document.getElementById('ap-cancel').addEventListener('click', closeModal);
+          document.getElementById('approve-reg-modal-form').addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            r.centerId = apc.value;
+            r.circleName = apcir.value;
+            r.status = 'مقبول ومقيد';
+            if (!r.studentId) {
+              r.studentId = 'TZ-' + db.nextStudentSeq;
+              db.nextStudentSeq += 1;
+              db.students.push({
+                id: r.studentId,
+                fullName: r.fullName,
+                phone: r.phone || '',
+                photoDataUrl: r.photoDataUrl || '',
+                centerId: r.centerId,
+                circleName: r.circleName,
+                createdAt: new Date().toISOString().split('T')[0]
+              });
+            }
+            saveDB();
+            closeModal();
+            logOperation('اعتماد وقيد طالب', r.fullName + ' (' + r.studentId + ') ← ' + r.circleName);
+            showToast('تم قبول الطالب وإضافته برقم ' + r.studentId);
+            renderRegistration(el);
+          });
+        }));
+
+        el.querySelectorAll('.btn-reject-reg').forEach((b) => b.addEventListener('click', function () {
+          const r = db.registrations.find((x) => x.id === this.getAttribute('data-rid'));
+          if (!r) return;
+          const reason = prompt('سبب الرفض (اختياري):', r.notes || '');
+          if (reason === null) return;
+          r.status = 'مرفوض';
+          if (reason.trim()) r.notes = reason.trim();
           saveDB();
-          logOperation('اعتماد تسجيل طالب', r.fullName + ' (' + r.studentId + ')');
-          showToast('تم اعتماد الطالب وقيده برقم ' + r.studentId);
+          logOperation('رفض طلب تسجيل طالب', r.fullName);
+          showToast('تم تحديث حالة الطلب إلى مرفوض');
           renderRegistration(el);
         }));
 
@@ -4514,6 +4982,10 @@
           if (target) moveToTrash('registration', target.fullName, target);
           db.registrations = db.registrations.filter((x) => x.id !== rid);
           saveDB();
+          const baseUrl = getFirebaseUrl();
+          if (baseUrl && navigator.onLine && rid.startsWith('pub_reg_')) {
+            fetch(baseUrl + '/rafiq_student_regs/' + encodeURIComponent(rid) + '.json', { method: 'DELETE' }).catch(() => {});
+          }
           logOperation('نقل ملف تسجيل لسلة المهملات', target ? target.fullName : rid);
           renderRegistration(el);
         }));
@@ -5398,6 +5870,372 @@
         }
         styleEl.textContent = `@media print { @page { size: A4 ${resolved}; margin: 10mm; } }`;
         return resolved;
+      }
+
+
+      function renderMemArchive(el) {
+        if (!hasPerm('view_mem_archive') && currentUser.role !== 'general_manager') {
+          el.innerHTML = `<div class="card"><p style="color:var(--danger); font-weight:700;">ليس لديك صلاحية الاطلاع على سجل الحفظ والمراجعة والتثبيت.</p></div>`;
+          return;
+        }
+        const scopedCenters = getScopedCenters();
+        const students = getScopedStudents();
+        const memList = getScopedList(db.newMemorization).map((r) => Object.assign({}, r, { _kind: 'حفظ جديد' }));
+        const revList = getScopedList(db.reviewSard).map((r) => Object.assign({}, r, { _kind: (r.kind === 'مراجعة' ? 'مراجعة' : 'تثبيت - سرد') }));
+        const allRecords = memList.concat(revList).sort((a, b) => {
+          const da = (a.date || '') + ' ' + (a.time || '');
+          const db2 = (b.date || '') + ' ' + (b.time || '');
+          return db2.localeCompare(da);
+        });
+
+        const todayStr = new Date().toISOString().split('T')[0];
+
+        el.innerHTML = `
+          <div class="card no-print">
+            <div class="card-header">
+              <div>
+                <div class="card-title">سجل الحفظ والمراجعة والتثبيت الشامل</div>
+                <small style="color:var(--text-muted);">ابحث واطّلع على ما أنجزه أي طالب في يوم أو أسبوع أو شهر أو فترة مخصصة، واطبع السجل كاملاً أو بعضه.</small>
+              </div>
+              ${currentUser.role === 'general_manager' ? `<button type="button" id="ma-btn-perms" class="btn btn-gold btn-sm">صلاحيات السجل</button>` : ''}
+            </div>
+            <div class="grid-4">
+              <div class="form-group">
+                <label class="form-label">بحث سريع (طالب / رقم / سورة / ملاحظة)</label>
+                <input type="search" id="ma-q" class="form-control" placeholder="اكتب اسم الطالب أو السورة..." />
+              </div>
+              <div class="form-group">
+                <label class="form-label">المركز</label>
+                <select id="ma-center" class="form-control">
+                  ${isGlobalScopeUser() ? `<option value="">جميع المراكز</option>` : ''}
+                  ${scopedCenters.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">الحلقة</label>
+                <select id="ma-circle" class="form-control"><option value="">جميع الحلقات</option></select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">الطالب</label>
+                <select id="ma-student" class="form-control"><option value="">جميع الطلاب</option></select>
+              </div>
+            </div>
+            <div class="grid-4" style="align-items:end;">
+              <div class="form-group">
+                <label class="form-label">نوع الإنجاز</label>
+                <select id="ma-kind" class="form-control">
+                  <option value="">الكل (حفظ جديد + مراجعة + تثبيت)</option>
+                  <option value="حفظ جديد">الحفظ الجديد</option>
+                  <option value="مراجعة">المراجعة</option>
+                  <option value="تثبيت - سرد">التثبيت والسرد</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">فترة سريعة</label>
+                <select id="ma-preset" class="form-control">
+                  <option value="all">كل السجلات</option>
+                  <option value="today">إنجاز اليوم (${todayStr})</option>
+                  <option value="week">إنجاز أسبوع (آخر 7 أيام)</option>
+                  <option value="month">إنجاز شهر (آخر 30 يوماً)</option>
+                  <option value="quarter">إنجاز 3 أشهر (90 يوماً)</option>
+                  <option value="custom">فترة مخصصة / يوم محدد</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">من تاريخ (أو يوم محدد)</label>
+                <input type="date" id="ma-from" class="form-control" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">إلى تاريخ</label>
+                <input type="date" id="ma-to" class="form-control" />
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:6px;">
+              <button type="button" id="ma-print-btn" class="btn btn-primary btn-sm">طباعة السجل المحدد / PDF</button>
+              <button type="button" id="ma-xls-btn" class="btn btn-gold btn-sm">تصدير Excel</button>
+              <button type="button" id="ma-csv-btn" class="btn btn-outline btn-sm">تصدير CSV</button>
+              <button type="button" id="ma-clear-chk" class="btn btn-outline btn-sm">إلغاء تحديد الصفوف</button>
+              <small id="ma-chk-info" style="color:var(--text-muted); font-weight:700;"></small>
+            </div>
+          </div>
+
+          <div class="card" id="ma-results-card">
+            <div class="card-header" style="margin-bottom:10px;">
+              <div>
+                <div class="card-title" id="ma-print-title">سجل الحفظ والمراجعة والتثبيت</div>
+                <small id="ma-print-sub" style="color:var(--text-muted);"></small>
+              </div>
+              <span class="badge badge-gold" id="ma-count-badge">0 سجل</span>
+            </div>
+            <div class="grid-4" id="ma-kpis" style="margin-bottom:14px;"></div>
+            <div class="table-responsive">
+              <table id="ma-table">
+                <thead>
+                  <tr>
+                    <th class="no-print" style="width:34px;"><input type="checkbox" id="ma-chk-all" title="تحديد الكل" /></th>
+                    <th>التاريخ</th>
+                    <th>الطالب</th>
+                    <th>المركز / الحلقة</th>
+                    <th>المجال</th>
+                    <th>السورة والآيات</th>
+                    <th>الصفحات</th>
+                    <th>التقدير</th>
+                    <th>المُسمِّع / الملاحظات</th>
+                  </tr>
+                </thead>
+                <tbody id="ma-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        const permsBtn = document.getElementById('ma-btn-perms');
+        if (permsBtn) {
+          permsBtn.addEventListener('click', () => {
+            const staff = (db.users || []).filter((u) => u.role !== 'general_manager' && u.role !== 'student' && u.role !== 'parent');
+            openModal(`
+              <h3 style="color:var(--emerald); margin-bottom:10px;">صلاحيات سجل الحفظ والمراجعة والتثبيت</h3>
+              <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:12px;">حدّد المستخدمين المخولين بالاطلاع والبحث وطباعة السجل:</p>
+              <div style="max-height:280px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
+                ${staff.map((u) => `
+                  <label style="display:flex; justify-content:space-between; align-items:center; padding:8px; border:1px solid var(--border); border-radius:8px; cursor:pointer;">
+                    <span><strong>${escapeHtml(u.fullName)}</strong> <small>(${ROLE_LABELS[u.role] || u.role})</small></span>
+                    <input type="checkbox" class="ma-perm-chk" data-uid="${u.id}" ${u.permissions && u.permissions.view_mem_archive ? 'checked' : ''} />
+                  </label>
+                `).join('')}
+              </div>
+              <div style="display:flex; gap:8px;">
+                <button type="button" id="ma-perm-save" class="btn btn-primary" style="flex:1;">حفظ الصلاحيات</button>
+                <button type="button" id="ma-perm-close" class="btn btn-outline">إغلاق</button>
+              </div>
+            `);
+            document.getElementById('ma-perm-close').addEventListener('click', closeModal);
+            document.getElementById('ma-perm-save').addEventListener('click', () => {
+              document.querySelectorAll('.ma-perm-chk').forEach((chk) => {
+                const u = db.users.find((x) => x.id === chk.getAttribute('data-uid'));
+                if (u) {
+                  if (!u.permissions) u.permissions = defaultPermsForRole(u.role);
+                  u.permissions.view_mem_archive = chk.checked;
+                }
+              });
+              saveDB();
+              logOperation('تحديث صلاحيات سجل الحفظ والمراجعة', '');
+              closeModal();
+              showToast('تم حفظ الصلاحيات بنجاح');
+            });
+          });
+        }
+
+        const cSel = document.getElementById('ma-center');
+        const cirSel = document.getElementById('ma-circle');
+        const sSel = document.getElementById('ma-student');
+        const presetSel = document.getElementById('ma-preset');
+        const fromInp = document.getElementById('ma-from');
+        const toInp = document.getElementById('ma-to');
+        const selectedIds = new Set();
+
+        function syncCirclesAndStudents() {
+          const cid = cSel.value;
+          const prevCir = cirSel.value;
+          let cirs = [];
+          if (cid) {
+            const c = db.centers.find((x) => x.id === cid);
+            cirs = c ? (c.circles || []) : [];
+          } else {
+            cirs = Array.from(new Set(scopedCenters.flatMap((c) => c.circles || [])));
+          }
+          cirSel.innerHTML = `<option value="">جميع الحلقات</option>` + cirs.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+          if (cirs.includes(prevCir)) cirSel.value = prevCir;
+
+          const cir = cirSel.value;
+          const prevStu = sSel.value;
+          const filteredStus = students.filter((s) => (!cid || s.centerId === cid) && (!cir || s.circleName === cir));
+          sSel.innerHTML = `<option value="">جميع الطلاب</option>` + buildGroupedStudentOptions(filteredStus);
+          if (filteredStus.some((s) => s.id === prevStu)) sSel.value = prevStu;
+        }
+
+        function applyPresetDates() {
+          const p = presetSel.value;
+          const now = new Date();
+          const fmt = (d) => d.toISOString().split('T')[0];
+          if (p === 'all') { fromInp.value = ''; toInp.value = ''; }
+          else if (p === 'today') { fromInp.value = fmt(now); toInp.value = fmt(now); }
+          else if (p === 'week') { const d = new Date(now); d.setDate(d.getDate() - 6); fromInp.value = fmt(d); toInp.value = fmt(now); }
+          else if (p === 'month') { const d = new Date(now); d.setDate(d.getDate() - 29); fromInp.value = fmt(d); toInp.value = fmt(now); }
+          else if (p === 'quarter') { const d = new Date(now); d.setDate(d.getDate() - 89); fromInp.value = fmt(d); toInp.value = fmt(now); }
+        }
+
+        function getFilteredArchive() {
+          const q = (document.getElementById('ma-q').value || '').trim().toLowerCase();
+          const cid = cSel.value;
+          const cir = cirSel.value;
+          const sid = sSel.value;
+          const kind = document.getElementById('ma-kind').value;
+          const dFrom = fromInp.value;
+          const dTo = toInp.value;
+
+          return allRecords.filter((r) => {
+            const stu = db.students.find((s) => s.id === r.studentId);
+            if (cid && (!stu || stu.centerId !== cid)) return false;
+            if (cir && (!stu || stu.circleName !== cir)) return false;
+            if (sid && r.studentId !== sid) return false;
+            if (kind && r._kind !== kind) return false;
+            if (dFrom && (r.date || '') < dFrom) return false;
+            if (dTo && (r.date || '') > dTo) return false;
+            if (q) {
+              const sName = (stu ? stu.fullName : (r.studentId || '')).toLowerCase();
+              const surah = getSurahName(r.surahId).toLowerCase();
+              const notes = (r.notes || '').toLowerCase();
+              const recBy = (r.recordedBy || '').toLowerCase();
+              const stId = (r.studentId || '').toLowerCase();
+              if (!sName.includes(q) && !surah.includes(q) && !notes.includes(q) && !recBy.includes(q) && !stId.includes(q)) return false;
+            }
+            return true;
+          });
+        }
+
+        function updateSelectionUI() {
+          const tbl = document.getElementById('ma-table');
+          const info = document.getElementById('ma-chk-info');
+          const hasChk = selectedIds.size > 0;
+          if (tbl) tbl.classList.toggle('ma-has-checked', hasChk);
+          if (info) info.textContent = hasChk ? (`تم تحديد ${selectedIds.size} صفاً للطباعة (سيتم طباعة المحدد فقط)`) : 'الطباعة تشمل كل النتائج الظاهرة حالياً';
+        }
+
+        function renderArchiveTable() {
+          const rows = getFilteredArchive();
+          let nmPages = 0, revPages = 0, tatPages = 0;
+          rows.forEach((r) => {
+            const p = Number(r.pages || 0);
+            if (r._kind === 'حفظ جديد') nmPages += p;
+            else if (r._kind === 'مراجعة') revPages += p;
+            else tatPages += p;
+          });
+          const totalPages = nmPages + revPages + tatPages;
+
+          document.getElementById('ma-count-badge').textContent = rows.length + ' سجل';
+          const dFrom = fromInp.value;
+          const dTo = toInp.value;
+          const stuLabel = sSel.value ? ('الطالب: ' + getStudentName(sSel.value)) : (cirSel.value ? ('الحلقة: ' + cirSel.value) : (cSel.value ? ('المركز: ' + getCenterName(cSel.value)) : 'جميع المراكز والحلقات'));
+          const periodLabel = (dFrom && dTo) ? (dFrom === dTo ? ('ليوم ' + dFrom) : ('من ' + dFrom + ' إلى ' + dTo)) : (dFrom ? ('من ' + dFrom) : (dTo ? ('حتى ' + dTo) : 'جميع الفترات'));
+          document.getElementById('ma-print-sub').textContent = stuLabel + ' • ' + periodLabel;
+
+          document.getElementById('ma-kpis').innerHTML = `
+            <div style="background:#f8faf8; border:1px solid var(--border); border-radius:10px; padding:10px; text-align:center;">
+              <div style="font-size:0.78rem; color:var(--text-muted);">صفحات الحفظ الجديد</div>
+              <strong style="font-size:1.15rem; color:var(--emerald);">${nmPages.toFixed(2).replace(/\.00$/, '')}</strong>
+            </div>
+            <div style="background:#f8faf8; border:1px solid var(--border); border-radius:10px; padding:10px; text-align:center;">
+              <div style="font-size:0.78rem; color:var(--text-muted);">صفحات المراجعة</div>
+              <strong style="font-size:1.15rem; color:#0d6efd;">${revPages.toFixed(2).replace(/\.00$/, '')}</strong>
+            </div>
+            <div style="background:#f8faf8; border:1px solid var(--border); border-radius:10px; padding:10px; text-align:center;">
+              <div style="font-size:0.78rem; color:var(--text-muted);">صفحات التثبيت والسرد</div>
+              <strong style="font-size:1.15rem; color:#B68A1E;">${tatPages.toFixed(2).replace(/\.00$/, '')}</strong>
+            </div>
+            <div style="background:#f8faf8; border:1px solid var(--border); border-radius:10px; padding:10px; text-align:center;">
+              <div style="font-size:0.78rem; color:var(--text-muted);">إجمالي الصفحات المنجزة</div>
+              <strong style="font-size:1.15rem; color:var(--emerald);">${totalPages.toFixed(2).replace(/\.00$/, '')}</strong>
+            </div>
+          `;
+
+          const tbody = document.getElementById('ma-tbody');
+          tbody.innerHTML = rows.length ? rows.map((r) => {
+            const stu = db.students.find((s) => s.id === r.studentId);
+            const rowKey = r._kind + '_' + r.id;
+            const isChecked = selectedIds.has(rowKey);
+            const kindBadge = r._kind === 'حفظ جديد' ? 'badge-success' : (r._kind === 'مراجعة' ? 'badge-gold' : 'badge-warning');
+            const surahRange = `سورة ${escapeHtml(getSurahName(r.surahId))} (من آية ${r.fromAyah || 1} إلى آية ${r.toAyah || 1})`;
+            return `
+              <tr class="${isChecked ? '' : 'ma-row-unchecked'}">
+                <td class="no-print"><input type="checkbox" class="ma-row-chk" data-rkey="${escapeHtml(rowKey)}" ${isChecked ? 'checked' : ''} /></td>
+                <td><strong>${escapeHtml(r.date || '-')}</strong><br><small style="color:var(--text-muted);">${escapeHtml(r.time || '')}</small></td>
+                <td><strong>${escapeHtml(stu ? stu.fullName : r.studentId)}</strong><br><small style="color:var(--text-muted);">${escapeHtml(r.studentId)}</small></td>
+                <td>${stu ? `${escapeHtml(getCenterName(stu.centerId))} — ${escapeHtml(stu.circleName)}` : '-'}</td>
+                <td><span class="badge ${kindBadge}">${escapeHtml(r._kind)}</span></td>
+                <td>${surahRange}</td>
+                <td><strong>${r.pages || 0}</strong></td>
+                <td><span class="badge badge-gold">${escapeHtml(r.grade || '-')}</span></td>
+                <td><small>${escapeHtml(r.recordedBy || '-')}${r.notes ? '<br>' + escapeHtml(r.notes) : ''}</small></td>
+              </tr>
+            `;
+          }).join('') : '<tr><td colspan="9" style="text-align:center;">لا توجد سجلات مطابقة لمعايير البحث الحالية</td></tr>';
+
+          tbody.querySelectorAll('.ma-row-chk').forEach((chk) => {
+            chk.addEventListener('change', function () {
+              const k = this.getAttribute('data-rkey');
+              if (this.checked) selectedIds.add(k);
+              else selectedIds.delete(k);
+              const tr = this.closest('tr');
+              if (tr) tr.classList.toggle('ma-row-unchecked', !this.checked);
+              updateSelectionUI();
+            });
+          });
+          updateSelectionUI();
+        }
+
+        cSel.addEventListener('change', () => { syncCirclesAndStudents(); renderArchiveTable(); });
+        cirSel.addEventListener('change', () => {
+          const cid = cSel.value;
+          const cir = cirSel.value;
+          const filteredStus = students.filter((s) => (!cid || s.centerId === cid) && (!cir || s.circleName === cir));
+          sSel.innerHTML = `<option value="">جميع الطلاب</option>` + buildGroupedStudentOptions(filteredStus);
+          renderArchiveTable();
+        });
+        sSel.addEventListener('change', renderArchiveTable);
+        document.getElementById('ma-kind').addEventListener('change', renderArchiveTable);
+        document.getElementById('ma-q').addEventListener('input', renderArchiveTable);
+        presetSel.addEventListener('change', () => { applyPresetDates(); renderArchiveTable(); });
+        fromInp.addEventListener('change', () => { presetSel.value = 'custom'; renderArchiveTable(); });
+        toInp.addEventListener('change', () => { presetSel.value = 'custom'; renderArchiveTable(); });
+
+        document.getElementById('ma-chk-all').addEventListener('change', function () {
+          const checked = this.checked;
+          document.querySelectorAll('.ma-row-chk').forEach((chk) => {
+            chk.checked = checked;
+            const k = chk.getAttribute('data-rkey');
+            if (checked) selectedIds.add(k);
+            else selectedIds.delete(k);
+            const tr = chk.closest('tr');
+            if (tr) tr.classList.toggle('ma-row-unchecked', !checked);
+          });
+          updateSelectionUI();
+        });
+        document.getElementById('ma-clear-chk').addEventListener('click', () => {
+          selectedIds.clear();
+          const allChk = document.getElementById('ma-chk-all');
+          if (allChk) allChk.checked = false;
+          renderArchiveTable();
+        });
+
+        document.getElementById('ma-print-btn').addEventListener('click', () => window.print());
+        function getArchiveExportData() {
+          const rows = getFilteredArchive();
+          const useSelected = selectedIds.size > 0;
+          const finalRows = useSelected ? rows.filter((r) => selectedIds.has(r._kind + '_' + r.id)) : rows;
+          const headers = ['التاريخ', 'الوقت', 'رقم الطالب', 'اسم الطالب', 'المركز', 'الحلقة', 'المجال', 'السورة', 'من آية', 'إلى آية', 'الصفحات', 'التقدير', 'المُسمّع', 'ملاحظات'];
+          const dataRows = finalRows.map((r) => {
+            const stu = db.students.find((s) => s.id === r.studentId);
+            return [
+              r.date || '', r.time || '', r.studentId || '', stu ? stu.fullName : '',
+              stu ? getCenterName(stu.centerId) : '', stu ? stu.circleName : '',
+              r._kind, getSurahName(r.surahId), r.fromAyah || 1, r.toAyah || 1,
+              r.pages || 0, r.grade || '', r.recordedBy || '', r.notes || ''
+            ];
+          });
+          return { headers, dataRows };
+        }
+        document.getElementById('ma-xls-btn').addEventListener('click', () => {
+          const { headers, dataRows } = getArchiveExportData();
+          exportTableToExcel('سجل_الحفظ_والمراجعة_' + todayStr, headers, dataRows);
+        });
+        document.getElementById('ma-csv-btn').addEventListener('click', () => {
+          const { headers, dataRows } = getArchiveExportData();
+          exportTableToCSV('سجل_الحفظ_والمراجعة_' + todayStr, headers, dataRows);
+        });
+
+        syncCirclesAndStudents();
+        renderArchiveTable();
       }
 
       function renderReports(el) {
@@ -7296,11 +8134,14 @@
         const baseUrl = getFirebaseUrl();
         if (!baseUrl || !navigator.onLine || !comp) return;
         const regs = (db.competitionRegistrations || []).filter((r) => r.compId === comp.id);
+        const regLinkCfg = comp.regLinkConfig || { mode: (comp.registrationOpen === false ? 'paused_perm' : 'active'), pauseUntil: '', pauseMessage: '' };
+        const regLinkEval = evaluateLinkStatus(regLinkCfg);
         const metaPayload = {
           id: comp.id,
           title: comp.title,
           year: comp.year,
-          registrationOpen: comp.registrationOpen !== false,
+          registrationOpen: regLinkEval.open,
+          regLinkConfig: regLinkCfg,
           resultsPublic: !!comp.resultsPublic,
           criteria: comp.criteria || [],
           updatedAt: Date.now()
@@ -7417,8 +8258,9 @@
           document.getElementById('app-shell').classList.add('hidden');
           const wrap = document.createElement('div');
           wrap.style.cssText = 'max-width:760px; margin:20px auto; padding:20px; background:#fff; border-radius:16px; border:2px solid #D4AF37; box-shadow:0 8px 28px rgba(0,0,0,0.08);';
-          if (compMeta.registrationOpen === false) {
-            wrap.innerHTML = `<div style="text-align:center; padding:24px;"><h2 style="color:var(--emerald);">${escapeHtml(compMeta.title)}</h2><p style="margin-top:10px; color:var(--danger); font-weight:700;">عذراً، التسجيل في هذه المسابقة مغلق حالياً.</p></div>`;
+          const compLinkStatus = evaluateLinkStatus(compMeta.regLinkConfig || { mode: (compMeta.registrationOpen === false ? 'paused_perm' : 'active') });
+          if (!compLinkStatus.open) {
+            wrap.innerHTML = `<div style="text-align:center; padding:24px;"><h2 style="color:var(--emerald);">${escapeHtml(compMeta.title)}</h2><div style="margin-top:12px; background:#FFF3CD; border:1px solid #F0AD4E; color:#7A4B00; padding:14px; border-radius:10px; font-weight:700;">${escapeHtml(compLinkStatus.reason)}</div></div>`;
             document.body.appendChild(wrap);
             return true;
           }
@@ -7703,17 +8545,46 @@
           const catsPresent = Array.from(new Set(compRegs.map((r) => r.category).filter(Boolean)));
           const entitiesPresent = Array.from(new Set(compRegs.map((r) => r.entityName).filter(Boolean)));
           bodyEl.innerHTML = `
+            ${(() => {
+              const clCfg = comp.regLinkConfig || { mode: (comp.registrationOpen === false ? 'paused_perm' : 'active'), pauseUntil: '', pauseMessage: '' };
+              const clEval = evaluateLinkStatus(clCfg);
+              return `
             <div style="background:#f8faf8; border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:14px;">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-                <strong>رابط التسجيل العام المفتوح للجميع (بدون تسجيل دخول)</strong>
+                <div>
+                  <strong>رابط التسجيل العام للمسابقة (بدون تسجيل دخول)</strong>
+                  <span class="badge ${clEval.open ? 'badge-success' : 'badge-danger'}" style="margin-right:6px;">${clEval.open ? 'مفعّل ✓' : (clCfg.mode === 'paused_perm' ? 'موقوف دائماً' : 'موقوف مؤقتاً')}</span>
+                </div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                  <button type="button" id="comp-toggle-reg-open" class="btn btn-sm ${comp.registrationOpen !== false ? 'btn-primary' : 'btn-outline'}">${comp.registrationOpen !== false ? 'التسجيل مفتوح ✓' : 'التسجيل مغلق'}</button>
                   <button type="button" id="comp-pull-pub-regs" class="btn btn-outline btn-sm">جلب المسجلين من السحابة ↻</button>
                   <button type="button" id="comp-copy-reg-url" class="btn btn-gold btn-sm">نسخ رابط التسجيل العام</button>
                 </div>
               </div>
-              <input type="text" class="form-control" readonly value="${escapeHtml(publicRegUrl || 'ارفع التطبيق على رابط https ليظهر الرابط العام')}" style="font-size:0.82rem;" />
-            </div>
+              <input type="text" class="form-control" readonly value="${escapeHtml(publicRegUrl || 'ارفع التطبيق على رابط https ليظهر الرابط العام')}" style="font-size:0.82rem; margin-bottom:10px;" />
+              <div class="grid-3" style="align-items:end;">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label class="form-label">حالة رابط التسجيل في المسابقة</label>
+                  <select id="comp-link-mode" class="form-control">
+                    <option value="active" ${clCfg.mode === 'active' ? 'selected' : ''}>مفعّل (التسجيل مفتوح)</option>
+                    <option value="paused_temp" ${clCfg.mode === 'paused_temp' ? 'selected' : ''}>موقوف مؤقتاً لفترة محددة</option>
+                    <option value="paused_perm" ${clCfg.mode === 'paused_perm' ? 'selected' : ''}>موقوف دائماً</option>
+                  </select>
+                </div>
+                <div class="form-group" id="comp-until-wrap" style="margin-bottom:0; ${clCfg.mode === 'paused_temp' ? '' : 'display:none;'}">
+                  <label class="form-label">إعادة التفعيل تلقائياً في</label>
+                  <input type="datetime-local" id="comp-link-until" class="form-control" value="${escapeHtml(clCfg.pauseUntil || '')}" />
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label class="form-label">رسالة الإيقاف للزائر (اختياري)</label>
+                  <input type="text" id="comp-link-msg" class="form-control" value="${escapeHtml(clCfg.pauseMessage || '')}" placeholder="مثال: انتهت فترة التسجيل..." />
+                </div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+                <button type="button" id="comp-link-save" class="btn btn-primary btn-sm">حفظ حالة الرابط</button>
+                ${!clEval.open ? `<button type="button" id="comp-link-restore" class="btn btn-gold btn-sm">استعادة التفعيل الآن ✓</button>` : ''}
+              </div>
+            </div>`;
+            })()}
 
             <details style="margin-bottom:14px; border:1px solid var(--border); border-radius:10px; padding:10px; background:#fff;">
               <summary style="cursor:pointer; font-weight:800; color:var(--emerald);">+ تسجيل مشارك جديد يدوياً من الإدارة</summary>
@@ -7963,12 +8834,41 @@
             renderCompetitions(el);
           });
 
-          document.getElementById('comp-toggle-reg-open').addEventListener('click', () => {
-            comp.registrationOpen = comp.registrationOpen === false ? true : false;
+          const cModeSel = document.getElementById('comp-link-mode');
+          const cUntilWrap = document.getElementById('comp-until-wrap');
+          if (cModeSel && cUntilWrap) {
+            cModeSel.addEventListener('change', () => {
+              cUntilWrap.style.display = cModeSel.value === 'paused_temp' ? '' : 'none';
+            });
+          }
+          document.getElementById('comp-link-save').addEventListener('click', () => {
+            const m = cModeSel.value;
+            const u = document.getElementById('comp-link-until').value;
+            if (m === 'paused_temp' && !u) {
+              return showToast('يرجى تحديد تاريخ ووقت إعادة التفعيل للإيقاف المؤقت', true);
+            }
+            comp.regLinkConfig = {
+              mode: m,
+              pauseUntil: m === 'paused_temp' ? u : '',
+              pauseMessage: document.getElementById('comp-link-msg').value.trim()
+            };
+            comp.registrationOpen = evaluateLinkStatus(comp.regLinkConfig).open;
             saveDB();
             syncCompetitionToCloud(comp);
+            showToast('تم حفظ حالة رابط المسابقة ✓');
             renderCompetitions(el);
           });
+          const compRestoreBtn = document.getElementById('comp-link-restore');
+          if (compRestoreBtn) {
+            compRestoreBtn.addEventListener('click', () => {
+              comp.regLinkConfig = { mode: 'active', pauseUntil: '', pauseMessage: '' };
+              comp.registrationOpen = true;
+              saveDB();
+              syncCompetitionToCloud(comp);
+              showToast('تمت استعادة تفعيل رابط المسابقة ✓');
+              renderCompetitions(el);
+            });
+          }
           document.getElementById('comp-copy-reg-url').addEventListener('click', () => {
             if (!publicRegUrl) { showToast('الرابط العام يتطلب تشغيل التطبيق على https', true); return; }
             syncCompetitionToCloud(comp);
@@ -9980,6 +10880,10 @@
       if (initParams.get('report')) {
         checkPublicParentReportView().then((isSharedReport) => {
           if (!isSharedReport) restoreSessionOnLoad();
+        });
+      } else if (initParams.get('student_reg')) {
+        checkPublicStudentRegView().then((isStuReg) => {
+          if (!isStuReg) restoreSessionOnLoad();
         });
       } else if (initParams.get('comp_reg') || initParams.get('comp_res') || initParams.get('comp_att')) {
         checkPublicCompetitionViews().then((isCompView) => {
