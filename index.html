@@ -991,7 +991,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.68';
+      const APP_VERSION = '4.69';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2553,8 +2553,7 @@
           { id: 'reports', group: 'الحفظ والتقييم والتقارير', label: 'التقارير الدورية', show: hasPerm('view_reports') },
 
           { id: 'centers', group: 'الإدارة والتوجيه', label: 'إدارة المراكز', show: hasPerm('manage_centers') },
-          { id: 'teachers', group: 'الإدارة والتوجيه', label: 'إدارة المعلمين', show: hasPerm('manage_teachers') },
-          { id: 'circles', group: 'الإدارة والتوجيه', label: 'الحلقات القرآنية', show: hasPerm('manage_circles') || (currentUser.role !== 'student' && currentUser.role !== 'parent') },
+          { id: 'teachers_circles', group: 'الإدارة والتوجيه', label: 'إدارة المعلمين والحلقات القرآنية', show: hasPerm('manage_teachers') || hasPerm('manage_circles') || (currentUser.role !== 'student' && currentUser.role !== 'parent') },
           { id: 'registration', group: 'الإدارة والتوجيه', label: 'شؤون التسجيل', show: hasPerm('manage_registration') },
           { id: 'students', group: 'الإدارة والتوجيه', label: 'الطلاب', show: currentUser.role !== 'student' && currentUser.role !== 'parent' },
           { id: 'supervision', group: 'الإدارة والتوجيه', label: 'إدارة الإشراف والتوجيه', show: hasPerm('manage_supervision') },
@@ -2649,10 +2648,11 @@
           competitions: 'المسابقات القرآنية (التسجيل • النتائج • الشهائد)',
           ai_assistant: 'المساعد الذكي (Gemini AI)',
           centers: 'إدارة المراكز القرآنية',
-          teachers: 'إدارة المعلمين والهيئة التعليمية',
+          teachers_circles: 'إدارة المعلمين والحلقات القرآنية (الموحدة)',
+          teachers: 'إدارة المعلمين والحلقات القرآنية (الموحدة)',
           grades: 'الدرجات الشهرية والربعية',
           trash: 'سلة المهملات والاستعادة',
-          circles: 'إدارة الحلقات القرآنية',
+          circles: 'إدارة المعلمين والحلقات القرآنية (الموحدة)',
           registration: 'شؤون التسجيل والقبول',
           students: 'إدارة الطلاب',
           daily_session: 'التسميع والحضور الموحد (الحفظ • المراجعة • السرد • الحضور)',
@@ -2708,8 +2708,7 @@
         else if (activeTab === 'competitions') renderCompetitions(el);
         else if (activeTab === 'ai_assistant') renderAIAssistant(el);
         else if (activeTab === 'centers') renderCenters(el);
-        else if (activeTab === 'teachers') renderTeachers(el);
-        else if (activeTab === 'circles') renderCircles(el);
+        else if (activeTab === 'teachers_circles' || activeTab === 'teachers' || activeTab === 'circles') renderTeachersAndCircles(el);
         else if (activeTab === 'registration') renderRegistration(el);
         else if (activeTab === 'students') renderStudents(el);
         else if (activeTab === 'daily_session') renderDailySession(el);
@@ -4299,6 +4298,516 @@
       // =========================================================================
       // 8A2. TEACHERS MANAGEMENT MODULE (إدارة المعلمين)
       // =========================================================================
+
+      function renderTeachersAndCircles(el) {
+        const canAddTeacher = hasPerm('manage_teachers');
+        const canManageCircles = hasPerm('manage_circles');
+        const canEditAny = canAddTeacher || canManageCircles;
+        const scopedCenters = getScopedCenters();
+        const centerIds = new Set(scopedCenters.map((c) => c.id));
+        const allTeachers = (db.teachers || []).filter((t) => centerIds.has(t.centerId));
+        const allCircles = (db.circleDetails || []).filter((cir) =>
+          centerIds.has(cir.centerId) &&
+          (!(currentUser.role === 'teacher' && currentUser.circleName) || cir.name === currentUser.circleName)
+        );
+        const totalStudents = getScopedStudents().length;
+        let newTchPhoto = '';
+
+        el.innerHTML = `
+          ${canEditAny ? `
+          <div class="card no-print" style="border-right:4px solid var(--gold);">
+            <div class="card-header" style="margin-bottom:12px;">
+              <div>
+                <div class="card-title">إضافة معلم وحلقة قرآنية في خطوة واحدة</div>
+                <small style="color:var(--text-muted);">اختر المركز وأنشئ الحلقة باسمها وأسند إليها المعلم مباشرة دون تكرار العمل.</small>
+              </div>
+            </div>
+            <form id="tc-unified-form">
+              <div style="background:#f8faf8; border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:12px;">
+                <div style="font-weight:800; color:var(--emerald); margin-bottom:8px; font-size:0.92rem;">1. بيانات المركز والحلقة القرآنية</div>
+                <div class="grid-3">
+                  <div class="form-group">
+                    <label class="form-label">المركز *</label>
+                    <select id="tc-center" class="form-control" required ${scopedCenters.length <= 1 && !isGlobalScopeUser() ? 'disabled' : ''}>
+                      ${scopedCenters.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">طريقة تحديد الحلقة</label>
+                    <select id="tc-cir-mode" class="form-control">
+                      ${canManageCircles ? `<option value="new">إنشاء حلقة جديدة للمعلم</option>` : ''}
+                      <option value="existing">إسناد لحلقة موجودة مسبقاً</option>
+                    </select>
+                  </div>
+                  <div class="form-group" id="tc-existing-cir-wrap" style="${canManageCircles ? 'display:none;' : ''}">
+                    <label class="form-label">اختر الحلقة الموجودة</label>
+                    <select id="tc-existing-cir" class="form-control"></select>
+                  </div>
+                  <div class="form-group" id="tc-new-cir-wrap" style="${canManageCircles ? '' : 'display:none;'}">
+                    <label class="form-label">اسم الحلقة الجديدة *</label>
+                    <input type="text" id="tc-new-cir-name" class="form-control" placeholder="مثال: حلقة معاذ بن جبل" />
+                  </div>
+                </div>
+                <div class="grid-3" id="tc-new-cir-extra" style="${canManageCircles ? '' : 'display:none;'}">
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label class="form-label">الفترة</label>
+                    <select id="tc-cir-period" class="form-control">
+                      <option value="الفجر">الفجر</option>
+                      <option value="الصباح">الصباح</option>
+                      <option value="العصر" selected>العصر</option>
+                      <option value="المغرب">المغرب</option>
+                      <option value="العشاء">العشاء</option>
+                    </select>
+                  </div>
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label class="form-label">الطاقة الاستيعابية</label>
+                    <input type="number" id="tc-cir-cap" class="form-control" min="1" value="20" />
+                  </div>
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label class="form-label">ملاحظات الحلقة</label>
+                    <input type="text" id="tc-cir-notes" class="form-control" placeholder="اختياري" />
+                  </div>
+                </div>
+              </div>
+
+              ${canAddTeacher ? `
+              <div style="background:#fcfdfb; border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:12px;">
+                <div style="font-weight:800; color:var(--emerald); margin-bottom:8px; font-size:0.92rem;">2. بيانات المعلم المسند (يمكن ترك الاسم فارغاً لإضافة حلقة فقط)</div>
+                <div class="grid-3">
+                  <div class="form-group"><label class="form-label">اسم المعلم</label><input type="text" id="tc-tch-name" class="form-control" placeholder="الاسم الكامل للمعلم" /></div>
+                  <div class="form-group"><label class="form-label">رقم الهاتف</label><input type="tel" id="tc-tch-phone" class="form-control" placeholder="7XXXXXXXX" /></div>
+                  <div class="form-group"><label class="form-label">المؤهل / الإجازة</label><input type="text" id="tc-tch-qual" class="form-control" placeholder="مثال: مجاز بالقرآن الكريم" /></div>
+                  <div class="form-group">
+                    <label class="form-label">الحالة</label>
+                    <select id="tc-tch-status" class="form-control">
+                      <option value="نشط">نشط</option>
+                      <option value="متفرغ">متفرغ</option>
+                      <option value="إجازة">إجازة</option>
+                      <option value="غير نشط">غير نشط</option>
+                    </select>
+                  </div>
+                  <div class="form-group" style="grid-column: span 2;">
+                    <label class="form-label">صورة شخصية للمعلم (اختياري)</label>
+                    <input type="file" id="tc-tch-photo" class="form-control" accept="image/*" />
+                  </div>
+                </div>
+              </div>` : ''}
+
+              <button type="submit" class="btn btn-primary" ${scopedCenters.length ? '' : 'disabled'}>حفظ المعلم والحلقة معاً ✓</button>
+            </form>
+          </div>` : ''}
+
+          <div class="grid-4 no-print" style="margin-bottom:14px;">
+            <div class="card" style="padding:12px; text-align:center; margin-bottom:0;">
+              <div style="font-size:0.8rem; color:var(--text-muted);">المراكز</div>
+              <strong style="font-size:1.25rem; color:var(--emerald);">${scopedCenters.length}</strong>
+            </div>
+            <div class="card" style="padding:12px; text-align:center; margin-bottom:0;">
+              <div style="font-size:0.8rem; color:var(--text-muted);">الحلقات القرآنية</div>
+              <strong style="font-size:1.25rem; color:#B68A1E;">${allCircles.length}</strong>
+            </div>
+            <div class="card" style="padding:12px; text-align:center; margin-bottom:0;">
+              <div style="font-size:0.8rem; color:var(--text-muted);">المعلمون</div>
+              <strong style="font-size:1.25rem; color:#0d6efd;">${allTeachers.length}</strong>
+            </div>
+            <div class="card" style="padding:12px; text-align:center; margin-bottom:0;">
+              <div style="font-size:0.8rem; color:var(--text-muted);">إجمالي الطلاب</div>
+              <strong style="font-size:1.25rem; color:var(--emerald);">${totalStudents}</strong>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header" style="margin-bottom:12px;">
+              <div>
+                <div class="card-title">دليل المراكز والحلقات والمعلمين</div>
+                <small style="color:var(--text-muted);">مرتب ومنظم حسب المراكز والحلقات والمعلمين المرتبطين بها</small>
+              </div>
+              <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <select id="tc-filter-center" class="form-control" style="max-width:210px;">
+                  <option value="">كل المراكز (${scopedCenters.length})</option>
+                  ${scopedCenters.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+                </select>
+                <input type="search" id="tc-search" class="form-control" placeholder="بحث باسم معلم أو حلقة..." style="max-width:210px;" />
+                <button type="button" id="tc-print-btn" class="btn btn-outline btn-sm">طباعة PDF</button>
+              </div>
+            </div>
+            <div id="tc-centers-wrap"></div>
+          </div>
+        `;
+
+        const cSel = document.getElementById('tc-center');
+        const modeSel = document.getElementById('tc-cir-mode');
+        const exCirWrap = document.getElementById('tc-existing-cir-wrap');
+        const newCirWrap = document.getElementById('tc-new-cir-wrap');
+        const newCirExtra = document.getElementById('tc-new-cir-extra');
+        const exCirSel = document.getElementById('tc-existing-cir');
+
+        function syncTcCircles() {
+          if (!cSel || !exCirSel) return;
+          const c = db.centers.find((x) => x.id === cSel.value);
+          const list = c ? (c.circles || []) : [];
+          exCirSel.innerHTML = '<option value="">عام بالمركز (بدون حلقة محددة)</option>' +
+            list.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+        }
+        function syncTcMode() {
+          if (!modeSel) return;
+          const isNew = modeSel.value === 'new';
+          if (exCirWrap) exCirWrap.style.display = isNew ? 'none' : '';
+          if (newCirWrap) newCirWrap.style.display = isNew ? '' : 'none';
+          if (newCirExtra) newCirExtra.style.display = isNew ? '' : 'none';
+        }
+        if (cSel) {
+          cSel.addEventListener('change', syncTcCircles);
+          syncTcCircles();
+        }
+        if (modeSel) {
+          modeSel.addEventListener('change', syncTcMode);
+          syncTcMode();
+        }
+
+        const photoInp = document.getElementById('tc-tch-photo');
+        if (photoInp) {
+          photoInp.addEventListener('change', function () {
+            const f = this.files && this.files[0];
+            compressProfilePhotoFile(f, (dataUrl) => { newTchPhoto = dataUrl; });
+          });
+        }
+
+        const formEl = document.getElementById('tc-unified-form');
+        if (formEl) {
+          formEl.addEventListener('submit', function (e) {
+            e.preventDefault();
+            const centerId = cSel.value;
+            const center = db.centers.find((c) => c.id === centerId);
+            if (!center) return;
+            const mode = modeSel ? modeSel.value : 'existing';
+            const tchNameEl = document.getElementById('tc-tch-name');
+            const tchName = tchNameEl ? tchNameEl.value.trim() : '';
+
+            let finalCircleName = '';
+            if (mode === 'new') {
+              const newCirName = (document.getElementById('tc-new-cir-name').value || '').trim();
+              if (!newCirName) {
+                return showToast('يرجى إدخال اسم الحلقة الجديدة', true);
+              }
+              finalCircleName = newCirName;
+              if (!center.circles.includes(newCirName)) {
+                center.circles.push(newCirName);
+                db.circleDetails.push({
+                  id: 'cir_' + Date.now(),
+                  centerId,
+                  name: newCirName,
+                  teacherName: tchName || 'غير محدد',
+                  period: document.getElementById('tc-cir-period').value,
+                  capacity: Number(document.getElementById('tc-cir-cap').value) || 20,
+                  notes: document.getElementById('tc-cir-notes').value.trim()
+                });
+              } else {
+                const existingDet = db.circleDetails.find((x) => x.centerId === centerId && x.name === newCirName);
+                if (existingDet && tchName) existingDet.teacherName = tchName;
+              }
+              syncStudentRegMetaToCloud();
+            } else {
+              finalCircleName = exCirSel ? exCirSel.value : '';
+              if (!tchName) {
+                return showToast('يرجى إدخال اسم المعلم', true);
+              }
+              if (finalCircleName) {
+                const existingDet = db.circleDetails.find((x) => x.centerId === centerId && x.name === finalCircleName);
+                if (existingDet) existingDet.teacherName = tchName;
+              }
+            }
+
+            if (tchName && canAddTeacher) {
+              db.teachers.push({
+                id: 'tch_' + Date.now(),
+                fullName: tchName,
+                centerId,
+                circleName: finalCircleName,
+                phone: document.getElementById('tc-tch-phone').value.trim(),
+                qualification: document.getElementById('tc-tch-qual').value.trim(),
+                status: document.getElementById('tc-tch-status').value,
+                photoDataUrl: newTchPhoto || '',
+                createdAt: new Date().toISOString().split('T')[0]
+              });
+            }
+
+            saveDB();
+            const opMsg = tchName && finalCircleName
+              ? (tchName + ' — ' + finalCircleName + ' (' + center.name + ')')
+              : (finalCircleName ? ('حلقة ' + finalCircleName + ' (' + center.name + ')') : tchName);
+            logOperation('إضافة معلم / حلقة', opMsg);
+            showToast('تم الحفظ بنجاح ✓');
+            renderTeachersAndCircles(el);
+          });
+        }
+
+        function renderGroupedCards() {
+          const cidFilter = document.getElementById('tc-filter-center').value;
+          const q = (document.getElementById('tc-search').value || '').trim().toLowerCase();
+          const wrap = document.getElementById('tc-centers-wrap');
+          const centersToShow = scopedCenters.filter((c) => !cidFilter || c.id === cidFilter);
+
+          if (!centersToShow.length) {
+            wrap.innerHTML = '<p style="text-align:center; color:var(--text-muted); padding:16px;">لا توجد مراكز مطابقة</p>';
+            return;
+          }
+
+          wrap.innerHTML = centersToShow.map((c) => {
+            const cCircles = allCircles.filter((cir) => cir.centerId === c.id);
+            const cTeachers = allTeachers.filter((t) => t.centerId === c.id);
+            const cStudents = db.students.filter((s) => s.centerId === c.id);
+
+            const circleRows = cCircles.filter((cir) => {
+              if (!q) return true;
+              const matchCir = (cir.name || '').toLowerCase().includes(q);
+              const tList = cTeachers.filter((t) => t.circleName === cir.name);
+              const matchTch = tList.some((t) => (t.fullName || '').toLowerCase().includes(q)) || (cir.teacherName || '').toLowerCase().includes(q);
+              return matchCir || matchTch;
+            });
+
+            const unassignedTeachers = cTeachers.filter((t) => {
+              const hasCir = t.circleName && cCircles.some((cir) => cir.name === t.circleName);
+              if (hasCir) return false;
+              if (!q) return true;
+              return (t.fullName || '').toLowerCase().includes(q);
+            });
+
+            return `
+              <details open style="margin-bottom:14px; border:1px solid #d9e2dc; border-radius:14px; overflow:hidden; background:#fff;">
+                <summary style="background:linear-gradient(90deg, #0B3D2E, #145A43); color:#fff; padding:12px 16px; font-weight:800; cursor:pointer; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                  <span>🕌 ${escapeHtml(c.name)}</span>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <span class="badge badge-gold">${cCircles.length} حلقة</span>
+                    <span class="badge" style="background:rgba(255,255,255,0.2); color:#fff;">${cTeachers.length} معلم</span>
+                    <span class="badge" style="background:rgba(255,255,255,0.2); color:#fff;">${cStudents.length} طالب</span>
+                  </div>
+                </summary>
+                <div class="table-responsive">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>الحلقة القرآنية</th>
+                        <th>الفترة والسعة</th>
+                        <th>الطلاب</th>
+                        <th>المعلم المسند وبياناته</th>
+                        ${canEditAny ? '<th class="no-print">إجراءات</th>' : ''}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${circleRows.length ? circleRows.map((cir) => {
+                        const stuCount = cStudents.filter((s) => s.circleName === cir.name).length;
+                        const tList = cTeachers.filter((t) => t.circleName === cir.name);
+                        return `
+                          <tr>
+                            <td>
+                              <strong style="color:var(--emerald);">${escapeHtml(cir.name)}</strong>
+                              ${cir.notes ? `<br><small style="color:var(--text-muted);">${escapeHtml(cir.notes)}</small>` : ''}
+                            </td>
+                            <td><span class="badge badge-gold">${escapeHtml(cir.period || 'العصر')}</span><br><small>السعة: ${cir.capacity || 20}</small></td>
+                            <td><span class="badge badge-emerald">${stuCount} طالب</span></td>
+                            <td>
+                              ${tList.length ? tList.map((t) => `
+                                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-bottom:1px dashed #eee;">
+                                  <div style="display:flex; align-items:center; gap:8px;">
+                                    ${renderAvatarHtml(t.photoDataUrl, t.fullName, 30)}
+                                    <div>
+                                      <strong>${escapeHtml(t.fullName)}</strong> <span class="badge ${t.status === 'نشط' || t.status === 'متفرغ' ? 'badge-success' : 'badge-warning'}" style="font-size:0.7rem;">${escapeHtml(t.status || 'نشط')}</span>
+                                      <br><small style="color:var(--text-muted);">${escapeHtml(t.phone || '-')}${t.qualification ? (' • ' + escapeHtml(t.qualification)) : ''}</small>
+                                    </div>
+                                  </div>
+                                  ${canAddTeacher ? `
+                                  <div class="no-print" style="display:flex; gap:4px;">
+                                    <button type="button" class="btn btn-outline btn-sm btn-tc-edit-tch" data-tid="${t.id}">تعديل</button>
+                                    <button type="button" class="btn btn-danger btn-sm btn-tc-del-tch" data-tid="${t.id}">حذف</button>
+                                  </div>` : ''}
+                                </div>
+                              `).join('') : `<span style="color:var(--text-muted);">${escapeHtml(cir.teacherName && cir.teacherName !== 'غير محدد' ? cir.teacherName : 'لم يُسند معلم بعد')}</span>`}
+                            </td>
+                            ${canEditAny ? `
+                            <td class="no-print">
+                              <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                                ${canManageCircles ? `<button type="button" class="btn btn-outline btn-sm btn-tc-edit-cir" data-cid="${cir.id}">تعديل الحلقة</button><button type="button" class="btn btn-danger btn-sm btn-tc-del-cir" data-cid="${cir.id}">حذف الحلقة</button>` : ''}
+                              </div>
+                            </td>` : ''}
+                          </tr>
+                        `;
+                      }).join('') : `<tr><td colspan="${canEditAny ? 5 : 4}" style="text-align:center; color:var(--text-muted);">لا توجد حلقات مطابقة في هذا المركز</td></tr>`}
+
+                      ${unassignedTeachers.length ? `
+                        <tr style="background:#fcfaf2;">
+                          <td colspan="3"><strong>معلمون عامّون بالمركز (بدون حلقة محددة)</strong></td>
+                          <td colspan="${canEditAny ? 2 : 1}">
+                            ${unassignedTeachers.map((t) => `
+                              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0;">
+                                <div style="display:flex; align-items:center; gap:8px;">
+                                  ${renderAvatarHtml(t.photoDataUrl, t.fullName, 28)}
+                                  <div><strong>${escapeHtml(t.fullName)}</strong> <small>(${escapeHtml(t.phone || '-')})</small></div>
+                                </div>
+                                ${canAddTeacher ? `
+                                <div class="no-print" style="display:flex; gap:4px;">
+                                  <button type="button" class="btn btn-outline btn-sm btn-tc-edit-tch" data-tid="${t.id}">تعديل / إسناد حلقة</button>
+                                  <button type="button" class="btn btn-danger btn-sm btn-tc-del-tch" data-tid="${t.id}">حذف</button>
+                                </div>` : ''}
+                              </div>
+                            `).join('')}
+                          </td>
+                        </tr>
+                      ` : ''}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            `;
+          }).join('');
+
+          wrap.querySelectorAll('.btn-tc-edit-tch').forEach((b) => b.addEventListener('click', function () {
+            const tid = this.getAttribute('data-tid');
+            const t = db.teachers.find((x) => x.id === tid);
+            if (!t) return;
+            let editedPhoto = t.photoDataUrl || '';
+            const availCenters = isGlobalScopeUser() ? db.centers : scopedCenters;
+            openModal(`
+              <h3 style="color:var(--emerald); margin-bottom:14px;">تعديل / نقل المعلم: ${escapeHtml(t.fullName)}</h3>
+              <form id="tc-edit-tch-form">
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label">اسم المعلم</label><input type="text" id="mt-name" class="form-control" value="${escapeHtml(t.fullName)}" required /></div>
+                  <div class="form-group"><label class="form-label">المركز</label><select id="mt-center" class="form-control">${availCenters.map((c) => `<option value="${c.id}" ${c.id === t.centerId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">الحلقة المسندة</label><select id="mt-circle" class="form-control"></select></div>
+                  <div class="form-group"><label class="form-label">رقم الهاتف</label><input type="tel" id="mt-phone" class="form-control" value="${escapeHtml(t.phone || '')}" /></div>
+                  <div class="form-group"><label class="form-label">المؤهل / الإجازة</label><input type="text" id="mt-qual" class="form-control" value="${escapeHtml(t.qualification || '')}" /></div>
+                  <div class="form-group"><label class="form-label">الحالة</label><select id="mt-status" class="form-control">${['نشط', 'متفرغ', 'إجازة', 'غير نشط'].map((st) => `<option value="${st}" ${(t.status || 'نشط') === st ? 'selected' : ''}>${st}</option>`).join('')}</select></div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">الصورة الشخصية (اختياري)</label>
+                  <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                    <span id="mt-photo-prev">${renderAvatarHtml(editedPhoto, t.fullName, 40)}</span>
+                    <input type="file" id="mt-photo-file" class="form-control" accept="image/*" style="max-width:260px;" />
+                    <label class="perm-item"><input type="checkbox" id="mt-photo-clear" /> إزالة الصورة</label>
+                  </div>
+                </div>
+                <div style="display:flex; gap:10px; justify-content:flex-end;">
+                  <button type="button" id="mt-cancel" class="btn btn-outline">إلغاء</button>
+                  <button type="submit" class="btn btn-primary">حفظ التعديلات</button>
+                </div>
+              </form>
+            `);
+            const mtCenter = document.getElementById('mt-center');
+            const mtCircle = document.getElementById('mt-circle');
+            function syncMtCircles(selectedCir) {
+              const c = db.centers.find((x) => x.id === mtCenter.value);
+              const list = c ? (c.circles || []) : [];
+              mtCircle.innerHTML = '<option value="">عام بالمركز</option>' + list.map((n) => `<option value="${escapeHtml(n)}" ${n === selectedCir ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('');
+            }
+            mtCenter.addEventListener('change', () => syncMtCircles(''));
+            syncMtCircles(t.circleName || '');
+            document.getElementById('mt-photo-file').addEventListener('change', function () {
+              const f = this.files && this.files[0];
+              compressProfilePhotoFile(f, (dataUrl) => {
+                editedPhoto = dataUrl;
+                document.getElementById('mt-photo-prev').innerHTML = renderAvatarHtml(editedPhoto, t.fullName, 40);
+              });
+            });
+            document.getElementById('mt-cancel').addEventListener('click', closeModal);
+            document.getElementById('tc-edit-tch-form').addEventListener('submit', function (ev) {
+              ev.preventDefault();
+              t.fullName = document.getElementById('mt-name').value.trim();
+              t.centerId = mtCenter.value;
+              t.circleName = mtCircle.value;
+              t.phone = document.getElementById('mt-phone').value.trim();
+              t.qualification = document.getElementById('mt-qual').value.trim();
+              t.status = document.getElementById('mt-status').value;
+              t.photoDataUrl = document.getElementById('mt-photo-clear').checked ? '' : editedPhoto;
+              if (t.circleName) {
+                const det = db.circleDetails.find((x) => x.centerId === t.centerId && x.name === t.circleName);
+                if (det) det.teacherName = t.fullName;
+              }
+              saveDB();
+              closeModal();
+              logOperation('تعديل / نقل معلم', t.fullName);
+              showToast('تم حفظ تعديلات المعلم بنجاح');
+              renderTeachersAndCircles(el);
+            });
+          }));
+
+          wrap.querySelectorAll('.btn-tc-del-tch').forEach((b) => b.addEventListener('click', function () {
+            const tid = this.getAttribute('data-tid');
+            const target = db.teachers.find((x) => x.id === tid);
+            if (target) moveToTrash('teacher', target.fullName, target);
+            db.teachers = db.teachers.filter((x) => x.id !== tid);
+            saveDB();
+            logOperation('نقل معلم لسلة المهملات', target ? target.fullName : tid);
+            showToast('تم نقل المعلم إلى سلة المهملات');
+            renderTeachersAndCircles(el);
+          }));
+
+          wrap.querySelectorAll('.btn-tc-edit-cir').forEach((b) => b.addEventListener('click', function () {
+            const cid = this.getAttribute('data-cid');
+            const cir = db.circleDetails.find((x) => x.id === cid);
+            if (!cir) return;
+            openModal(`
+              <h3 style="color:var(--emerald); margin-bottom:14px;">تعديل الحلقة: ${escapeHtml(cir.name)}</h3>
+              <form id="tc-edit-cir-form">
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label">اسم الحلقة</label><input type="text" id="mcir-name" class="form-control" value="${escapeHtml(cir.name)}" required /></div>
+                  <div class="form-group"><label class="form-label">الفترة</label><select id="mcir-period" class="form-control">${['الفجر', 'الصباح', 'العصر', 'المغرب', 'العشاء'].map((p) => `<option value="${p}" ${p === cir.period ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">الطاقة الاستيعابية</label><input type="number" id="mcir-cap" class="form-control" min="1" value="${cir.capacity || 20}" /></div>
+                  <div class="form-group"><label class="form-label">ملاحظات</label><input type="text" id="mcir-notes" class="form-control" value="${escapeHtml(cir.notes || '')}" /></div>
+                </div>
+                <div style="display:flex; gap:10px; justify-content:flex-end;">
+                  <button type="button" id="mcir-cancel" class="btn btn-outline">إلغاء</button>
+                  <button type="submit" class="btn btn-primary">حفظ التعديل</button>
+                </div>
+              </form>
+            `);
+            document.getElementById('mcir-cancel').addEventListener('click', closeModal);
+            document.getElementById('tc-edit-cir-form').addEventListener('submit', function (ev) {
+              ev.preventDefault();
+              const oldName = cir.name;
+              const newName = document.getElementById('mcir-name').value.trim();
+              cir.name = newName;
+              cir.period = document.getElementById('mcir-period').value;
+              cir.capacity = Number(document.getElementById('mcir-cap').value) || 20;
+              cir.notes = document.getElementById('mcir-notes').value.trim();
+              if (oldName !== newName) {
+                const center = db.centers.find((c) => c.id === cir.centerId);
+                if (center) {
+                  center.circles = center.circles.map((n) => (n === oldName ? newName : n));
+                }
+                db.students.forEach((s) => { if (s.centerId === cir.centerId && s.circleName === oldName) s.circleName = newName; });
+                db.teachers.forEach((t) => { if (t.centerId === cir.centerId && t.circleName === oldName) t.circleName = newName; });
+                syncStudentRegMetaToCloud();
+              }
+              saveDB();
+              closeModal();
+              logOperation('تعديل حلقة قرآنية', newName);
+              showToast('تم حفظ تعديلات الحلقة بنجاح');
+              renderTeachersAndCircles(el);
+            });
+          }));
+
+          wrap.querySelectorAll('.btn-tc-del-cir').forEach((b) => b.addEventListener('click', function () {
+            const cid = this.getAttribute('data-cid');
+            const target = db.circleDetails.find((x) => x.id === cid);
+            if (!target) return;
+            moveToTrash('circle', target.name, target);
+            const center = db.centers.find((c) => c.id === target.centerId);
+            if (center) center.circles = center.circles.filter((n) => n !== target.name);
+            db.circleDetails = db.circleDetails.filter((x) => x.id !== cid);
+            saveDB();
+            syncStudentRegMetaToCloud();
+            logOperation('نقل حلقة لسلة المهملات', target.name);
+            showToast('تم حذف الحلقة');
+            renderTeachersAndCircles(el);
+          }));
+        }
+
+        document.getElementById('tc-filter-center').addEventListener('change', renderGroupedCards);
+        document.getElementById('tc-search').addEventListener('input', renderGroupedCards);
+        document.getElementById('tc-print-btn').addEventListener('click', () => window.print());
+        renderGroupedCards();
+      }
+
       function renderTeachers(el) {
         if (!hasPerm('manage_teachers')) return;
         const scopedCenters = getScopedCenters();
