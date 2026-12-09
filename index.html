@@ -991,7 +991,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.67';
+      const APP_VERSION = '4.68';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2153,6 +2153,7 @@
           });
           stuSel.innerHTML = filtered.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${escapeHtml(s.id)})</option>`).join('');
           if (filtered.some((s) => s.id === prevVal)) stuSel.value = prevVal;
+          if (stuSel.value !== prevVal) stuSel.dispatchEvent(new Event('change'));
         }
 
         cSel.addEventListener('change', syncCirclesForCenter);
@@ -2542,6 +2543,7 @@
           { id: 'competitions', group: 'الإدارة والتوجيه', label: 'المسابقات القرآنية', show: hasPerm('manage_competitions') },
           { id: 'ai_assistant', group: 'التطوير والإدارة العليا', label: 'المساعد الذكي (Gemini)', show: hasPerm('use_ai_assistant') },
 
+          { id: 'daily_session', group: 'الحفظ والتقييم والتقارير', label: 'التسميع والحضور الموحد', show: hasPerm('record_new_mem') || hasPerm('record_review_sard') || hasPerm('record_attendance') },
           { id: 'new_mem', group: 'الحفظ والتقييم والتقارير', label: 'تسجيل الحفظ الجديد', show: true },
           { id: 'review_sard', group: 'الحفظ والتقييم والتقارير', label: 'المراجعة', show: true },
           { id: 'tathbit_sard', group: 'الحفظ والتقييم والتقارير', label: 'التثبيت والسرد', show: true },
@@ -2653,6 +2655,7 @@
           circles: 'إدارة الحلقات القرآنية',
           registration: 'شؤون التسجيل والقبول',
           students: 'إدارة الطلاب',
+          daily_session: 'التسميع والحضور الموحد (الحفظ • المراجعة • السرد • الحضور)',
           new_mem: 'تسجيل الحفظ الجديد (مستقل ومزمن)',
           review_sard: 'المراجعة (مستقل ومزمن)',
           tathbit_sard: 'التثبيت والسرد (خانة مستقلة ومزمنة)',
@@ -2709,6 +2712,7 @@
         else if (activeTab === 'circles') renderCircles(el);
         else if (activeTab === 'registration') renderRegistration(el);
         else if (activeTab === 'students') renderStudents(el);
+        else if (activeTab === 'daily_session') renderDailySession(el);
         else if (activeTab === 'new_mem') renderNewMemorization(el);
         else if (activeTab === 'review_sard') renderReviewSard(el);
         else if (activeTab === 'tathbit_sard') renderTathbitSard(el);
@@ -2724,7 +2728,7 @@
         else if (activeTab === 'updates') renderUpdates(el);
         else if (activeTab === 'security') renderSecurityCenter(el);
         else if (activeTab === 'settings') renderSettings(el);
-          ['gr-stu', 'nm-stu', 'rs-stu', 'ts-stu', 'att-stu'].forEach((sid) => attachCenterCircleStudentCascade(sid));
+          ['gr-stu', 'nm-stu', 'rs-stu', 'ts-stu', 'att-stu', 'ds-stu'].forEach((sid) => attachCenterCircleStudentCascade(sid));
           enhanceCardsIntoAccordions(el, activeTab);
         } catch (err) {
           console.error('Render error in tab', activeTab, err);
@@ -5403,6 +5407,333 @@
         return 'سورة ' + fromName;
       }
 
+
+      window._lastReciteStuId = window._lastReciteStuId || '';
+
+      function getLastRecitationForStudent(stuId, mode) {
+        if (!stuId) return null;
+        let list = [];
+        if (mode === 'new_mem') {
+          list = (db.newMemorization || []).filter((r) => r.studentId === stuId);
+        } else if (mode === 'review') {
+          list = (db.reviewSard || []).filter((r) => r.studentId === stuId && r.kind === 'مراجعة');
+        } else if (mode === 'tathbit') {
+          list = (db.reviewSard || []).filter((r) => r.studentId === stuId && r.kind !== 'مراجعة');
+        }
+        if (!list.length) return null;
+        return list.slice().sort((a, b) => ((b.date || '') + ' ' + (b.time || '')).localeCompare((a.date || '') + ' ' + (a.time || '')))[0];
+      }
+
+      function applyLastRecitationToForm(prefix, stuId, mode) {
+        const fsEl = document.getElementById(prefix + '-from-surah');
+        const tsEl = document.getElementById(prefix + '-to-surah');
+        const faEl = document.getElementById(prefix + '-from');
+        const taEl = document.getElementById(prefix + '-to');
+        if (!fsEl || !tsEl || !faEl || !taEl) return;
+        const last = getLastRecitationForStudent(stuId, mode);
+        if (last) {
+          const targetSurah = String(last.toSurahId || last.surahId || 114);
+          fsEl.value = targetSurah;
+          tsEl.value = targetSurah;
+          const sInfo = getSurahById(targetSurah);
+          const maxAyah = sInfo ? sInfo[2] : 999;
+          faEl.value = Math.min(maxAyah, Math.max(1, Number(last.fromAyah || 1)));
+          taEl.value = Math.min(maxAyah, Math.max(1, Number(last.toAyah || 1)));
+          if (last.grade) {
+            const grEl = document.getElementById(prefix + '-grade');
+            if (grEl) grEl.value = last.grade;
+          }
+        } else {
+          fsEl.value = '114';
+          tsEl.value = '114';
+          faEl.value = 1;
+          taEl.value = 6;
+        }
+        faEl.dispatchEvent(new Event('input'));
+      }
+
+      function renderDailySession(el) {
+        const canNm = hasPerm('record_new_mem');
+        const canRs = hasPerm('record_review_sard');
+        const canAtt = hasPerm('record_attendance');
+        if (!canNm && !canRs && !canAtt) {
+          el.innerHTML = `<div class="card"><p style="color:var(--danger); font-weight:700;">ليس لديك صلاحية تسجيل التسميع أو الحضور.</p></div>`;
+          return;
+        }
+        const students = getScopedStudents();
+        const stuOpts = buildGroupedStudentOptions(students);
+        const surahOpts = REVERSE_SURAHS.map((s) => `<option value="${s[0]}">${s[0]}. سورة ${s[1]} (${s[2]} آية)</option>`).join('');
+        const todayStr = new Date().toISOString().split('T')[0];
+        const nowTime = new Date().toTimeString().slice(0, 5);
+
+        el.innerHTML = `
+          <div class="card no-print" style="border-right:4px solid var(--gold);">
+            <div class="card-header" style="margin-bottom:10px;">
+              <div>
+                <div class="card-title">لوحة التسميع والحضور الموحدة</div>
+                <small style="color:var(--text-muted);">اختر الطالب مرة واحدة لتظهر أمامك مربعات الحفظ والمراجعة والتثبيت والسرد والحضور مع بقاء السورة عند آخر تسميع للطالب.</small>
+              </div>
+            </div>
+            <div class="grid-3" style="align-items:end;">
+              <div class="form-group" style="margin-bottom:0;"><label class="form-label">الطالب</label><select id="ds-stu" class="form-control">${stuOpts}</select></div>
+              <div class="form-group" style="margin-bottom:0;"><label class="form-label">التاريخ</label><input type="date" id="ds-date" class="form-control" value="${todayStr}" /></div>
+              <div class="form-group" style="margin-bottom:0;"><label class="form-label">الوقت</label><input type="time" id="ds-time" class="form-control" value="${nowTime}" /></div>
+            </div>
+            <div id="ds-stu-summary" style="margin-top:10px; padding:10px; border-radius:10px; background:#f8faf8; border:1px solid var(--border); font-size:0.84rem;"></div>
+          </div>
+
+          <div class="grid-2 no-print" style="align-items:start;">
+            ${canNm ? `
+            <div class="card" style="border-top:4px solid var(--emerald);">
+              <div class="card-header" style="margin-bottom:10px;"><div class="card-title">1. الحفظ الجديد</div></div>
+              <form id="dsnm-form">
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label">من سورة</label><select id="dsnm-from-surah" class="form-control" required>${surahOpts}</select></div>
+                  <div class="form-group"><label class="form-label">إلى سورة</label><select id="dsnm-to-surah" class="form-control" required>${surahOpts}</select></div>
+                  <div class="form-group"><label class="form-label">من آية</label><input type="number" id="dsnm-from" class="form-control" min="1" value="1" required /></div>
+                  <div class="form-group"><label class="form-label">إلى آية</label><input type="number" id="dsnm-to" class="form-control" min="1" value="6" required /></div>
+                  <div class="form-group"><label class="form-label">الصفحات</label><input type="number" id="dsnm-pages" class="form-control" min="0.1" step="any" value="1" required /><small id="dsnm-pages-hint" style="display:block; margin-top:3px; color:var(--emerald-light); font-size:0.75rem;"></small></div>
+                  <div class="form-group"><label class="form-label">التقدير</label><select id="dsnm-grade" class="form-control"><option>ممتاز</option><option>جيد جداً</option><option>جيد</option><option>يحتاج إعادة</option></select></div>
+                </div>
+                <div class="form-group"><label class="form-label">ملاحظات الحفظ</label><input type="text" id="dsnm-notes" class="form-control" /></div>
+                <button type="submit" class="btn btn-primary" style="width:100%;" ${students.length ? '' : 'disabled'}>حفظ الحفظ الجديد ✓</button>
+              </form>
+            </div>` : ''}
+
+            ${canRs ? `
+            <div class="card" style="border-top:4px solid #0d6efd;">
+              <div class="card-header" style="margin-bottom:10px;"><div class="card-title">2. المراجعة</div></div>
+              <form id="dsrs-form">
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label">من سورة</label><select id="dsrs-from-surah" class="form-control" required>${surahOpts}</select></div>
+                  <div class="form-group"><label class="form-label">إلى سورة</label><select id="dsrs-to-surah" class="form-control" required>${surahOpts}</select></div>
+                  <div class="form-group"><label class="form-label">من آية</label><input type="number" id="dsrs-from" class="form-control" min="1" value="1" required /></div>
+                  <div class="form-group"><label class="form-label">إلى آية</label><input type="number" id="dsrs-to" class="form-control" min="1" value="6" required /></div>
+                  <div class="form-group"><label class="form-label">الصفحات</label><input type="number" id="dsrs-pages" class="form-control" min="0.1" step="any" value="1" required /><small id="dsrs-pages-hint" style="display:block; margin-top:3px; color:var(--emerald-light); font-size:0.75rem;"></small></div>
+                  <div class="form-group"><label class="form-label">التقدير</label><select id="dsrs-grade" class="form-control"><option>ممتاز</option><option>جيد جداً</option><option>جيد</option><option>يحتاج إعادة</option></select></div>
+                </div>
+                <div class="form-group"><label class="form-label">ملاحظات المراجعة</label><input type="text" id="dsrs-notes" class="form-control" /></div>
+                <button type="submit" class="btn btn-primary" style="width:100%; background:#0d6efd;" ${students.length ? '' : 'disabled'}>حفظ المراجعة ✓</button>
+              </form>
+            </div>
+
+            <div class="card" style="border-top:4px solid var(--gold);">
+              <div class="card-header" style="margin-bottom:10px;"><div class="card-title">3. التثبيت والسرد</div></div>
+              <form id="dsts-form">
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label">من سورة</label><select id="dsts-from-surah" class="form-control" required>${surahOpts}</select></div>
+                  <div class="form-group"><label class="form-label">إلى سورة</label><select id="dsts-to-surah" class="form-control" required>${surahOpts}</select></div>
+                  <div class="form-group"><label class="form-label">من آية</label><input type="number" id="dsts-from" class="form-control" min="1" value="1" required /></div>
+                  <div class="form-group"><label class="form-label">إلى آية</label><input type="number" id="dsts-to" class="form-control" min="1" value="6" required /></div>
+                  <div class="form-group"><label class="form-label">الصفحات</label><input type="number" id="dsts-pages" class="form-control" min="0.1" step="any" value="1" required /><small id="dsts-pages-hint" style="display:block; margin-top:3px; color:var(--emerald-light); font-size:0.75rem;"></small></div>
+                  <div class="form-group"><label class="form-label">النوع والتقدير</label>
+                    <div style="display:flex; gap:6px;">
+                      <select id="dsts-kind" class="form-control"><option value="تثبيت - سرد">تثبيت - سرد</option><option value="تثبيت">تثبيت</option><option value="سرد">سرد</option></select>
+                      <select id="dsts-grade" class="form-control"><option>ممتاز</option><option>جيد جداً</option><option>جيد</option><option>يحتاج إعادة</option></select>
+                    </div>
+                  </div>
+                </div>
+                <div class="form-group"><label class="form-label">ملاحظات السرد</label><input type="text" id="dsts-notes" class="form-control" /></div>
+                <button type="submit" class="btn btn-gold" style="width:100%;" ${students.length ? '' : 'disabled'}>حفظ التثبيت والسرد ✓</button>
+              </form>
+            </div>` : ''}
+
+            ${canAtt ? `
+            <div class="card" style="border-top:4px solid #198754;">
+              <div class="card-header" style="margin-bottom:10px;"><div class="card-title">4. الحضور والغياب</div></div>
+              <form id="dsatt-form">
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label">الحالة</label><select id="dsatt-status" class="form-control">${ATTENDANCE_STATUSES.map((s) => `<option value="${s}">${s}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">سبب الغياب / العذر</label><input type="text" id="dsatt-reason" class="form-control" placeholder="عند الغياب بعذر أو الاستئذان" /></div>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%; background:#198754;" ${students.length ? '' : 'disabled'}>حفظ التحضير ✓</button>
+              </form>
+            </div>` : ''}
+          </div>
+
+          <div class="card" id="ds-recent-card">
+            <div class="card-header"><div class="card-title" id="ds-recent-title">آخر سجلات الطالب</div></div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>التاريخ والوقت</th><th>المجال</th><th>التفاصيل</th><th>الصفحات / الحالة</th><th>التقدير / السبب</th></tr></thead>
+                <tbody id="ds-recent-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        const dsStu = document.getElementById('ds-stu');
+        if (window._lastReciteStuId && students.some((s) => s.id === window._lastReciteStuId)) {
+          dsStu.value = window._lastReciteStuId;
+        }
+
+        if (canNm) bindAutoPageCalc('dsnm');
+        if (canRs) {
+          bindAutoPageCalc('dsrs');
+          bindAutoPageCalc('dsts');
+        }
+
+        function refreshStudentContext(applyForms) {
+          const sid = dsStu.value;
+          window._lastReciteStuId = sid;
+          const sumEl = document.getElementById('ds-stu-summary');
+          const tbody = document.getElementById('ds-recent-tbody');
+          const titleEl = document.getElementById('ds-recent-title');
+          if (!sid) {
+            if (sumEl) sumEl.textContent = 'يرجى اختيار طالب';
+            if (tbody) tbody.innerHTML = '';
+            return;
+          }
+          if (applyForms) {
+            if (canNm) applyLastRecitationToForm('dsnm', sid, 'new_mem');
+            if (canRs) {
+              applyLastRecitationToForm('dsrs', sid, 'review');
+              applyLastRecitationToForm('dsts', sid, 'tathbit');
+            }
+          }
+          const lastNm = getLastRecitationForStudent(sid, 'new_mem');
+          const lastRs = getLastRecitationForStudent(sid, 'review');
+          const lastTs = getLastRecitationForStudent(sid, 'tathbit');
+          const fmtLast = (r) => r ? (escapeHtml(formatSurahRangeText(r)) + ' (' + (r.fromAyah || 1) + '←' + (r.toAyah || 1) + ')') : 'لا يوجد';
+          sumEl.innerHTML = `<strong>آخر تسميع للطالب (${escapeHtml(getStudentName(sid))}):</strong> الحفظ الجديد: <span style="color:var(--emerald); font-weight:700;">${fmtLast(lastNm)}</span> • المراجعة: <span style="color:#0d6efd; font-weight:700;">${fmtLast(lastRs)}</span> • التثبيت/السرد: <span style="color:#B68A1E; font-weight:700;">${fmtLast(lastTs)}</span>`;
+
+          titleEl.textContent = 'آخر سجلات الطالب: ' + getStudentName(sid);
+          const combined = []
+            .concat((db.newMemorization || []).filter((r) => r.studentId === sid).map((r) => ({ date: r.date, time: r.time || '', kind: 'حفظ جديد', detail: formatSurahRangeText(r) + ' (آية ' + r.fromAyah + '←' + r.toAyah + ')', val: r.pages + ' ص', extra: r.grade })))
+            .concat((db.reviewSard || []).filter((r) => r.studentId === sid).map((r) => ({ date: r.date, time: r.time || '', kind: r.kind || 'مراجعة', detail: formatSurahRangeText(r) + ' (آية ' + r.fromAyah + '←' + r.toAyah + ')', val: r.pages + ' ص', extra: r.grade })))
+            .concat((db.attendance || []).filter((r) => r.studentId === sid).map((r) => ({ date: r.date, time: r.time || '', kind: 'حضور وغياب', detail: r.status, val: r.status, extra: r.reason || '-' })))
+            .sort((a, b) => ((b.date || '') + ' ' + (b.time || '')).localeCompare((a.date || '') + ' ' + (a.time || '')))
+            .slice(0, 12);
+
+          tbody.innerHTML = combined.length ? combined.map((x) => `
+            <tr>
+              <td>${escapeHtml(x.date)} <small>${escapeHtml(x.time)}</small></td>
+              <td><span class="badge badge-gold">${escapeHtml(x.kind)}</span></td>
+              <td>${escapeHtml(x.detail)}</td>
+              <td><strong>${escapeHtml(x.val)}</strong></td>
+              <td>${escapeHtml(x.extra || '-')}</td>
+            </tr>
+          `).join('') : '<tr><td colspan="5" style="text-align:center;">لا توجد سجلات سابقة لهذا الطالب</td></tr>';
+        }
+
+        dsStu.addEventListener('change', () => refreshStudentContext(true));
+
+        if (canNm) {
+          document.getElementById('dsnm-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const stuId = dsStu.value;
+            const fromSurahId = Number(document.getElementById('dsnm-from-surah').value);
+            const toSurahId = Number(document.getElementById('dsnm-to-surah').value);
+            const pages = Number(document.getElementById('dsnm-pages').value);
+            db.newMemorization.push({
+              id: 'nm_' + Date.now(),
+              studentId: stuId,
+              surahId: fromSurahId,
+              fromSurahId,
+              toSurahId,
+              fromAyah: Number(document.getElementById('dsnm-from').value),
+              toAyah: Number(document.getElementById('dsnm-to').value),
+              pages,
+              grade: document.getElementById('dsnm-grade').value,
+              date: document.getElementById('ds-date').value || todayStr,
+              time: document.getElementById('ds-time').value || nowTime,
+              notes: document.getElementById('dsnm-notes').value.trim(),
+              recordedBy: currentUser.fullName
+            });
+            saveDB();
+            logOperation('تسجيل حفظ جديد (موحد)', getStudentName(stuId) + ' — ' + pages + ' صفحة');
+            showToast('تم حفظ الحفظ الجديد ✓');
+            refreshStudentContext(false);
+          });
+        }
+
+        if (canRs) {
+          document.getElementById('dsrs-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const stuId = dsStu.value;
+            const fromSurahId = Number(document.getElementById('dsrs-from-surah').value);
+            const toSurahId = Number(document.getElementById('dsrs-to-surah').value);
+            const pages = Number(document.getElementById('dsrs-pages').value);
+            db.reviewSard.push({
+              id: 'rs_' + Date.now(),
+              kind: 'مراجعة',
+              studentId: stuId,
+              surahId: fromSurahId,
+              fromSurahId,
+              toSurahId,
+              fromAyah: Number(document.getElementById('dsrs-from').value),
+              toAyah: Number(document.getElementById('dsrs-to').value),
+              pages,
+              grade: document.getElementById('dsrs-grade').value,
+              date: document.getElementById('ds-date').value || todayStr,
+              time: document.getElementById('ds-time').value || nowTime,
+              notes: document.getElementById('dsrs-notes').value.trim(),
+              recordedBy: currentUser.fullName
+            });
+            saveDB();
+            logOperation('تسجيل مراجعة (موحد)', getStudentName(stuId) + ' — ' + pages + ' صفحة');
+            showToast('تم حفظ المراجعة ✓');
+            refreshStudentContext(false);
+          });
+
+          document.getElementById('dsts-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const stuId = dsStu.value;
+            const kind = document.getElementById('dsts-kind').value;
+            const fromSurahId = Number(document.getElementById('dsts-from-surah').value);
+            const toSurahId = Number(document.getElementById('dsts-to-surah').value);
+            const pages = Number(document.getElementById('dsts-pages').value);
+            db.reviewSard.push({
+              id: 'ts_' + Date.now(),
+              kind,
+              studentId: stuId,
+              surahId: fromSurahId,
+              fromSurahId,
+              toSurahId,
+              fromAyah: Number(document.getElementById('dsts-from').value),
+              toAyah: Number(document.getElementById('dsts-to').value),
+              pages,
+              grade: document.getElementById('dsts-grade').value,
+              date: document.getElementById('ds-date').value || todayStr,
+              time: document.getElementById('ds-time').value || nowTime,
+              notes: document.getElementById('dsts-notes').value.trim(),
+              recordedBy: currentUser.fullName
+            });
+            saveDB();
+            logOperation('تسجيل ' + kind + ' (موحد)', getStudentName(stuId) + ' — ' + pages + ' صفحة');
+            showToast('تم حفظ التثبيت والسرد ✓');
+            refreshStudentContext(false);
+          });
+        }
+
+        if (canAtt) {
+          document.getElementById('dsatt-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const stuId = dsStu.value;
+            const status = document.getElementById('dsatt-status').value;
+            const reason = document.getElementById('dsatt-reason').value.trim();
+            if ((status === 'غائب بعذر' || status === 'مستأذن') && !reason) {
+              return showToast('يرجى كتابة سبب الغياب أو الاستئذان', true);
+            }
+            db.attendance.push({
+              id: 'a_' + Date.now(),
+              studentId: stuId,
+              status,
+              reason,
+              date: document.getElementById('ds-date').value || todayStr,
+              time: document.getElementById('ds-time').value || nowTime,
+              recordedBy: currentUser.fullName
+            });
+            saveDB();
+            logOperation('تسجيل حضور (موحد)', getStudentName(stuId) + ' — ' + status);
+            showToast('تم حفظ التحضير ✓');
+            refreshStudentContext(false);
+          });
+        }
+
+        refreshStudentContext(true);
+      }
+
       function renderNewMemorization(el) {
         const canRecord = hasPerm('record_new_mem');
         const students = getScopedStudents();
@@ -5467,9 +5798,19 @@
 
         if (canRecord) {
           bindAutoPageCalc('nm');
+          const nmStuEl = document.getElementById('nm-stu');
+          if (window._lastReciteStuId && students.some((s) => s.id === window._lastReciteStuId)) {
+            nmStuEl.value = window._lastReciteStuId;
+          }
+          nmStuEl.addEventListener('change', function () {
+            window._lastReciteStuId = this.value;
+            applyLastRecitationToForm('nm', this.value, 'new_mem');
+          });
+          applyLastRecitationToForm('nm', nmStuEl.value, 'new_mem');
           document.getElementById('nm-form').addEventListener('submit', function (e) {
             e.preventDefault();
             const stuId = document.getElementById('nm-stu').value;
+            window._lastReciteStuId = stuId;
             const fromSurahId = Number(document.getElementById('nm-from-surah').value);
             const toSurahId = Number(document.getElementById('nm-to-surah').value);
             const pages = Number(document.getElementById('nm-pages').value);
@@ -5622,9 +5963,19 @@
 
         if (canRecord) {
           bindAutoPageCalc('rs');
+          const rsStuEl = document.getElementById('rs-stu');
+          if (window._lastReciteStuId && students.some((s) => s.id === window._lastReciteStuId)) {
+            rsStuEl.value = window._lastReciteStuId;
+          }
+          rsStuEl.addEventListener('change', function () {
+            window._lastReciteStuId = this.value;
+            applyLastRecitationToForm('rs', this.value, 'review');
+          });
+          applyLastRecitationToForm('rs', rsStuEl.value, 'review');
           document.getElementById('rs-form').addEventListener('submit', function (e) {
             e.preventDefault();
             const stuId = document.getElementById('rs-stu').value;
+            window._lastReciteStuId = stuId;
             const fromSurahId = Number(document.getElementById('rs-from-surah').value);
             const toSurahId = Number(document.getElementById('rs-to-surah').value);
             const pages = Number(document.getElementById('rs-pages').value);
@@ -5780,9 +6131,19 @@
 
         if (canRecord) {
           bindAutoPageCalc('ts');
+          const tsStuEl = document.getElementById('ts-stu');
+          if (window._lastReciteStuId && students.some((s) => s.id === window._lastReciteStuId)) {
+            tsStuEl.value = window._lastReciteStuId;
+          }
+          tsStuEl.addEventListener('change', function () {
+            window._lastReciteStuId = this.value;
+            applyLastRecitationToForm('ts', this.value, 'tathbit');
+          });
+          applyLastRecitationToForm('ts', tsStuEl.value, 'tathbit');
           document.getElementById('ts-form').addEventListener('submit', function (e) {
             e.preventDefault();
             const stuId = document.getElementById('ts-stu').value;
+            window._lastReciteStuId = stuId;
             const kind = document.getElementById('ts-kind').value;
             const fromSurahId = Number(document.getElementById('ts-from-surah').value);
             const toSurahId = Number(document.getElementById('ts-to-surah').value);
