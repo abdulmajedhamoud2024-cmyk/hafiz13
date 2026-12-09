@@ -409,10 +409,44 @@
       }
       .menu-toggle { display: inline-flex; }
     }
+    .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+    .table-responsive table td .form-control,
+    .table-responsive table th .form-control { min-width: 120px; width: 100%; box-sizing: border-box; }
+    .table-responsive table td input.wa-phone-inp { min-width: 155px; }
+    .table-responsive table td .btn,
+    .table-responsive table th { white-space: nowrap; }
+    @media (max-width: 700px) {
+      .pp-table-wrap { overflow-x: visible !important; }
+      .pp-table, .pp-table tbody { display: block; width: 100%; min-width: 0 !important; }
+      .pp-table thead { display: none; }
+      .pp-table tr.pp-group-hdr {
+        display: block; width: 100%; margin: 12px 0 8px; border-radius: 10px; overflow: hidden;
+      }
+      .pp-table tr.pp-group-hdr td { display: block; width: 100%; box-sizing: border-box; }
+      .pp-table tr.pp-row {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px;
+        background: #fff; border: 1.5px solid var(--border); border-radius: 14px;
+        padding: 12px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(11,61,46,0.05);
+      }
+      .pp-table tr.pp-row td {
+        display: flex; flex-direction: column; gap: 4px; padding: 0 !important;
+        border: none !important; min-width: 0; width: 100%;
+      }
+      .pp-table tr.pp-row td::before {
+        content: attr(data-label);
+        font-size: 0.74rem; font-weight: 800; color: var(--text-muted);
+      }
+      .pp-table tr.pp-row td.pp-full { grid-column: 1 / -1; }
+      .pp-table tr.pp-row td.pp-full::before { display: none; }
+      .pp-table tr.pp-row td .form-control { width: 100% !important; min-width: 0 !important; font-size: 0.9rem; }
+      .pp-table tr.pp-row td .pp-phone-row { display: flex; gap: 6px; width: 100%; align-items: center; }
+      .pp-table tr.pp-row td .pp-phone-row input { flex: 1; min-width: 0 !important; }
+      .pp-table tr.pp-row td .btn-send-wa-now { width: 100%; }
+    }
     @media (max-width: 600px) {
       .grid-4, .grid-3, .grid-2, .perm-grid { grid-template-columns: 1fr !important; }
       .grid-4 > *, .grid-3 > *, .grid-2 > * { grid-column: auto / span 1 !important; min-width: 0 !important; }
-      .form-control { width: 100% !important; min-width: 0 !important; }
+      .form-control:not(td .form-control):not(th .form-control) { width: 100% !important; min-width: 0 !important; }
       .content-wrap { padding: 12px; }
       .topbar { padding: 10px 12px; gap: 8px; }
       .topbar-right { width: 100%; justify-content: space-between; }
@@ -995,7 +1029,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.73';
+      const APP_VERSION = '4.74';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1592,9 +1626,103 @@
         }
       }
 
+
+      const IDB_NAME = 'rafiq_idb_v1';
+      const IDB_STORE = 'kv';
+      function openRafiqIDB() {
+        return new Promise((resolve, reject) => {
+          if (typeof indexedDB === 'undefined') return reject(new Error('No IndexedDB'));
+          const req = indexedDB.open(IDB_NAME, 1);
+          req.onupgradeneeded = () => {
+            const idb = req.result;
+            if (!idb.objectStoreNames.contains(IDB_STORE)) idb.createObjectStore(IDB_STORE);
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+      async function idbPut(key, value) {
+        try {
+          const idb = await openRafiqIDB();
+          await new Promise((resolve, reject) => {
+            const tx = idb.transaction(IDB_STORE, 'readwrite');
+            tx.objectStore(IDB_STORE).put(value, key);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+        } catch (e) {}
+      }
+      async function idbGet(key) {
+        try {
+          const idb = await openRafiqIDB();
+          return await new Promise((resolve) => {
+            const tx = idb.transaction(IDB_STORE, 'readonly');
+            const req = tx.objectStore(IDB_STORE).get(key);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+          });
+        } catch (e) { return null; }
+      }
+      async function hydrateFromIndexedDBIfNeeded() {
+        try {
+          const idbMain = await idbGet('main_db');
+          if (idbMain && typeof idbMain === 'object') {
+            if (isDefaultSeedDB(db) && !isDefaultSeedDB(idbMain)) {
+              db = mergeDBSafely(idbMain, db);
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
+              if (typeof renderBranding === 'function') renderBranding();
+              if (typeof renderActiveView === 'function') renderActiveView();
+            } else {
+              const merged = mergeDBSafely(db, idbMain);
+              if ((merged.students || []).length > (db.students || []).length ||
+                  (merged.centers || []).length > (db.centers || []).length ||
+                  (!db.settings.coverDataUrl && merged.settings.coverDataUrl)) {
+                db = merged;
+                try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
+                if (typeof renderBranding === 'function') renderBranding();
+                if (typeof renderActiveView === 'function') renderActiveView();
+              }
+            }
+          }
+        } catch (e) {}
+      }
+      function compressImageFileToDataURL(file, maxDim, quality) {
+        return new Promise((resolve) => {
+          if (!file) return resolve(null);
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const dataUrl = ev.target.result;
+            if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/') || dataUrl.length < 220000) {
+              return resolve(dataUrl);
+            }
+            const img = new Image();
+            img.onload = () => {
+              try {
+                const w = img.width || 1;
+                const h = img.height || 1;
+                const scale = Math.min(1, (maxDim || 1280) / Math.max(w, h));
+                const cw = Math.max(1, Math.round(w * scale));
+                const ch = Math.max(1, Math.round(h * scale));
+                const canvas = document.createElement('canvas');
+                canvas.width = cw;
+                canvas.height = ch;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, cw, ch);
+                const compressed = canvas.toDataURL('image/jpeg', quality || 0.78);
+                resolve(compressed && compressed.length < dataUrl.length ? compressed : dataUrl);
+              } catch (err) { resolve(dataUrl); }
+            };
+            img.onerror = () => resolve(dataUrl);
+            img.src = dataUrl;
+          };
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(file);
+        });
+      }
+
       const PENDING_SYNC_KEY = 'rafiq_pending_offline_sync';
       let db = loadDB();
-      setTimeout(() => { try { runDataIntegrityAndRecovery(true); if (isDefaultSeedDB(db)) restoreKnownCentersAndStudents(true); } catch (e) {} }, 300);
+      setTimeout(() => { try { hydrateFromIndexedDBIfNeeded(); runDataIntegrityAndRecovery(true); if (isDefaultSeedDB(db)) restoreKnownCentersAndStudents(true); } catch (e) {} }, 250);
       let isSyncing = false;
       let initialCloudSyncDone = false;
 
@@ -1936,6 +2064,30 @@
             Number(loc.lastModifiedAt || 0) >= Number(rem.lastModifiedAt || 0) ? rem[k] : loc[k]
           );
         });
+        // Deep-merge settings so coverDataUrl, logoDataUrl, centerBranding & customFieldsConfig are never wiped out
+        const locS = loc.settings || {};
+        const remS = rem.settings || {};
+        const newerIsLoc = Number(loc.lastModifiedAt || 0) >= Number(rem.lastModifiedAt || 0);
+        const primaryS = newerIsLoc ? locS : remS;
+        const secondaryS = newerIsLoc ? remS : locS;
+        const mergedSettings = Object.assign({}, secondaryS, primaryS);
+        ['logoDataUrl', 'coverDataUrl', 'certHeaderDataUrl', 'bgColor', 'appName', 'appSubtitle', 'telegramBotToken', 'whatsappNumber'].forEach((sk) => {
+          if (!mergedSettings[sk] && secondaryS[sk]) mergedSettings[sk] = secondaryS[sk];
+        });
+        const mergedCB = Object.assign({}, secondaryS.centerBranding || {}, primaryS.centerBranding || {});
+        Object.keys(mergedCB).forEach((cid) => {
+          const pCb = (primaryS.centerBranding && primaryS.centerBranding[cid]) || {};
+          const sCb = (secondaryS.centerBranding && secondaryS.centerBranding[cid]) || {};
+          mergedCB[cid] = Object.assign({}, sCb, pCb);
+          if (!mergedCB[cid].logoDataUrl && sCb.logoDataUrl) mergedCB[cid].logoDataUrl = sCb.logoDataUrl;
+          if (!mergedCB[cid].coverDataUrl && sCb.coverDataUrl) mergedCB[cid].coverDataUrl = sCb.coverDataUrl;
+        });
+        mergedSettings.centerBranding = mergedCB;
+        if (Array.isArray(primaryS.customFieldsConfig) || Array.isArray(secondaryS.customFieldsConfig)) {
+          mergedSettings.customFieldsConfig = mergeArrayById(primaryS.customFieldsConfig || [], secondaryS.customFieldsConfig || []);
+        }
+        merged.settings = mergedSettings;
+
         merged.nextStudentSeq = Math.max(Number(loc.nextStudentSeq || 1003), Number(rem.nextStudentSeq || 1003));
         merged.lastModifiedAt = Math.max(Number(loc.lastModifiedAt || 0), Number(rem.lastModifiedAt || 0), Date.now());
         return normalizeDB(merged);
@@ -2234,11 +2386,20 @@
       function saveDB() {
         db = normalizeDB(db);
         db.lastModifiedAt = Date.now();
+        idbPut('main_db', db);
+        idbPut('snap_' + new Date().toISOString().split('T')[0], db);
         saveAutoSnapshot('حفظ تلقائي', false);
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
         } catch (e) {
-          showToast('تعذر حفظ البيانات في الذاكرة المحلية', true);
+          try {
+            const snaps = JSON.parse(localStorage.getItem(AUTO_SNAP_KEY) || '[]');
+            if (snaps.length > 1) localStorage.setItem(AUTO_SNAP_KEY, JSON.stringify(snaps.slice(0, 1)));
+            else localStorage.removeItem(AUTO_SNAP_KEY);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+          } catch (e2) {
+            showToast('تم الحفظ في قاعدة IndexedDB بالهاتف (الذاكرة السريعة ممتلئة؛ يُنصح بتصدير نسخة احتياطية)', true);
+          }
         }
         if (getFirebaseUrl()) {
           setPendingOfflineSync(true);
@@ -4097,8 +4258,8 @@
                 ${groupItemsByCircle(students, (s) => s.centerId, (s) => s.circleName, (s) => s.fullName).map((g) => `<option value="${escapeHtml(g.key)}">${escapeHtml(g.key)} (${g.items.length})</option>`).join('')}
               </select>
             </div>
-            <div class="table-responsive">
-              <table>
+            <div class="table-responsive pp-table-wrap">
+              <table class="pp-table">
                 <thead><tr><th>الطالب</th><th>المركز / الحلقة</th><th>وسيلة الإرسال</th><th>رقم / معرّف ولي الأمر</th><th>دورية التقرير</th><th>نوع التقرير</th><th>آخر إرسال</th><th>إجراء</th></tr></thead>
                 <tbody>
                   ${groupItemsByCircle(students, (s) => s.centerId, (s) => s.circleName, (s) => s.fullName).map((grp) => `
@@ -4112,29 +4273,29 @@
                     const stuContact = getStudentParentContact(s, stuCh);
                     const phText = stuCh === 'telegram' ? '@username أو 771234567' : (stuCh === 'messenger' ? 'معرّف فيسبوك أو m.me' : 'مثال: 771234567');
                     return `
-                    <tr>
-                      <td><div style="display:flex; align-items:center; gap:8px;">${renderAvatarHtml(s.photoDataUrl, s.fullName, 32)}<div><strong>${escapeHtml(s.fullName)}</strong><br><small>${escapeHtml(s.id)}</small></div></div></td>
-                      <td>${escapeHtml(getCenterName(s.centerId))} — ${escapeHtml(s.circleName)}</td>
-                      <td>
+                    <tr class="pp-row">
+                      <td class="pp-full" data-label="الطالب"><div style="display:flex; align-items:center; gap:8px;">${renderAvatarHtml(s.photoDataUrl, s.fullName, 32)}<div><strong>${escapeHtml(s.fullName)}</strong><br><small style="color:var(--text-muted);">${escapeHtml(s.id)}</small></div></div></td>
+                      <td class="pp-full" data-label="المركز / الحلقة"><span style="font-size:0.84rem; color:var(--emerald); font-weight:700;">${escapeHtml(getCenterName(s.centerId))} — ${escapeHtml(s.circleName)}</span></td>
+                      <td data-label="وسيلة الإرسال">
                         <select class="form-control wa-channel-sel" data-sid="${s.id}" style="min-width:125px;">
                           <option value="whatsapp" ${stuCh === 'whatsapp' ? 'selected' : ''}>واتساب</option>
                           <option value="telegram" ${stuCh === 'telegram' ? 'selected' : ''}>تليجرام</option>
                           <option value="messenger" ${stuCh === 'messenger' ? 'selected' : ''}>ماسنجر فيسبوك</option>
                         </select>
                       </td>
-                      <td>
-                        <div style="display:flex; gap:6px; align-items:center;">
-                          <input type="text" class="form-control wa-phone-inp" data-sid="${s.id}" value="${escapeHtml(stuContact)}" placeholder="${phText}" style="min-width:140px;" />
+                      <td class="pp-full" data-label="رقم / معرّف ولي الأمر">
+                        <div class="pp-phone-row" style="display:flex; gap:6px; align-items:center;">
+                          <input type="text" class="form-control wa-phone-inp" data-sid="${s.id}" value="${escapeHtml(stuContact)}" placeholder="${phText}" style="min-width:155px;" />
                           <button type="button" class="btn btn-outline btn-sm btn-save-wa-phone" data-sid="${s.id}">حفظ</button>
                         </div>
                       </td>
-                      <td>
-                        <select class="form-control wa-period-sel" data-sid="${s.id}" style="min-width:100px;">
+                      <td data-label="دورية التقرير">
+                        <select class="form-control wa-period-sel" data-sid="${s.id}" style="min-width:110px;">
                           ${['يومي', 'أسبوعي', 'شهري', 'ربعي', 'نصفي', 'سنوي'].map((p) => `<option value="${p}" ${p === defaultWaPeriod ? 'selected' : ''}>${p}</option>`).join('')}
                         </select>
                       </td>
-                      <td>
-                        <select class="form-control wa-fmt-sel" data-sid="${s.id}" style="min-width:120px;">
+                      <td data-label="نوع التقرير">
+                        <select class="form-control wa-fmt-sel" data-sid="${s.id}" style="min-width:130px;">
                           <option value="text" ${((db.settings && db.settings.whatsappReportFormat) || 'text') === 'text' ? 'selected' : ''}>رسالة نصية مفصلة</option>
                           <option value="pdf" ${(db.settings && db.settings.whatsappReportFormat) === 'pdf' ? 'selected' : ''}>ملف PDF</option>
                           <option value="excel" ${(db.settings && db.settings.whatsappReportFormat) === 'excel' ? 'selected' : ''}>ملف Excel (.xls)</option>
@@ -4143,8 +4304,8 @@
                           <option value="text_excel" ${(db.settings && db.settings.whatsappReportFormat) === 'text_excel' ? 'selected' : ''}>نص + Excel</option>
                         </select>
                       </td>
-                      <td><small style="color:var(--text-muted);">${escapeHtml(s.lastWhatsappSent || 'لم يرسل بعد')}</small></td>
-                      <td>
+                      <td data-label="آخر إرسال"><small style="color:var(--text-muted);">${escapeHtml(s.lastWhatsappSent || 'لم يرسل بعد')}</small></td>
+                      <td class="pp-full" data-label="إجراء">
                         ${defaultSendMode === 'auto'
                           ? `<span class="badge badge-gold">تلقائي ${escapeHtml(defaultWaTime)}</span>`
                           : `<button type="button" class="btn btn-primary btn-sm btn-send-wa-now" data-sid="${s.id}">إرسال (${escapeHtml(getParentChannelLabel(stuCh))})</button>`}
@@ -12144,12 +12305,7 @@
             const coverFile = document.getElementById('set-app-cover').files[0];
 
             function readAsDataURL(file) {
-              return new Promise((res) => {
-                if (!file) return res(null);
-                const r = new FileReader();
-                r.onload = (ev) => res(ev.target.result);
-                r.readAsDataURL(file);
-              });
+              return compressImageFileToDataURL(file, 1280, 0.78);
             }
 
             Promise.all([readAsDataURL(logoFile), readAsDataURL(coverFile)]).then(([logoRes, coverRes]) => {
@@ -12506,12 +12662,7 @@
             const logoFile = document.getElementById('cb-logo').files[0];
             const coverFile = document.getElementById('cb-cover').files[0];
             function readFile(file) {
-              return new Promise((res) => {
-                if (!file) return res(null);
-                const r = new FileReader();
-                r.onload = (ev) => res(ev.target.result);
-                r.readAsDataURL(file);
-              });
+              return compressImageFileToDataURL(file, 1280, 0.78);
             }
             Promise.all([readFile(logoFile), readFile(coverFile)]).then(([logoRes, coverRes]) => {
               db.settings.centerBranding[cid] = {
