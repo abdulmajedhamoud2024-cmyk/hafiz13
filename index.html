@@ -415,34 +415,7 @@
     .table-responsive table td input.wa-phone-inp { min-width: 155px; }
     .table-responsive table td .btn,
     .table-responsive table th { white-space: nowrap; }
-    @media (max-width: 700px) {
-      .pp-table-wrap { overflow-x: visible !important; }
-      .pp-table, .pp-table tbody { display: block; width: 100%; min-width: 0 !important; }
-      .pp-table thead { display: none; }
-      .pp-table tr.pp-group-hdr {
-        display: block; width: 100%; margin: 12px 0 8px; border-radius: 10px; overflow: hidden;
-      }
-      .pp-table tr.pp-group-hdr td { display: block; width: 100%; box-sizing: border-box; }
-      .pp-table tr.pp-row {
-        display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px;
-        background: #fff; border: 1.5px solid var(--border); border-radius: 14px;
-        padding: 12px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(11,61,46,0.05);
-      }
-      .pp-table tr.pp-row td {
-        display: flex; flex-direction: column; gap: 4px; padding: 0 !important;
-        border: none !important; min-width: 0; width: 100%;
-      }
-      .pp-table tr.pp-row td::before {
-        content: attr(data-label);
-        font-size: 0.74rem; font-weight: 800; color: var(--text-muted);
-      }
-      .pp-table tr.pp-row td.pp-full { grid-column: 1 / -1; }
-      .pp-table tr.pp-row td.pp-full::before { display: none; }
-      .pp-table tr.pp-row td .form-control { width: 100% !important; min-width: 0 !important; font-size: 0.9rem; }
-      .pp-table tr.pp-row td .pp-phone-row { display: flex; gap: 6px; width: 100%; align-items: center; }
-      .pp-table tr.pp-row td .pp-phone-row input { flex: 1; min-width: 0 !important; }
-      .pp-table tr.pp-row td .btn-send-wa-now { width: 100%; }
-    }
+
     @media (max-width: 600px) {
       .grid-4, .grid-3, .grid-2, .perm-grid { grid-template-columns: 1fr !important; }
       .grid-4 > *, .grid-3 > *, .grid-2 > * { grid-column: auto / span 1 !important; min-width: 0 !important; }
@@ -1029,7 +1002,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.74';
+      const APP_VERSION = '4.75';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -3876,9 +3849,13 @@
           date: reportData ? reportData.dateTimeDetailed : '',
           creator: reportData ? (reportData.creatorName + ' (' + reportData.creatorRole + ')') : ''
         });
-        if (serverStatus && serverStatus.serverMode) {
+        const tgTokLocal = ((db.settings && db.settings.telegramBotToken) || localStorage.getItem('rafiq_tg_bot_token') || '').trim();
+        const serverSupportsChannel = !!(serverStatus && serverStatus.serverMode && (
+          (ch === 'telegram' && (serverStatus.tgConfigured || tgTokLocal)) ||
+          (ch === 'whatsapp' && serverStatus.waConfigured)
+        ));
+        if (serverSupportsChannel) {
           try {
-            const tgTokLocal = ((db.settings && db.settings.telegramBotToken) || localStorage.getItem('rafiq_tg_bot_token') || '').trim();
             const srvRes = await fetchWithTimeout('/api/send-report', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -3888,7 +3865,7 @@
                 message: msg,
                 telegramToken: tgTokLocal
               })
-            }, 20000);
+            }, 7000);
             const srvData = await srvRes.json().catch(() => ({}));
             if (srvRes.ok && srvData.ok) { lastParentSendError = ''; return { ok: true }; }
             if (srvData && srvData.error) lastParentSendError = srvData.error;
@@ -3900,7 +3877,7 @@
               method: 'POST',
               headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
               body: payloadStr
-            }, 20000);
+            }, 7000);
             if (res.ok) { lastParentSendError = ''; return { ok: true }; }
             let errBody = '';
             try { errBody = await res.text(); } catch (e) {}
@@ -4059,7 +4036,11 @@
 
         const isTgPhone = (channel === 'telegram' && isYemeniPhoneInput(target));
         const hookUrl = (db.settings && db.settings.whatsappWebhookUrl || '').trim();
-        const canServerSend = !!(serverStatus && serverStatus.serverMode);
+        const tgTokLocal2 = ((db.settings && db.settings.telegramBotToken) || localStorage.getItem('rafiq_tg_bot_token') || '').trim();
+        const canServerSend = !!(serverStatus && serverStatus.serverMode && (
+          (channel === 'telegram' && (serverStatus.tgConfigured || tgTokLocal2)) ||
+          (channel === 'whatsapp' && serverStatus.waConfigured)
+        ));
 
         if ((hookUrl || canServerSend) && !isTgPhone) {
           const hookRes = await sendViaWhatsAppWebhook(target, msg, reportData, shareUrl, channel);
@@ -4411,13 +4392,27 @@
           });
         }
         if (!isParentUser && waEnabled) {
-          el.querySelectorAll('.wa-channel-sel').forEach((sel) => sel.addEventListener('change', function () {
+          el.querySelectorAll('.wa-channel-sel').forEach((sel) => sel.addEventListener('change', function (ev) {
+            if (ev) ev.stopPropagation();
             const sid = this.getAttribute('data-sid');
             const stu = db.students.find((x) => x.id === sid);
             if (!stu) return;
-            stu.parentChannel = this.value;
+            const ch = this.value;
+            stu.parentChannel = ch;
             saveDB();
-            renderParentPortal(el);
+            const row = this.closest('tr');
+            if (row) {
+              const inp = row.querySelector('.wa-phone-inp[data-sid="' + sid + '"]');
+              if (inp) {
+                inp.value = getStudentParentContact(stu, ch);
+                inp.placeholder = ch === 'telegram' ? '@username أو 771234567' : (ch === 'messenger' ? 'معرّف فيسبوك أو m.me' : 'مثال: 771234567');
+              }
+              const sendBtn = row.querySelector('.btn-send-wa-now[data-sid="' + sid + '"]');
+              if (sendBtn) {
+                sendBtn.textContent = 'إرسال (' + getParentChannelLabel(ch) + ')';
+              }
+            }
+            showToast('تم تغيير وسيلة الإرسال إلى ' + getParentChannelLabel(ch));
           }));
 
           el.querySelectorAll('.btn-save-wa-phone').forEach((btn) => btn.addEventListener('click', function () {
@@ -4452,11 +4447,12 @@
             this.disabled = true;
             this.textContent = 'جاري الإرسال...';
             const ok = await openWhatsAppReportForStudent(stu, perSel ? perSel.value : defaultWaPeriod, fmtSel ? fmtSel.value : undefined, false, ch);
+            this.disabled = false;
+            this.textContent = 'إرسال (' + getParentChannelLabel(ch) + ')';
             if (ok) {
-              renderParentPortal(el);
-            } else {
-              this.disabled = false;
-              this.textContent = origText;
+              const row = this.closest('tr');
+              const lastCell = row ? row.querySelector('td[data-label="آخر إرسال"] small') : null;
+              if (lastCell) lastCell.textContent = stu.lastWhatsappSent || 'الآن';
             }
           }));
 
