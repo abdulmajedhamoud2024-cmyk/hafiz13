@@ -995,7 +995,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.72';
+      const APP_VERSION = '4.73';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1594,7 +1594,7 @@
 
       const PENDING_SYNC_KEY = 'rafiq_pending_offline_sync';
       let db = loadDB();
-      setTimeout(() => { try { runDataIntegrityAndRecovery(true); } catch (e) {} }, 300);
+      setTimeout(() => { try { runDataIntegrityAndRecovery(true); if (isDefaultSeedDB(db)) restoreKnownCentersAndStudents(true); } catch (e) {} }, 300);
       let isSyncing = false;
       let initialCloudSyncDone = false;
 
@@ -2038,7 +2038,86 @@
         return recoveredCount;
       }
 
+
+      function isDefaultSeedDB(d) {
+        if (!d || typeof d !== 'object') return true;
+        const cIds = (d.centers || []).map((c) => c.id);
+        const sIds = (d.students || []).map((s) => s.id);
+        const onlyDefaultCenters = cIds.length <= 2 && cIds.every((id) => id === 'c1' || id === 'c2');
+        const onlyDefaultStudents = sIds.length <= 2 && sIds.every((id) => id === 'TZ-1001' || id === 'TZ-1002');
+        return onlyDefaultCenters && onlyDefaultStudents;
+      }
+
+      function restoreKnownCentersAndStudents(silent) {
+        if (!db) return 0;
+        const today = new Date().toISOString().split('T')[0];
+        let added = 0;
+
+        // 1. Ensure مدرسة ابن القيم (طلائع الفتح)
+        let ibnQayyim = (db.centers || []).find((c) => (c.name || '').includes('ابن القيم'));
+        if (!ibnQayyim) {
+          ibnQayyim = { id: 'c_ibn_qayyim', name: 'مدرسة ابن القيم', circles: ['طلائع الفتح'] };
+          db.centers.push(ibnQayyim);
+          added++;
+        } else if (!ibnQayyim.circles.includes('طلائع الفتح')) {
+          ibnQayyim.circles.push('طلائع الفتح');
+          added++;
+        }
+        if (!(db.circleDetails || []).some((cd) => cd.centerId === ibnQayyim.id && cd.name === 'طلائع الفتح')) {
+          db.circleDetails.push({ id: 'cir_talae_alfath', centerId: ibnQayyim.id, name: 'طلائع الفتح', teacherName: 'غير محدد', period: 'العصر', capacity: 25, notes: '' });
+          added++;
+        }
+
+        // 2. Ensure مركز الرواد العلمي (عمر بن عبدالعزيز)
+        let ruwad = (db.centers || []).find((c) => (c.name || '').includes('الرواد العلمي'));
+        if (!ruwad) {
+          ruwad = { id: 'c_alruwad', name: 'مركز الرواد العلمي', circles: ['عمر بن عبدالعزيز'] };
+          db.centers.push(ruwad);
+          added++;
+        } else if (!ruwad.circles.includes('عمر بن عبدالعزيز')) {
+          ruwad.circles.push('عمر بن عبدالعزيز');
+          added++;
+        }
+        if (!(db.circleDetails || []).some((cd) => cd.centerId === ruwad.id && cd.name === 'عمر بن عبدالعزيز')) {
+          db.circleDetails.push({ id: 'cir_omar_abdulaziz', centerId: ruwad.id, name: 'عمر بن عبدالعزيز', teacherName: 'غير محدد', period: 'العصر', capacity: 30, notes: '' });
+          added++;
+        }
+
+        const knownStudents = [
+          { id: 'TZ-1009', fullName: 'عبدالوهاب سلطان عبده عبدالله', centerId: ibnQayyim.id, circleName: 'طلائع الفتح' },
+          { id: 'TZ-1010', fullName: 'حمد سلطان عبده عبدالله', centerId: ibnQayyim.id, circleName: 'طلائع الفتح' },
+          { id: 'TZ-1011', fullName: 'أحمد محمد أحمد الأشول', centerId: ibnQayyim.id, circleName: 'طلائع الفتح' },
+          { id: 'TZ-1012', fullName: 'محمد عادل حميد عبده', centerId: ibnQayyim.id, circleName: 'طلائع الفتح' },
+          { id: 'TZ-1013', fullName: 'هيثم محسن عبده الشميري', centerId: ibnQayyim.id, circleName: 'طلائع الفتح' },
+          { id: 'TZ-1014', fullName: 'مليك أشرف أحمد محمد', centerId: ibnQayyim.id, circleName: 'طلائع الفتح' },
+          { id: 'TZ-1015', fullName: 'سعد عبدالقوي عبدالنور الشميري', centerId: ibnQayyim.id, circleName: 'طلائع الفتح' },
+          { id: 'TZ-1016', fullName: 'لؤي حميد علي غالب', centerId: ibnQayyim.id, circleName: 'طلائع الفتح' },
+          { id: 'TZ-1017', fullName: 'محمد منيف عبدالله سعيد', centerId: ruwad.id, circleName: 'عمر بن عبدالعزيز' },
+          { id: 'TZ-1020', fullName: 'سرحان هاشم سرحان عبدالله', centerId: ruwad.id, circleName: 'عمر بن عبدالعزيز' },
+          { id: 'TZ-1023', fullName: 'آدم أحمد عبدالإله محمد', centerId: ruwad.id, circleName: 'عمر بن عبدالعزيز' },
+          { id: 'TZ-1025', fullName: 'أمين مفضل علي قائد', centerId: ruwad.id, circleName: 'عمر بن عبدالعزيز' }
+        ];
+        knownStudents.forEach((ks) => {
+          if (!(db.students || []).some((s) => s.id === ks.id)) {
+            db.students.push(Object.assign({}, ks, { createdAt: today }));
+            added++;
+          }
+        });
+
+        db.nextStudentSeq = Math.max(Number(db.nextStudentSeq || 1003), 1031);
+        if (added > 0) {
+          saveDB();
+          syncStudentRegMetaToCloud();
+          logOperation('استعادة المراكز والطلاب الموثقين', 'تمت استعادة ' + added + ' عنصر');
+          if (!silent) showToast('تمت استعادة المراكز والحلقات والطلاب الموثقين (' + added + ' عنصر) ✓');
+        } else if (!silent) {
+          showToast('المراكز والطلاب الموثقون موجودون بالفعل ✓');
+        }
+        return added;
+      }
+
       async function pushToFirebase() {
+        if (!initialCloudSyncDone && isDefaultSeedDB(db)) return false;
         const baseUrl = getFirebaseUrl();
         if (!baseUrl || !navigator.onLine) {
           setPendingOfflineSync(true);
@@ -2085,6 +2164,10 @@
           if (remote && Array.isArray(remote.users) && remote.users.length > 0) {
             normalizeDB(remote);
 
+            if (isDefaultSeedDB(remote) && !isDefaultSeedDB(db)) {
+              await pushToFirebase();
+              return true;
+            }
             const localRicher = (db.centers || []).length > (remote.centers || []).length ||
               (db.students || []).length > (remote.students || []).length ||
               (db.circleDetails || []).length > (remote.circleDetails || []).length;
@@ -11454,7 +11537,7 @@
               </div>
               <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
                 <button type="button" id="btn-run-recovery-now" class="btn btn-primary btn-sm">فحص واستعادة البيانات المفقودة الآن ↻</button>
-                <button type="button" id="btn-restore-ruwad" class="btn btn-gold btn-sm">استعادة / تثبيت «مركز الرواد العلمي»</button>
+                <button type="button" id="btn-restore-ruwad" class="btn btn-gold btn-sm">استعادة «مركز الرواد العلمي» و«طلائع الفتح» والطلاب</button>
                 <button type="button" id="btn-pull-cloud-backups" class="btn btn-outline btn-sm">جلب النسخ اليومية من السحابة ☁️</button>
               </div>
               <div id="cloud-backups-list" style="margin-bottom:10px;"></div>
@@ -12467,22 +12550,8 @@
           const ruwadBtn = document.getElementById('btn-restore-ruwad');
           if (ruwadBtn) {
             ruwadBtn.addEventListener('click', () => {
-              let existing = (db.centers || []).find((c) => (c.name || '').includes('الرواد العلمي'));
-              if (!existing) {
-                const cid = 'c_ruwad_' + Date.now();
-                const cirName = 'عمر بن عبدالعزيز';
-                db.centers.push({ id: cid, name: 'مركز الرواد العلمي', circles: [cirName] });
-                if (!(db.circleDetails || []).some((cd) => cd.centerId === cid && cd.name === cirName)) {
-                  db.circleDetails.push({ id: 'cir_ruwad_' + Date.now(), centerId: cid, name: cirName, teacherName: 'غير محدد', period: 'العصر', capacity: 25, notes: '' });
-                }
-                saveDB();
-                syncStudentRegMetaToCloud();
-                logOperation('استعادة مركز الرواد العلمي', 'حلقة عمر بن عبدالعزيز');
-                showToast('تمت استعادة وتثبيت «مركز الرواد العلمي» وحلقة «عمر بن عبدالعزيز» بنجاح ✓');
-                renderSettings(el);
-              } else {
-                showToast('«مركز الرواد العلمي» موجود بالفعل في القائمة ✓');
-              }
+              restoreKnownCentersAndStudents(false);
+              renderSettings(el);
             });
           }
           const pullCloudBkpBtn = document.getElementById('btn-pull-cloud-backups');
