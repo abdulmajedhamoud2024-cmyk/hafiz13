@@ -721,6 +721,7 @@
       ];
       const REVERSE_SURAHS = [...SURAHS].reverse();
       function getSurahById(id) { return SURAHS[Number(id) - 1] || null; }
+      function getSurahName(id) { const s = getSurahById(id); return s ? s[1] : String(id || ''); }
       function surahOptionsHtml(selectedId) {
         const sel = Number(selectedId) || 114;
         return REVERSE_SURAHS.map((s) => `<option value="${s[0]}" ${s[0] === sel ? 'selected' : ''}>${s[0]}. سورة ${s[1]} (${s[2]} آية)</option>`).join('');
@@ -990,7 +991,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.66';
+      const APP_VERSION = '4.67';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1286,9 +1287,34 @@
         }
       }
 
+      function readRegFilesAsAttachments(fileList) {
+        const files = Array.from(fileList || []);
+        return Promise.all(files.map(async (file) => {
+          if (!file) return null;
+          if (file.type && file.type.startsWith('image/')) {
+            try {
+              const dataUrl = await compressImageFile(file, 960, 0.82);
+              return { name: file.name || 'image.jpg', type: 'image/jpeg', dataUrl };
+            } catch (e) {}
+          }
+          return new Promise((resolve) => {
+            if (file.size > 2 * 1024 * 1024) {
+              resolve(null);
+              return;
+            }
+            const reader = new FileReader();
+            reader.onload = () => resolve({ name: file.name || 'file', type: file.type || 'application/octet-stream', dataUrl: String(reader.result || '') });
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(file);
+          });
+        })).then((arr) => arr.filter(Boolean));
+      }
+
       async function checkPublicStudentRegView() {
         const params = new URLSearchParams(location.search);
-        if (!params.get('student_reg')) return false;
+        const regParam = params.get('student_reg');
+        if (!regParam) return false;
+        const targetCenterId = params.get('center_id') || (regParam !== '1' ? regParam : '');
         const baseUrl = getFirebaseUrl();
         let meta = null;
         if (baseUrl && navigator.onLine) {
@@ -1328,11 +1354,14 @@
         }
 
         const centersList = Array.isArray(meta.centers) ? meta.centers : [];
+        const lockedCenter = targetCenterId ? (centersList.find((c) => c.id === targetCenterId) || { id: targetCenterId, name: 'المركز المحدد' }) : null;
         let uploadedPhotoDataUrl = '';
+        let uploadedAttachments = [];
+
         wrap.innerHTML = `
           <div style="text-align:center; border-bottom:2px solid #0B3D2E; padding-bottom:12px; margin-bottom:16px;">
             <h2 style="color:#0B3D2E; margin:0 0 4px;">${escapeHtml(meta.appName || 'رفيق الحافظ V4')}</h2>
-            <div style="font-size:0.92rem; color:#B68A1E; font-weight:800;">استمارة التسجيل الإلكتروني للطلاب الجدد</div>
+            <div style="font-size:0.95rem; color:#B68A1E; font-weight:800;">استمارة التسجيل الإلكتروني للطلاب الجدد${lockedCenter ? (' — ' + escapeHtml(lockedCenter.name)) : ''}</div>
             <div style="font-size:0.82rem; color:#556660; margin-top:4px;">يرجى تعبئة جميع البيانات بدقة؛ ستتم مراجعة الطلب من الإدارة وإضافتكم للحلقة المناسبة</div>
           </div>
           <form id="pub-stu-reg-form">
@@ -1341,19 +1370,27 @@
               <div class="form-group"><label class="form-label">العمر / تاريخ الميلاد *</label><input type="text" id="psreg-age" class="form-control" required placeholder="مثال: 12 سنة أو 2014" /></div>
               <div class="form-group"><label class="form-label">رقم هاتف / واتساب ولي الأمر *</label><input type="tel" id="psreg-phone" class="form-control" required placeholder="مثال: 771234567" /></div>
               <div class="form-group"><label class="form-label">العنوان / الحي</label><input type="text" id="psreg-addr" class="form-control" placeholder="تعز - المنطقة / الحي" /></div>
+              ${lockedCenter ? '' : `
               <div class="form-group">
                 <label class="form-label">المركز المفضل (اختياري)</label>
                 <select id="psreg-center" class="form-control">
                   <option value="">تحديده من قبل الإدارة</option>
                   ${centersList.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}
                 </select>
-              </div>
+              </div>`}
               <div class="form-group"><label class="form-label">مقدار الحفظ السابق</label><input type="text" id="psreg-prev" class="form-control" placeholder="مثال: جزء عمّ / مبتدئ / 5 أجزاء" /></div>
             </div>
-            <div class="form-group">
-              <label class="form-label">صورة شخصية للطالب (اختياري)</label>
-              <input type="file" id="psreg-photo" class="form-control" accept="image/*" />
-              <div id="psreg-photo-prev" style="margin-top:8px;"></div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label class="form-label">صورة شخصية للطالب (اختياري)</label>
+                <input type="file" id="psreg-photo" class="form-control" accept="image/*" />
+                <div id="psreg-photo-prev" style="margin-top:8px;"></div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">رفع ملف أو مرفق (صورة، PDF، مستند — يدعم أكثر من ملف)</label>
+                <input type="file" id="psreg-files" class="form-control" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" multiple />
+                <div id="psreg-files-prev" style="margin-top:8px; font-size:0.82rem; color:#556660;"></div>
+              </div>
             </div>
             <div class="form-group"><label class="form-label">ملاحظات إضافية</label><textarea id="psreg-notes" class="form-control" rows="2" placeholder="أي تفاصيل عن الوقت المناسب أو المستوى..."></textarea></div>
             <button type="submit" id="psreg-submit" class="btn btn-primary" style="width:100%;">إرسال طلب التسجيل الإلكتروني</button>
@@ -1376,6 +1413,17 @@
           });
         }
 
+        const filesInp = document.getElementById('psreg-files');
+        const filesPrev = document.getElementById('psreg-files-prev');
+        if (filesInp) {
+          filesInp.addEventListener('change', async function () {
+            uploadedAttachments = await readRegFilesAsAttachments(this.files);
+            filesPrev.innerHTML = uploadedAttachments.length
+              ? ('تم إرفاق ' + uploadedAttachments.length + ' ملف: ' + uploadedAttachments.map((a) => escapeHtml(a.name)).join('، '))
+              : '';
+          });
+        }
+
         document.getElementById('pub-stu-reg-form').addEventListener('submit', async function (e) {
           e.preventDefault();
           const fullName = sanitizeCleanText(document.getElementById('psreg-name').value.trim());
@@ -1386,7 +1434,8 @@
           const phone = sanitizeCleanText(document.getElementById('psreg-phone').value.trim());
           const age = sanitizeCleanText(document.getElementById('psreg-age').value.trim());
           const address = sanitizeCleanText(document.getElementById('psreg-addr').value.trim());
-          const centerId = document.getElementById('psreg-center').value || '';
+          const centerSel = document.getElementById('psreg-center');
+          const centerId = lockedCenter ? lockedCenter.id : (centerSel ? (centerSel.value || '') : '');
           const prevMem = sanitizeCleanText(document.getElementById('psreg-prev').value.trim());
           const notes = sanitizeCleanText(document.getElementById('psreg-notes').value.trim());
 
@@ -1406,11 +1455,12 @@
             circleName: '',
             prevMem: prevMem || 'مبتدئ',
             photoDataUrl: uploadedPhotoDataUrl || '',
+            attachments: uploadedAttachments,
             status: 'قيد المراجعة',
             source: 'public_link',
             notes,
             createdAt: today,
-            createdBy: 'التسجيل الإلكتروني العام'
+            createdBy: lockedCenter ? ('رابط مركز: ' + lockedCenter.name) : 'التسجيل الإلكتروني العام'
           };
 
           let ok = false;
@@ -1425,7 +1475,6 @@
             } catch (err) {}
           }
           if (!ok) {
-            // Fallback local save if same origin offline
             try {
               if (!Array.isArray(db.registrations)) db.registrations = [];
               db.registrations.push(regObj);
@@ -4162,6 +4211,7 @@
                         <td><span class="badge badge-emerald">${stuCount} طالب</span></td>
                         <td>${c.circles.map((cir) => escapeHtml(cir)).join('، ') || '-'}</td>
                         <td class="no-print" style="display:flex; gap:6px; flex-wrap:wrap;">
+                          <button type="button" class="btn btn-gold btn-sm btn-copy-ctr-reg" data-cid="${c.id}">نسخ رابط التسجيل</button>
                           <button type="button" class="btn btn-outline btn-sm btn-edit-ctr" data-cid="${c.id}">تعديل</button>
                           <button type="button" class="btn btn-danger btn-sm btn-del-ctr" data-cid="${c.id}">حذف</button>
                         </td>
@@ -4185,10 +4235,21 @@
             db.circleDetails.push({ id: 'cir_' + cid + '_' + idx, centerId: cid, name: cirName, teacherName: 'غير محدد', period: 'العصر', capacity: 20, notes: '' });
           });
           saveDB();
+          syncStudentRegMetaToCloud();
           logOperation('إضافة مركز', name);
           showToast('تمت إضافة المركز بنجاح');
           renderCenters(el);
         });
+
+        el.querySelectorAll('.btn-copy-ctr-reg').forEach((b) => b.addEventListener('click', function () {
+          const cid = this.getAttribute('data-cid');
+          if (!location.protocol.startsWith('http')) return showToast('الرابط العام يتطلب تشغيل التطبيق على https', true);
+          const cleanBase = location.href.split('?')[0].split('#')[0];
+          const url = cleanBase + '?student_reg=1&center_id=' + encodeURIComponent(cid);
+          syncStudentRegMetaToCloud();
+          try { navigator.clipboard.writeText(url); } catch (e) {}
+          showToast('تم نسخ رابط التسجيل الخاص بالمركز ✓');
+        }));
 
         el.querySelectorAll('.btn-edit-ctr').forEach((b) => b.addEventListener('click', function () {
           const cid = this.getAttribute('data-cid');
@@ -4609,7 +4670,11 @@
         const linkCfg = (db.settings && db.settings.studentRegLink) ? db.settings.studentRegLink : { mode: 'active', pauseUntil: '', pauseMessage: '' };
         const linkEval = evaluateLinkStatus(linkCfg);
         const cleanBase = location.href.split('?')[0].split('#')[0];
-        const publicStuRegUrl = location.protocol.startsWith('http') ? (cleanBase + '?student_reg=1') : '';
+        const isGMReg = currentUser.role === 'general_manager' || isGlobalScopeUser();
+        const defaultCenterRegId = (!isGMReg && currentUser.centerId) ? currentUser.centerId : '';
+        const publicStuRegUrl = location.protocol.startsWith('http')
+          ? (cleanBase + '?student_reg=1' + (defaultCenterRegId ? ('&center_id=' + encodeURIComponent(defaultCenterRegId)) : ''))
+          : '';
 
         el.innerHTML = `
           <div class="card no-print" style="border-right:4px solid var(--gold);">
@@ -4625,8 +4690,20 @@
               </div>
             </div>
             <div class="form-group" style="margin-bottom:10px;">
+              <label class="form-label" style="font-size:0.82rem;">${isGMReg ? 'الرابط العام للمدير العام (يظهر فيه اختيار المركز للطالب):' : 'رابط التسجيل الخاص بالمركز (مرتبط تلقائياً بالمركز):'}</label>
               <input type="text" class="form-control" readonly value="${escapeHtml(publicStuRegUrl || 'ارفع التطبيق على رابط https ليظهر الرابط العام')}" style="font-size:0.82rem;" />
             </div>
+            ${isGMReg && db.centers.length ? `
+            <div style="background:#fff; border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:10px;">
+              <div style="font-size:0.84rem; font-weight:700; color:var(--emerald); margin-bottom:6px;">روابط التسجيل الخاصة بكل مركز (لا يظهر فيها حقل اختيار المركز):</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <select id="reg-ctr-link-sel" class="form-control" style="flex:1; min-width:200px;">
+                  ${db.centers.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+                </select>
+                <button type="button" id="reg-copy-ctr-link" class="btn btn-gold btn-sm">نسخ رابط المركز المحدد</button>
+              </div>
+              <input type="text" id="reg-ctr-link-url" class="form-control" readonly style="font-size:0.8rem; margin-top:8px;" />
+            </div>` : ''}
             <div style="background:#f8faf8; border:1px solid var(--border); border-radius:10px; padding:12px;">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
                 <strong>حالة رابط التسجيل الإلكتروني:</strong>
@@ -4681,7 +4758,10 @@
                   </select>
                 </div>
               </div>
-              <div class="form-group"><label class="form-label">ملاحظات شؤون التسجيل</label><input type="text" id="reg-notes" class="form-control" /></div>
+              <div class="grid-2">
+                <div class="form-group"><label class="form-label">رفع ملف أو مرفق (صورة، PDF، مستند — يدعم أكثر من ملف)</label><input type="file" id="reg-files" class="form-control" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" multiple /></div>
+                <div class="form-group"><label class="form-label">ملاحظات شؤون التسجيل</label><input type="text" id="reg-notes" class="form-control" /></div>
+              </div>
               <button type="submit" class="btn btn-primary">اعتماد وحفظ ملف التسجيل</button>
             </form>
           </div>
@@ -4713,6 +4793,7 @@
                         <span class="badge ${r.status === 'مقبول ومقيد' ? 'badge-success' : (r.status === 'مرفوض' ? 'badge-danger' : 'badge-warning')}">${escapeHtml(r.status)}</span>
                       </td>
                       <td class="no-print" style="display:flex; gap:6px; flex-wrap:wrap;">
+                        ${(Array.isArray(r.attachments) && r.attachments.length) ? `<button type="button" class="btn btn-outline btn-sm btn-view-reg-atts" data-rid="${r.id}">المرفقات (${r.attachments.length})</button>` : ''}
                         ${r.status !== 'مقبول ومقيد' ? `<button type="button" class="btn btn-primary btn-sm btn-approve-reg" data-rid="${r.id}">قبول وإضافة لحلقة</button>` : ''}
                         ${r.status !== 'مرفوض' && r.status !== 'مقبول ومقيد' ? `<button type="button" class="btn btn-outline btn-sm btn-reject-reg" data-rid="${r.id}" style="color:var(--danger);">رفض</button>` : ''}
                         <button type="button" class="btn btn-outline btn-sm btn-transfer-reg" data-rid="${r.id}">نقل</button>
@@ -4798,6 +4879,24 @@
             renderRegistration(el);
           });
         }
+        const ctrLinkSel = document.getElementById('reg-ctr-link-sel');
+        const ctrLinkUrlInp = document.getElementById('reg-ctr-link-url');
+        function updateCtrLinkPreview() {
+          if (!ctrLinkSel || !ctrLinkUrlInp) return;
+          ctrLinkUrlInp.value = location.protocol.startsWith('http')
+            ? (cleanBase + '?student_reg=1&center_id=' + encodeURIComponent(ctrLinkSel.value))
+            : 'ارفع التطبيق على رابط https ليظهر الرابط';
+        }
+        if (ctrLinkSel) {
+          ctrLinkSel.addEventListener('change', updateCtrLinkPreview);
+          updateCtrLinkPreview();
+          document.getElementById('reg-copy-ctr-link').addEventListener('click', () => {
+            if (!location.protocol.startsWith('http')) return showToast('الرابط العام يتطلب تشغيل التطبيق على https', true);
+            syncStudentRegMetaToCloud();
+            try { navigator.clipboard.writeText(ctrLinkUrlInp.value); } catch (e) {}
+            showToast('تم نسخ رابط التسجيل الخاص بالمركز ✓');
+          });
+        }
         document.getElementById('reg-copy-pub-url').addEventListener('click', () => {
           if (!publicStuRegUrl) return showToast('الرابط العام يتطلب تشغيل التطبيق على https', true);
           syncStudentRegMetaToCloud();
@@ -4824,7 +4923,7 @@
 
         document.getElementById('btn-print-reg').addEventListener('click', () => window.print());
 
-        document.getElementById('reg-form').addEventListener('submit', function (e) {
+        document.getElementById('reg-form').addEventListener('submit', async function (e) {
           e.preventDefault();
           const fullName = document.getElementById('reg-name').value.trim();
           if (fullName.split(/\s+/).filter(Boolean).length < 4) {
@@ -4842,6 +4941,10 @@
             db.students.push({ id: studentId, fullName, phone: document.getElementById('reg-phone').value.trim(), centerId, circleName, createdAt: today });
           }
 
+          const adminFilesInp = document.getElementById('reg-files');
+          const adminAtts = (adminFilesInp && adminFilesInp.files && adminFilesInp.files.length)
+            ? await readRegFilesAsAttachments(adminFilesInp.files)
+            : [];
           db.registrations.push({
             id: 'reg_' + Date.now(),
             studentId,
@@ -4852,6 +4955,7 @@
             centerId,
             circleName,
             prevMem: document.getElementById('reg-prev').value.trim(),
+            attachments: adminAtts,
             status,
             source: 'admin',
             notes: document.getElementById('reg-notes').value.trim(),
@@ -4863,6 +4967,35 @@
           showToast('تم حفظ ملف التسجيل بنجاح');
           renderRegistration(el);
         });
+
+        el.querySelectorAll('.btn-view-reg-atts').forEach((b) => b.addEventListener('click', function () {
+          const r = db.registrations.find((x) => x.id === this.getAttribute('data-rid'));
+          if (!r || !Array.isArray(r.attachments)) return;
+          openModal(`
+            <h3 style="color:var(--emerald); margin-bottom:10px;">مرفقات الطالب: ${escapeHtml(r.fullName)}</h3>
+            <div style="max-height:60vh; overflow-y:auto; display:flex; flex-direction:column; gap:10px; margin-bottom:12px;">
+              ${r.attachments.map((a, idx) => {
+                const isImg = (a.type || '').startsWith('image/') || (a.dataUrl || '').startsWith('data:image/');
+                const isPdf = (a.type || '') === 'application/pdf' || (a.name || '').toLowerCase().endsWith('.pdf') || (a.dataUrl || '').startsWith('data:application/pdf');
+                return `
+                  <div style="border:1px solid var(--border); border-radius:10px; padding:10px; background:#f8faf8;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                      <strong style="font-size:0.86rem;">${idx + 1}. ${escapeHtml(a.name)}</strong>
+                      <button type="button" class="btn btn-outline btn-sm reg-att-dl" data-idx="${idx}">تنزيل</button>
+                    </div>
+                    ${isImg ? `<img src="${a.dataUrl}" style="max-width:100%; max-height:260px; display:block; margin:0 auto; border-radius:8px;" />` : (isPdf ? `<iframe src="${a.dataUrl}" style="width:100%; height:240px; border:1px solid var(--border); border-radius:8px;"></iframe>` : `<small style="color:var(--text-muted);">ملف مرفق — اضغط «تنزيل» لفتحه.</small>`)}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+            <button type="button" id="reg-att-close" class="btn btn-outline" style="width:100%;">إغلاق</button>
+          `);
+          document.getElementById('reg-att-close').addEventListener('click', closeModal);
+          document.querySelectorAll('.reg-att-dl').forEach((dlBtn) => dlBtn.addEventListener('click', function () {
+            const att = r.attachments[Number(this.getAttribute('data-idx'))];
+            if (att) downloadDataUrlFile(att.dataUrl, (r.fullName ? r.fullName + '_' : '') + att.name);
+          }));
+        }));
 
         el.querySelectorAll('.btn-approve-reg').forEach((b) => b.addEventListener('click', function () {
           const r = db.registrations.find((x) => x.id === this.getAttribute('data-rid'));
@@ -6145,7 +6278,8 @@
             const rowKey = r._kind + '_' + r.id;
             const isChecked = selectedIds.has(rowKey);
             const kindBadge = r._kind === 'حفظ جديد' ? 'badge-success' : (r._kind === 'مراجعة' ? 'badge-gold' : 'badge-warning');
-            const surahRange = `سورة ${escapeHtml(getSurahName(r.surahId))} (من آية ${r.fromAyah || 1} إلى آية ${r.toAyah || 1})`;
+            const surahLabel = (typeof formatSurahRangeText === 'function' && (r.fromSurahId || r.toSurahId)) ? formatSurahRangeText(r) : ('سورة ' + getSurahName(r.surahId));
+            const surahRange = `${escapeHtml(surahLabel)} (من آية ${r.fromAyah || 1} إلى آية ${r.toAyah || 1})`;
             return `
               <tr class="${isChecked ? '' : 'ma-row-unchecked'}">
                 <td class="no-print"><input type="checkbox" class="ma-row-chk" data-rkey="${escapeHtml(rowKey)}" ${isChecked ? 'checked' : ''} /></td>
