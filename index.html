@@ -1002,7 +1002,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.79';
+      const APP_VERSION = '4.80';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -5103,6 +5103,47 @@
                       <option value="غير نشط">غير نشط</option>
                     </select>
                   </div>
+                  <div class="form-group">
+                    <label class="form-label">صفة المعلم (أساسي / متطوع)</label>
+                    <select id="tc-tch-type" class="form-control">
+                      <option value="أساسي">أساسي</option>
+                      <option value="متطوع">متطوع</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">التخصص العلمي</label>
+                    <input type="text" id="tc-tch-spec" class="form-control" placeholder="مثال: شريعة / دراسات إسلامية" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">نوع الهوية</label>
+                    <select id="tc-tch-id-type" class="form-control">
+                      <option value="بطاقة شخصية">بطاقة شخصية</option>
+                      <option value="جواز سفر">جواز سفر</option>
+                      <option value="بطاقة عائلية">بطاقة عائلية</option>
+                      <option value="رخصة قيادة">رخصة قيادة</option>
+                      <option value="أخرى">أخرى</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">رقم الهوية</label>
+                    <input type="text" id="tc-tch-id-num" class="form-control" placeholder="رقم البطاقة أو الجواز" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">عدد أفراد أسرته</label>
+                    <input type="number" id="tc-tch-family" class="form-control" min="0" placeholder="مثال: 5" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">المحافظة</label>
+                    <input type="text" id="tc-tch-gov" class="form-control" value="تعز" placeholder="مثال: تعز" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">المديرية</label>
+                    <input type="text" id="tc-tch-dir" class="form-control" placeholder="مثال: القاهرة / المظفر / صالة" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">عنوان السكن</label>
+                    <input type="text" id="tc-tch-address" class="form-control" placeholder="الحي / الشارع / القرية" />
+                  </div>
                   <div class="form-group" style="grid-column: span 2;">
                     <label class="form-label">صورة شخصية للمعلم (اختياري)</label>
                     <input type="file" id="tc-tch-photo" class="form-control" accept="image/*" />
@@ -5244,6 +5285,14 @@
                 phone: document.getElementById('tc-tch-phone').value.trim(),
                 qualification: document.getElementById('tc-tch-qual').value.trim(),
                 status: document.getElementById('tc-tch-status').value,
+                teacherType: document.getElementById('tc-tch-type')?.value || 'أساسي',
+                specialization: (document.getElementById('tc-tch-spec')?.value || '').trim(),
+                idType: document.getElementById('tc-tch-id-type')?.value || 'بطاقة شخصية',
+                idNumber: (document.getElementById('tc-tch-id-num')?.value || '').trim(),
+                familyCount: (document.getElementById('tc-tch-family')?.value || '').trim(),
+                governorate: (document.getElementById('tc-tch-gov')?.value || '').trim(),
+                directorate: (document.getElementById('tc-tch-dir')?.value || '').trim(),
+                address: (document.getElementById('tc-tch-address')?.value || '').trim(),
                 photoDataUrl: newTchPhoto || '',
                 createdAt: new Date().toISOString().split('T')[0]
               });
@@ -5328,8 +5377,9 @@
                                   <div style="display:flex; align-items:center; gap:8px;">
                                     ${renderAvatarHtml(t.photoDataUrl, t.fullName, 30)}
                                     <div>
-                                      <strong>${escapeHtml(t.fullName)}</strong> <span class="badge ${t.status === 'نشط' || t.status === 'متفرغ' ? 'badge-success' : 'badge-warning'}" style="font-size:0.7rem;">${escapeHtml(t.status || 'نشط')}</span>
-                                      <br><small style="color:var(--text-muted);">${escapeHtml(t.phone || '-')}${t.qualification ? (' • ' + escapeHtml(t.qualification)) : ''}</small>
+                                      <strong>${escapeHtml(t.fullName)}</strong> <span class="badge ${t.status === 'نشط' || t.status === 'متفرغ' ? 'badge-success' : 'badge-warning'}" style="font-size:0.7rem;">${escapeHtml(t.status || 'نشط')}</span> ${t.teacherType ? `<span class="badge badge-gold" style="font-size:0.7rem;">${escapeHtml(t.teacherType)}</span>` : ''}
+                                      <br><small style="color:var(--text-muted);">${escapeHtml(t.phone || '-')}${t.qualification ? (' • ' + escapeHtml(t.qualification)) : ''}${t.specialization ? (' • التخصص: ' + escapeHtml(t.specialization)) : ''}</small>
+                                      ${(t.idNumber || t.governorate || t.directorate || t.address || t.familyCount) ? `<br><small style="color:#556660;">${t.idNumber ? (escapeHtml(t.idType || 'الهوية') + ': ' + escapeHtml(t.idNumber) + ' • ') : ''}${t.familyCount ? ('الأسرة: ' + escapeHtml(t.familyCount) + ' • ') : ''}${escapeHtml([t.governorate, t.directorate, t.address].filter(Boolean).join(' - '))}</small>` : ''}
                                     </div>
                                   </div>
                                   ${canAddTeacher ? `
@@ -5393,6 +5443,14 @@
                   <div class="form-group"><label class="form-label">رقم الهاتف</label><input type="tel" id="mt-phone" class="form-control" value="${escapeHtml(t.phone || '')}" /></div>
                   <div class="form-group"><label class="form-label">المؤهل / الإجازة</label><input type="text" id="mt-qual" class="form-control" value="${escapeHtml(t.qualification || '')}" /></div>
                   <div class="form-group"><label class="form-label">الحالة</label><select id="mt-status" class="form-control">${['نشط', 'متفرغ', 'إجازة', 'غير نشط'].map((st) => `<option value="${st}" ${(t.status || 'نشط') === st ? 'selected' : ''}>${st}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">صفة المعلم (أساسي / متطوع)</label><select id="mt-type" class="form-control">${['أساسي', 'متطوع'].map((tp) => `<option value="${tp}" ${(t.teacherType || 'أساسي') === tp ? 'selected' : ''}>${tp}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">التخصص العلمي</label><input type="text" id="mt-spec" class="form-control" value="${escapeHtml(t.specialization || '')}" /></div>
+                  <div class="form-group"><label class="form-label">نوع الهوية</label><select id="mt-id-type" class="form-control">${['بطاقة شخصية', 'جواز سفر', 'بطاقة عائلية', 'رخصة قيادة', 'أخرى'].map((it) => `<option value="${it}" ${(t.idType || 'بطاقة شخصية') === it ? 'selected' : ''}>${it}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">رقم الهوية</label><input type="text" id="mt-id-num" class="form-control" value="${escapeHtml(t.idNumber || '')}" /></div>
+                  <div class="form-group"><label class="form-label">عدد أفراد أسرته</label><input type="number" id="mt-family" class="form-control" min="0" value="${escapeHtml(t.familyCount || '')}" /></div>
+                  <div class="form-group"><label class="form-label">المحافظة</label><input type="text" id="mt-gov" class="form-control" value="${escapeHtml(t.governorate || '')}" /></div>
+                  <div class="form-group"><label class="form-label">المديرية</label><input type="text" id="mt-dir" class="form-control" value="${escapeHtml(t.directorate || '')}" /></div>
+                  <div class="form-group"><label class="form-label">عنوان السكن</label><input type="text" id="mt-address" class="form-control" value="${escapeHtml(t.address || '')}" /></div>
                 </div>
                 <div class="form-group">
                   <label class="form-label">الصورة الشخصية (اختياري)</label>
@@ -5433,6 +5491,14 @@
               t.phone = document.getElementById('mt-phone').value.trim();
               t.qualification = document.getElementById('mt-qual').value.trim();
               t.status = document.getElementById('mt-status').value;
+              t.teacherType = document.getElementById('mt-type')?.value || 'أساسي';
+              t.specialization = (document.getElementById('mt-spec')?.value || '').trim();
+              t.idType = document.getElementById('mt-id-type')?.value || 'بطاقة شخصية';
+              t.idNumber = (document.getElementById('mt-id-num')?.value || '').trim();
+              t.familyCount = (document.getElementById('mt-family')?.value || '').trim();
+              t.governorate = (document.getElementById('mt-gov')?.value || '').trim();
+              t.directorate = (document.getElementById('mt-dir')?.value || '').trim();
+              t.address = (document.getElementById('mt-address')?.value || '').trim();
               t.photoDataUrl = document.getElementById('mt-photo-clear').checked ? '' : editedPhoto;
               if (t.circleName) {
                 const det = db.circleDetails.find((x) => x.centerId === t.centerId && x.name === t.circleName);
@@ -8972,7 +9038,7 @@
                   t.centerId ? getCenterName(t.centerId) : '-',
                   t.circleName || '-',
                   t.phone || '-',
-                  t.qualification || '-',
+                  [t.teacherType ? ('الصفة: ' + t.teacherType) : '', t.specialization ? ('التخصص: ' + t.specialization) : '', t.qualification || '', t.idNumber ? ((t.idType || 'الهوية') + ': ' + t.idNumber) : '', t.familyCount ? ('الأسرة: ' + t.familyCount) : '', [t.governorate, t.directorate, t.address].filter(Boolean).join(' - ')].filter(Boolean).join(' | ') || '-',
                   t.status || 'نشط'
                 ]);
               });
