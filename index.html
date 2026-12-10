@@ -409,6 +409,10 @@
       }
       .menu-toggle { display: inline-flex; }
     }
+    .multi-chip-box { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border: 1.5px solid var(--border); border-radius: 10px; background: #fbfdfb; max-height: 155px; overflow-y: auto; }
+    .multi-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; border: 1px solid #d5e0da; background: #fff; font-size: 0.82rem; font-weight: 700; cursor: pointer; user-select: none; color: var(--emerald); }
+    .multi-chip input { accent-color: var(--emerald); cursor: pointer; }
+    .multi-chip:has(input:checked) { background: #E8F5EF; border-color: var(--emerald); }
     .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
     .table-responsive table td .form-control,
     .table-responsive table th .form-control { min-width: 120px; width: 100%; box-sizing: border-box; }
@@ -1002,12 +1006,13 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.80';
+      const APP_VERSION = '4.82';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
         { key: 'manage_circles', label: 'إدارة الحلقات القرآنية' },
         { key: 'manage_edu_circles', label: 'إدارة الحلقات التربوية (المعلمين، الطلاب، الدروس، الحضور)' },
+        { key: 'edit_any_data', label: 'تعديل البيانات في جميع الأقسام (المعلمين، الحلقات، الطلاب، التربوية، السجلات)' },
         { key: 'manage_registration', label: 'إدارة شؤون التسجيل' },
         { key: 'record_new_mem', label: 'تسجيل الحفظ الجديد' },
         { key: 'record_review_sard', label: 'تسجيل المراجعة والتثبيت' },
@@ -1043,7 +1048,7 @@
         }
         if (role === 'deputy_manager') {
           return PERMISSION_DEFS.reduce((acc, p) => {
-            acc[p.key] = !['manage_updates', 'manage_security', 'manage_settings', 'print_special_reports'].includes(p.key);
+            acc[p.key] = !['manage_updates', 'manage_security', 'manage_settings', 'print_special_reports', 'edit_any_data'].includes(p.key);
             return acc;
           }, {});
         }
@@ -2442,6 +2447,9 @@
         return !!defaultPermsForRole(currentUser.role)[permKey];
       }
 
+      function canEditAnyData() {
+        return hasPerm('edit_any_data') || hasPerm('gm_only');
+      }
       function isGlobalScopeUser() {
         if (!currentUser) return false;
         if (currentUser.role === 'general_manager') return true;
@@ -5017,8 +5025,8 @@
       // =========================================================================
 
       function renderTeachersAndCircles(el) {
-        const canAddTeacher = hasPerm('manage_teachers');
-        const canManageCircles = hasPerm('manage_circles');
+        const canAddTeacher = hasPerm('manage_teachers') || canEditAnyData();
+        const canManageCircles = hasPerm('manage_circles') || canEditAnyData();
         const canEditAny = canAddTeacher || canManageCircles;
         const scopedCenters = getScopedCenters();
         const centerIds = new Set(scopedCenters.map((c) => c.id));
@@ -6567,6 +6575,7 @@
                 <td><span class="badge badge-gold">${sCnt} طالب</span></td>
                 <td style="display:flex; gap:6px; flex-wrap:wrap;">
                   <button type="button" class="btn btn-outline btn-sm btn-ec-open-stu" data-id="${c.id}">الطلاب</button>
+                  <button type="button" class="btn btn-outline btn-sm btn-ec-edit" data-id="${c.id}">تعديل</button>
                   <button type="button" class="btn btn-danger btn-sm btn-ec-del" data-id="${c.id}">حذف</button>
                 </td>
               </tr>`;
@@ -6581,6 +6590,43 @@
               }
               window._eduActiveTab = 'edu_students';
               renderEducationalCircles(el);
+            }));
+            tb.querySelectorAll('.btn-ec-edit').forEach((b) => b.addEventListener('click', function () {
+              const cid = this.getAttribute('data-id');
+              const cObj = db.eduCircles.find((x) => x.id === cid);
+              if (!cObj) return;
+              openModal(`
+                <h3 style="color:var(--emerald); margin-bottom:12px;">تعديل الحلقة التربوية والمعلم</h3>
+                <form id="edit-ec-form">
+                  <div class="grid-2">
+                    <div class="form-group"><label class="form-label">اسم الحلقة التربوية</label><input type="text" id="eec-name" class="form-control" value="${escapeHtml(cObj.name)}" required /></div>
+                    <div class="form-group"><label class="form-label">المسار التربوي</label><input type="text" id="eec-track" class="form-control" value="${escapeHtml(cObj.topicTrack || '')}" /></div>
+                    <div class="form-group"><label class="form-label">اسم المعلم / المربي</label><input type="text" id="eec-teacher" class="form-control" value="${escapeHtml(cObj.teacherName || '')}" required /></div>
+                    <div class="form-group"><label class="form-label">رقم الهاتف</label><input type="text" id="eec-phone" class="form-control" value="${escapeHtml(cObj.teacherPhone || '')}" /></div>
+                    <div class="form-group"><label class="form-label">المؤهل / التخصص</label><input type="text" id="eec-qual" class="form-control" value="${escapeHtml(cObj.teacherQualification || '')}" /></div>
+                    <div class="form-group"><label class="form-label">الفترة / الموعد</label><input type="text" id="eec-period" class="form-control" value="${escapeHtml(cObj.period || '')}" /></div>
+                  </div>
+                  <div style="display:flex; gap:8px; justify-content:flex-end;">
+                    <button type="button" id="eec-cancel" class="btn btn-outline">إلغاء</button>
+                    <button type="submit" class="btn btn-primary">حفظ التعديل ✓</button>
+                  </div>
+                </form>
+              `);
+              document.getElementById('eec-cancel').addEventListener('click', closeModal);
+              document.getElementById('edit-ec-form').addEventListener('submit', function (ev) {
+                ev.preventDefault();
+                cObj.name = document.getElementById('eec-name').value.trim();
+                cObj.topicTrack = document.getElementById('eec-track').value.trim();
+                cObj.teacherName = document.getElementById('eec-teacher').value.trim();
+                cObj.teacherPhone = document.getElementById('eec-phone').value.trim();
+                cObj.teacherQualification = document.getElementById('eec-qual').value.trim();
+                cObj.period = document.getElementById('eec-period').value.trim();
+                (db.eduStudents || []).filter((s) => s.eduCircleId === cObj.id).forEach((s) => { s.eduCircleName = cObj.name; });
+                saveDB();
+                closeModal();
+                showToast('تم تحديث بيانات الحلقة التربوية والمعلم ✓');
+                renderEducationalCircles(el);
+              });
             }));
             tb.querySelectorAll('.btn-ec-del').forEach((b) => b.addEventListener('click', function () {
               const cid = this.getAttribute('data-id');
@@ -6754,10 +6800,51 @@
                 <td>${escapeHtml(s.eduCircleName || '')}</td>
                 <td>${escapeHtml(s.parentPhone || '-')}</td>
                 <td><small>${escapeHtml(s.notes || '-')}</small></td>
-                <td><button type="button" class="btn btn-danger btn-sm btn-es-del" data-id="${s.id}">حذف</button></td>
+                <td style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-outline btn-sm btn-es-edit" data-id="${s.id}">تعديل / نقل</button>
+                  <button type="button" class="btn btn-danger btn-sm btn-es-del" data-id="${s.id}">حذف</button>
+                </td>
               </tr>
             `).join('') : '<tr><td colspan="7" style="text-align:center;">لا يوجد طلاب في هذه الحلقة التربوية بعد</td></tr>';
 
+            tb.querySelectorAll('.btn-es-edit').forEach((b) => b.addEventListener('click', function () {
+              const sid = this.getAttribute('data-id');
+              const sObj = db.eduStudents.find((x) => x.id === sid);
+              if (!sObj) return;
+              openModal(`
+                <h3 style="color:var(--emerald); margin-bottom:12px;">تعديل / نقل طالب الحلقة التربوية</h3>
+                <form id="edit-es-form">
+                  <div class="grid-2">
+                    <div class="form-group"><label class="form-label">اسم الطالب</label><input type="text" id="ees-name" class="form-control" value="${escapeHtml(sObj.fullName)}" required /></div>
+                    <div class="form-group"><label class="form-label">الحلقة التربوية</label>
+                      <select id="ees-cir" class="form-control">
+                        ${circles.map((c) => `<option value="${c.id}" ${c.id === sObj.eduCircleId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div class="form-group"><label class="form-label">هاتف ولي الأمر</label><input type="text" id="ees-phone" class="form-control" value="${escapeHtml(sObj.parentPhone || '')}" /></div>
+                    <div class="form-group"><label class="form-label">ملاحظات</label><input type="text" id="ees-notes" class="form-control" value="${escapeHtml(sObj.notes || '')}" /></div>
+                  </div>
+                  <div style="display:flex; gap:8px; justify-content:flex-end;">
+                    <button type="button" id="ees-cancel" class="btn btn-outline">إلغاء</button>
+                    <button type="submit" class="btn btn-primary">حفظ التعديل ✓</button>
+                  </div>
+                </form>
+              `);
+              document.getElementById('ees-cancel').addEventListener('click', closeModal);
+              document.getElementById('edit-es-form').addEventListener('submit', function (ev) {
+                ev.preventDefault();
+                sObj.fullName = document.getElementById('ees-name').value.trim();
+                sObj.eduCircleId = document.getElementById('ees-cir').value;
+                const cObj = db.eduCircles.find((x) => x.id === sObj.eduCircleId);
+                sObj.eduCircleName = cObj ? cObj.name : sObj.eduCircleName;
+                sObj.parentPhone = document.getElementById('ees-phone').value.trim();
+                sObj.notes = document.getElementById('ees-notes').value.trim();
+                saveDB();
+                closeModal();
+                showToast('تم تعديل بيانات الطالب بنجاح ✓');
+                renderEducationalCircles(el);
+              });
+            }));
             tb.querySelectorAll('.btn-es-del').forEach((b) => b.addEventListener('click', function () {
               const sid = this.getAttribute('data-id');
               if (!confirm('هل تريد حذف هذا الطالب من الحلقة التربوية؟')) return;
@@ -6966,10 +7053,51 @@
                 <td><strong>${escapeHtml(l.title)}</strong><br><small style="color:var(--text-muted);">المعلم: ${escapeHtml(l.teacherName || '-')}</small></td>
                 <td><small>${escapeHtml(l.summary || '-')}${l.homework ? '<br><strong>الواجب:</strong> ' + escapeHtml(l.homework) : ''}</small></td>
                 <td><span class="badge badge-emerald">${pres} / ${lAtt.length} حاضر</span></td>
-                <td><button type="button" class="btn btn-danger btn-sm btn-el-del" data-id="${l.id}">حذف</button></td>
+                <td style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-outline btn-sm btn-el-edit" data-id="${l.id}">تعديل</button>
+                  <button type="button" class="btn btn-danger btn-sm btn-el-del" data-id="${l.id}">حذف</button>
+                </td>
               </tr>`;
             }).join('') : '<tr><td colspan="7" style="text-align:center;">لا توجد دروس تربوية مسجلة بعد</td></tr>';
 
+            tb.querySelectorAll('.btn-el-edit').forEach((b) => b.addEventListener('click', function () {
+              const lid = this.getAttribute('data-id');
+              const lObj = db.eduLessons.find((x) => x.id === lid);
+              if (!lObj) return;
+              openModal(`
+                <h3 style="color:var(--emerald); margin-bottom:12px;">تعديل الدرس التربوي</h3>
+                <form id="edit-el-form">
+                  <div class="grid-2">
+                    <div class="form-group"><label class="form-label">التاريخ</label><input type="date" id="eel-date" class="form-control" value="${escapeHtml(lObj.date || '')}" /></div>
+                    <div class="form-group"><label class="form-label">المجال التربوي</label>
+                      <select id="eel-cat" class="form-control">${EDU_CATEGORIES.map((cat) => `<option value="${escapeHtml(cat)}" ${cat === lObj.category ? 'selected' : ''}>${escapeHtml(cat)}</option>`).join('')}</select>
+                    </div>
+                    <div class="form-group"><label class="form-label">عنوان الدرس</label><input type="text" id="eel-title" class="form-control" value="${escapeHtml(lObj.title || '')}" required /></div>
+                    <div class="form-group"><label class="form-label">المعلم / المربي</label><input type="text" id="eel-teacher" class="form-control" value="${escapeHtml(lObj.teacherName || '')}" /></div>
+                  </div>
+                  <div class="form-group"><label class="form-label">ملخص ما أُخذ</label><textarea id="eel-summary" class="form-control" rows="2">${escapeHtml(lObj.summary || '')}</textarea></div>
+                  <div class="form-group"><label class="form-label">الواجب / التطبيق</label><textarea id="eel-hw" class="form-control" rows="2">${escapeHtml(lObj.homework || '')}</textarea></div>
+                  <div style="display:flex; gap:8px; justify-content:flex-end;">
+                    <button type="button" id="eel-cancel" class="btn btn-outline">إلغاء</button>
+                    <button type="submit" class="btn btn-primary">حفظ التعديل ✓</button>
+                  </div>
+                </form>
+              `);
+              document.getElementById('eel-cancel').addEventListener('click', closeModal);
+              document.getElementById('edit-el-form').addEventListener('submit', function (ev) {
+                ev.preventDefault();
+                lObj.date = document.getElementById('eel-date').value;
+                lObj.category = document.getElementById('eel-cat').value;
+                lObj.title = document.getElementById('eel-title').value.trim();
+                lObj.teacherName = document.getElementById('eel-teacher').value.trim();
+                lObj.summary = document.getElementById('eel-summary').value.trim();
+                lObj.homework = document.getElementById('eel-hw').value.trim();
+                saveDB();
+                closeModal();
+                showToast('تم تعديل الدرس التربوي ✓');
+                renderEducationalCircles(el);
+              });
+            }));
             tb.querySelectorAll('.btn-el-del').forEach((b) => b.addEventListener('click', function () {
               const lid = this.getAttribute('data-id');
               if (!confirm('حذف هذا الدرس التربوي وسجل حضوره؟')) return;
@@ -6990,7 +7118,7 @@
       // =========================================================================
       function renderStudents(el) {
         const canAdd = hasPerm('add_students');
-        const canEdit = canAdd || hasPerm('manage_students') || hasPerm('gm_only');
+        const canEdit = canAdd || hasPerm('manage_students') || canEditAnyData();
         const canDel = hasPerm('delete_students');
         const showActionCol = canEdit || canDel;
         const students = getScopedStudents();
@@ -8420,6 +8548,7 @@
                     <th>الصفحات</th>
                     <th>التقدير</th>
                     <th>المُسمِّع / الملاحظات</th>
+                    <th class="no-print">تعديل</th>
                   </tr>
                 </thead>
                 <tbody id="ma-tbody"></tbody>
@@ -8597,9 +8726,12 @@
                 <td><strong>${r.pages || 0}</strong></td>
                 <td><span class="badge badge-gold">${escapeHtml(r.grade || '-')}</span></td>
                 <td><small>${escapeHtml(r.recordedBy || '-')}${r.notes ? '<br>' + escapeHtml(r.notes) : ''}</small></td>
+                <td class="no-print">
+                  ${(canEditAnyData() || hasPerm('record_new_mem') || hasPerm('record_review_sard')) ? `<button type="button" class="btn btn-outline btn-sm btn-ma-edit" data-rid="${escapeHtml(r.id)}" data-kind="${escapeHtml(r._kind)}">تعديل</button>` : '-'}
+                </td>
               </tr>
             `;
-          }).join('') : '<tr><td colspan="9" style="text-align:center;">لا توجد سجلات مطابقة لمعايير البحث الحالية</td></tr>';
+          }).join('') : '<tr><td colspan="10" style="text-align:center;">لا توجد سجلات مطابقة لمعايير البحث الحالية</td></tr>';
 
           tbody.querySelectorAll('.ma-row-chk').forEach((chk) => {
             chk.addEventListener('change', function () {
@@ -8611,6 +8743,47 @@
               updateSelectionUI();
             });
           });
+          tbody.querySelectorAll('.btn-ma-edit').forEach((btn) => btn.addEventListener('click', function () {
+            const rid = this.getAttribute('data-rid');
+            const kind = this.getAttribute('data-kind');
+            const rec = kind === 'حفظ جديد'
+              ? db.newMemorization.find((x) => x.id === rid)
+              : db.reviewSard.find((x) => x.id === rid);
+            if (!rec) return;
+            openModal(`
+              <h3 style="color:var(--emerald); margin-bottom:12px;">تعديل سجل ${escapeHtml(kind)} — ${escapeHtml(getStudentName(rec.studentId))}</h3>
+              <form id="edit-ma-form">
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label">التاريخ</label><input type="date" id="ema-date" class="form-control" value="${escapeHtml(rec.date || '')}" /></div>
+                  <div class="form-group"><label class="form-label">عدد الصفحات</label><input type="number" step="0.01" id="ema-pages" class="form-control" value="${Number(rec.pages || 0)}" /></div>
+                  <div class="form-group"><label class="form-label">من آية</label><input type="number" min="1" id="ema-from" class="form-control" value="${Number(rec.fromAyah || 1)}" /></div>
+                  <div class="form-group"><label class="form-label">إلى آية</label><input type="number" min="1" id="ema-to" class="form-control" value="${Number(rec.toAyah || 1)}" /></div>
+                  <div class="form-group"><label class="form-label">التقدير</label>
+                    <select id="ema-grade" class="form-control">${['ممتاز', 'جيد جداً', 'جيد', 'مقبول', 'يحتاج إعادة'].map((g) => `<option value="${g}" ${rec.grade === g ? 'selected' : ''}>${g}</option>`).join('')}</select>
+                  </div>
+                  <div class="form-group"><label class="form-label">الملاحظات</label><input type="text" id="ema-notes" class="form-control" value="${escapeHtml(rec.notes || '')}" /></div>
+                </div>
+                <div style="display:flex; gap:8px; justify-content:flex-end;">
+                  <button type="button" id="ema-cancel" class="btn btn-outline">إلغاء</button>
+                  <button type="submit" class="btn btn-primary">حفظ التعديل ✓</button>
+                </div>
+              </form>
+            `);
+            document.getElementById('ema-cancel').addEventListener('click', closeModal);
+            document.getElementById('edit-ma-form').addEventListener('submit', function (ev) {
+              ev.preventDefault();
+              rec.date = document.getElementById('ema-date').value;
+              rec.pages = Number(document.getElementById('ema-pages').value) || 0;
+              rec.fromAyah = Number(document.getElementById('ema-from').value) || 1;
+              rec.toAyah = Number(document.getElementById('ema-to').value) || 1;
+              rec.grade = document.getElementById('ema-grade').value;
+              rec.notes = document.getElementById('ema-notes').value.trim();
+              saveDB();
+              closeModal();
+              showToast('تم تعديل السجل بنجاح ✓');
+              renderArchiveTable();
+            });
+          }));
           updateSelectionUI();
         }
 
@@ -8690,23 +8863,40 @@
 
         const scopeOptionsHtml = isGlobal
           ? `<option value="all">تقرير شامل (جميع المراكز والحلقات)</option>
-             <option value="center">تقرير مركز محدد</option>
-             <option value="circle">تقرير حلقة محددة</option>
+             <option value="center">تحديد مركز / مراكز</option>
+             <option value="circle">تحديد حلقة / حلقات</option>
              <option value="student">تقرير طالب محدد</option>`
           : (isTeacherWithCircle
               ? `<option value="circle">تقرير حلقتي (${escapeHtml(currentUser.circleName)})</option>
                  <option value="student">تقرير طالب محدد</option>`
               : `<option value="center">تقرير مركزي (${escapeHtml(getCenterName(currentUser.centerId))})</option>
-                 <option value="circle">تقرير حلقة محددة</option>
+                 <option value="circle">تحديد حلقة / حلقات</option>
                  <option value="student">تقرير طالب محدد</option>`);
 
-        const centerSelectOptionsHtml = isGlobal
-          ? `<option value="all">جميع المراكز المتاحة</option>${scopedCenters.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}`
-          : scopedCenters.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+        const reportTypeDefs = [
+          { val: 'summary', label: 'إنجاز الطلاب الشامل (الحفظ والأجزاء والغياب والدرجات)' },
+          { val: 'grades', label: 'الدرجات الشهرية والربعية' },
+          { val: 'new_mem', label: 'الحفظ الجديد التفصيلي' },
+          { val: 'review_sard', label: 'المراجعة' },
+          { val: 'tathbit_sard', label: 'التثبيت والسرد' },
+          { val: 'attendance', label: 'الحضور والغياب وأنواعه' },
+          { val: 'plans', label: 'الخطط (السنوية ← الأسبوعية)' },
+          { val: 'personal_data', label: 'تقرير البيانات الشخصية (مستقل)' },
+          { val: 'centers_stats', label: 'تقرير عدد المراكز والحلقات والطلاب (مستقل)' },
+          { val: 'educational_circles', label: 'تقرير الحلقات التربوية (الدروس والحضور)' }
+        ];
+
+        const personRoleDefs = [
+          { val: 'general_manager', label: 'المدير العام' },
+          { val: 'center_manager', label: 'مدراء المراكز' },
+          { val: 'supervisor', label: 'الموجهون' },
+          { val: 'teacher', label: 'المعلمون' },
+          { val: 'student', label: 'الطلاب' }
+        ];
 
         el.innerHTML = `
           <div class="card no-print">
-            <div class="card-header"><div class="card-title">التقارير الدورية الشاملة (متاح من المدير العام حتى المعلم)</div></div>
+            <div class="card-header"><div class="card-title">التقارير الدورية والبيانات (متاح اختيار أكثر من خيار)</div></div>
             <div class="grid-3">
               <div class="form-group">
                 <label class="form-label">نطاق التقرير</label>
@@ -8714,23 +8904,8 @@
                   ${scopeOptionsHtml}
                 </select>
               </div>
-              <div class="form-group">
-                <label class="form-label">نوع التقرير</label>
-                <select id="rep-type" class="form-control">
-                  <option value="summary">تقرير إنجاز الطلاب الشامل (الحفظ والأجزاء والغياب والدرجات)</option>
-                  <option value="grades">تقرير الدرجات الشهرية والربعية</option>
-                  <option value="new_mem">تقرير الحفظ الجديد التفصيلي</option>
-                  <option value="review_sard">تقرير المراجعة</option>
-                  <option value="tathbit_sard">تقرير التثبيت والسرد</option>
-                  <option value="attendance">تقرير الحضور والغياب وأنواعه</option>
-                  <option value="plans">تقرير الخطط (السنوية والنصفية والربعية والشهرية والأسبوعية)</option>
-                  <option value="personal_data">تقرير البيانات الشخصية (مدير عام / مدير مركز / موجه / معلم / طالب)</option>
-                  <option value="centers_stats">تقرير عدد المراكز والحلقات والطلاب</option>
-                  <option value="educational_circles">تقرير الحلقات التربوية (الدروس التربوية والحضور والغياب)</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label">الفترة الزمنية</label>
+              <div class="form-group" id="rep-period-wrap">
+                <label class="form-label">الفترة الزمنية (لتقارير الحفظ والتربوية)</label>
                 <select id="rep-period" class="form-control">
                   <option value="7">تقرير أسبوعي (آخر 7 أيام)</option>
                   <option value="30">تقرير شهري (آخر 30 يوماً)</option>
@@ -8738,33 +8913,6 @@
                   <option value="180">تقرير نصفي (آخر 6 أشهر)</option>
                   <option value="365">تقرير سنوي (آخر 365 يوماً)</option>
                   <option value="all">جميع الفترات</option>
-                </select>
-              </div>
-            </div>
-            <div class="grid-4" style="align-items:end;">
-              <div class="form-group" id="rep-center-wrap" style="display:none;">
-                <label class="form-label">اختر المركز</label>
-                <select id="rep-center" class="form-control" ${!isGlobal && scopedCenters.length <= 1 ? 'disabled' : ''}>
-                  ${centerSelectOptionsHtml}
-                </select>
-              </div>
-              <div class="form-group" id="rep-circle-wrap" style="display:none;">
-                <label class="form-label">اختر الحلقة</label>
-                <select id="rep-circle" class="form-control"></select>
-              </div>
-              <div class="form-group" id="rep-student-wrap" style="display:none;">
-                <label class="form-label">اختر الطالب</label>
-                <select id="rep-student" class="form-control"></select>
-              </div>
-              <div class="form-group" id="rep-person-role-wrap" style="display:none;">
-                <label class="form-label">الفئة في تقرير البيانات الشخصية</label>
-                <select id="rep-person-role" class="form-control">
-                  <option value="all">جميع الفئات (مدير عام / مدراء / موجهون / معلمون / طلاب)</option>
-                  <option value="general_manager">المدير العام</option>
-                  <option value="center_manager">مدراء المراكز</option>
-                  <option value="supervisor">الموجهون</option>
-                  <option value="teacher">المعلمون</option>
-                  <option value="student">الطلاب</option>
                 </select>
               </div>
               <div class="form-group">
@@ -8775,48 +8923,125 @@
                   <option value="portrait">طباعة رأسي (Portrait)</option>
                 </select>
               </div>
-              <div class="form-group" style="display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap;">
-                <button type="button" id="btn-print-pdf" class="btn btn-primary btn-sm">طباعة PDF</button>
-                <button type="button" id="btn-export-xls" class="btn btn-gold btn-sm">تصدير Excel</button>
-                <button type="button" id="btn-export-csv" class="btn btn-outline btn-sm">CSV</button>
+            </div>
+
+            <div class="form-group">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                <label class="form-label" style="margin:0;">أنواع التقارير (يمكنك اختيار تقرير واحد أو أكثر معاً)</label>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" id="rep-types-all" class="btn btn-outline btn-sm">تحديد الكل</button>
+                  <button type="button" id="rep-types-clear" class="btn btn-outline btn-sm">الافتراضي فقط</button>
+                </div>
               </div>
+              <div id="rep-types-multi" class="multi-chip-box">
+                ${reportTypeDefs.map((rt, idx) => `
+                  <label class="multi-chip">
+                    <input type="checkbox" class="rep-type-chk" value="${rt.val}" ${idx === 0 ? 'checked' : ''} />
+                    <span>${escapeHtml(rt.label)}</span>
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="grid-2" style="align-items:start;">
+              <div class="form-group" id="rep-center-wrap" style="display:none;">
+                <label class="form-label">اختر المركز / المراكز (اختيار متعدد)</label>
+                <div id="rep-centers-multi" class="multi-chip-box">
+                  ${scopedCenters.map((c) => `
+                    <label class="multi-chip">
+                      <input type="checkbox" class="rep-center-chk" value="${escapeHtml(c.id)}" ${!isGlobal ? 'checked' : ''} />
+                      <span>${escapeHtml(c.name)}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+              <div class="form-group" id="rep-circle-wrap" style="display:none;">
+                <label class="form-label">اختر الحلقة / الحلقات (اختيار متعدد)</label>
+                <div id="rep-circles-multi" class="multi-chip-box"></div>
+              </div>
+              <div class="form-group" id="rep-student-wrap" style="display:none;">
+                <label class="form-label">اختر الطالب</label>
+                <select id="rep-student" class="form-control"></select>
+              </div>
+              <div class="form-group" id="rep-person-role-wrap" style="display:none;">
+                <label class="form-label">الفئات في تقرير البيانات الشخصية (اختيار متعدد)</label>
+                <div id="rep-person-roles-multi" class="multi-chip-box">
+                  ${personRoleDefs.map((pr) => `
+                    <label class="multi-chip">
+                      <input type="checkbox" class="rep-prole-chk" value="${pr.val}" checked />
+                      <span>${escapeHtml(pr.label)}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:6px;">
+              <button type="button" id="btn-print-pdf" class="btn btn-primary btn-sm">طباعة PDF</button>
+              <button type="button" id="btn-export-xls" class="btn btn-gold btn-sm">تصدير Excel</button>
+              <button type="button" id="btn-export-csv" class="btn btn-outline btn-sm">CSV</button>
             </div>
           </div>
 
           <div class="card" id="report-preview-card"></div>
         `;
 
-        let currentHeaders = [];
-        let currentRows = [];
+        let currentSections = [];
+
+        function getSelectedTypes() {
+          const vals = Array.from(document.querySelectorAll('.rep-type-chk:checked')).map((c) => c.value);
+          return vals.length ? vals : ['summary'];
+        }
+        function getSelectedCenterIds() {
+          if (!isGlobal && scopedCenters.length === 1) return [scopedCenters[0].id];
+          return Array.from(document.querySelectorAll('.rep-center-chk:checked')).map((c) => c.value);
+        }
+        function getSelectedCircles() {
+          return Array.from(document.querySelectorAll('.rep-circle-chk:checked')).map((c) => c.value);
+        }
+        function getSelectedPersonRoles() {
+          const vals = Array.from(document.querySelectorAll('.rep-prole-chk:checked')).map((c) => c.value);
+          return vals.length ? vals : ['general_manager', 'center_manager', 'supervisor', 'teacher', 'student'];
+        }
 
         function populateDynamicFilters() {
           const scope = document.getElementById('rep-scope').value;
-          const centerVal = document.getElementById('rep-center').value;
+          const selTypes = getSelectedTypes();
+          const hasDataReport = selTypes.includes('personal_data');
+          const onlyIndependentData = selTypes.every((t) => t === 'personal_data' || t === 'centers_stats');
+
+          const periodWrap = document.getElementById('rep-period-wrap');
+          if (periodWrap) periodWrap.style.display = onlyIndependentData ? 'none' : '';
 
           document.getElementById('rep-center-wrap').style.display = (scope === 'center' || scope === 'circle' || scope === 'student') ? '' : 'none';
           document.getElementById('rep-circle-wrap').style.display = (scope === 'circle') ? '' : 'none';
           document.getElementById('rep-student-wrap').style.display = (scope === 'student') ? '' : 'none';
-          const repTypeNow = document.getElementById('rep-type')?.value || '';
-          const prWrap = document.getElementById('rep-person-role-wrap');
-          if (prWrap) prWrap.style.display = (repTypeNow === 'personal_data') ? '' : 'none';
+          document.getElementById('rep-person-role-wrap').style.display = hasDataReport ? '' : 'none';
 
-          const circleSelect = document.getElementById('rep-circle');
-          const prevCircle = circleSelect.value;
+          const selCids = getSelectedCenterIds();
+          const prevCircles = new Set(getSelectedCircles());
           let circleNames = Array.from(new Set([
-            ...(db.circleDetails || []).filter((c) => (isGlobal || scopedCenters.some((sc) => sc.id === c.centerId)) && (centerVal === 'all' || c.centerId === centerVal)).map((c) => c.name),
-            ...scopedCenters.filter((c) => centerVal === 'all' || c.id === centerVal).flatMap((c) => c.circles || []),
-            ...students.filter((s) => centerVal === 'all' || s.centerId === centerVal).map((s) => s.circleName)
+            ...(db.circleDetails || []).filter((c) => (isGlobal || scopedCenters.some((sc) => sc.id === c.centerId)) && (!selCids.length || selCids.includes(c.centerId))).map((c) => c.name),
+            ...scopedCenters.filter((c) => !selCids.length || selCids.includes(c.id)).flatMap((c) => c.circles || []),
+            ...students.filter((s) => !selCids.length || selCids.includes(s.centerId)).map((s) => s.circleName),
+            ...(db.eduCircles || []).filter((ec) => (isGlobal || scopedCenters.some((sc) => sc.id === ec.centerId)) && (!selCids.length || selCids.includes(ec.centerId))).map((ec) => ec.name)
           ].filter(Boolean)));
           if (isTeacherWithCircle) circleNames = [currentUser.circleName];
-          circleSelect.innerHTML = circleNames.length
-            ? circleNames.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('')
-            : '<option value="">لا توجد حلقات</option>';
-          circleSelect.disabled = isTeacherWithCircle;
-          if (prevCircle && circleNames.includes(prevCircle)) circleSelect.value = prevCircle;
+
+          const cirBox = document.getElementById('rep-circles-multi');
+          cirBox.innerHTML = circleNames.length
+            ? circleNames.map((name) => `
+                <label class="multi-chip">
+                  <input type="checkbox" class="rep-circle-chk" value="${escapeHtml(name)}" ${(prevCircles.has(name) || isTeacherWithCircle) ? 'checked' : ''} ${isTeacherWithCircle ? 'disabled' : ''} />
+                  <span>${escapeHtml(name)}</span>
+                </label>
+              `).join('')
+            : '<small style="color:var(--text-muted);">لا توجد حلقات</small>';
+          cirBox.querySelectorAll('.rep-circle-chk').forEach((chk) => chk.addEventListener('change', buildReport));
 
           const stuSelect = document.getElementById('rep-student');
           const prevStu = stuSelect.value;
-          const matchingStudents = students.filter((s) => centerVal === 'all' || s.centerId === centerVal);
+          const matchingStudents = students.filter((s) => !selCids.length || selCids.includes(s.centerId));
           stuSelect.innerHTML = matchingStudents.length
             ? matchingStudents.map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${s.id})</option>`).join('')
             : '<option value="">لا يوجد طلاب</option>';
@@ -8835,40 +9060,40 @@
         function buildReport() {
           const scope = document.getElementById('rep-scope').value;
           const period = document.getElementById('rep-period').value;
-          const type = document.getElementById('rep-type').value;
-          const centerFilter = document.getElementById('rep-center').value;
-          const circleFilter = document.getElementById('rep-circle').value;
+          const selectedTypes = getSelectedTypes();
+          const selCids = getSelectedCenterIds();
+          const selCircles = getSelectedCircles();
           const studentFilter = document.getElementById('rep-student').value;
           const orientChoice = document.getElementById('rep-orientation').value;
-          const resolvedOrient = applyPrintOrientation(orientChoice, type);
+          const resolvedOrient = applyPrintOrientation(orientChoice, selectedTypes[0]);
 
           let filteredStu = students;
           let scopeLabel = 'جميع المراكز والحلقات';
 
           if (scope === 'center') {
-            filteredStu = students.filter((s) => centerFilter === 'all' || s.centerId === centerFilter);
-            scopeLabel = centerFilter === 'all' ? 'جميع المراكز' : ('المركز: ' + getCenterName(centerFilter));
+            filteredStu = students.filter((s) => !selCids.length || selCids.includes(s.centerId));
+            scopeLabel = !selCids.length ? 'جميع المراكز' : ('المراكز: ' + selCids.map((id) => getCenterName(id)).join('، '));
           } else if (scope === 'circle') {
-            filteredStu = students.filter((s) => (centerFilter === 'all' || s.centerId === centerFilter) && (!circleFilter || s.circleName === circleFilter));
-            scopeLabel = 'الحلقة: ' + (circleFilter || 'غير محددة');
+            filteredStu = students.filter((s) => (!selCids.length || selCids.includes(s.centerId)) && (!selCircles.length || selCircles.includes(s.circleName)));
+            scopeLabel = !selCircles.length ? 'جميع الحلقات' : ('الحلقات: ' + selCircles.join('، '));
           } else if (scope === 'student') {
             filteredStu = students.filter((s) => s.id === studentFilter);
             scopeLabel = 'الطالب: ' + (studentFilter ? getStudentName(studentFilter) : 'غير محدد');
           }
 
           const stuIds = new Set(filteredStu.map((s) => s.id));
-
           const pNew = newMems.filter((m) => stuIds.has(m.studentId) && inPeriod(m.date, period));
           const pRev = revSards.filter((m) => stuIds.has(m.studentId) && inPeriod(m.date, period));
           const pAtt = atts.filter((a) => stuIds.has(a.studentId) && inPeriod(a.date, period));
           const pGr = grades.filter((g) => stuIds.has(g.studentId) && inPeriod(g.date, period));
+
           const allPlans = (db.plans || []).filter((p) => {
             if (!isGlobal && p.centerId && p.centerId !== currentUser.centerId) return false;
             if (isTeacherWithCircle && p.circleName && p.circleName !== currentUser.circleName) return false;
-            if (scope === 'center' && centerFilter !== 'all' && p.centerId && p.centerId !== centerFilter) return false;
+            if (scope === 'center' && selCids.length && p.centerId && !selCids.includes(p.centerId)) return false;
             if (scope === 'circle') {
-              if (centerFilter !== 'all' && p.centerId && p.centerId !== centerFilter) return false;
-              if (circleFilter && p.circleName && p.circleName !== circleFilter) return false;
+              if (selCids.length && p.centerId && !selCids.includes(p.centerId)) return false;
+              if (selCircles.length && p.circleName && !selCircles.includes(p.circleName)) return false;
               if (p.studentId && !stuIds.has(p.studentId)) return false;
             }
             if (scope === 'student' && studentFilter) {
@@ -8880,12 +9105,11 @@
               }
             }
             if (period !== 'all') {
-              const matchStart = inPeriod(p.startDate, period);
-              const matchEnd = inPeriod(p.endDate, period);
-              if (!matchStart && !matchEnd) return false;
+              if (!inPeriod(p.startDate, period) && !inPeriod(p.endDate, period)) return false;
             }
             return true;
           });
+
           function getStudentPlansText(stu) {
             const matched = allPlans.filter((p) =>
               p.studentId === stu.id ||
@@ -8896,251 +9120,169 @@
             return matched.map((p) => p.periodType + ' (' + p.domain + ': ' + p.pages + 'ص - ' + (p.status || 'نشطة') + (p.createdBy ? ' - واضعها: ' + p.createdBy : '') + ')').join(' | ');
           }
 
-          if (type === 'summary') {
-            currentHeaders = ['الرقم', 'اسم الطالب', 'المركز والحلقة', 'نطاق الحفظ (من سورة ← إلى سورة)', 'الأجزاء', 'الصفحات', 'المراجعة (ص)', 'الخطط المعتمدة', 'أيام الغياب ونوعه', 'الحفظ (80)', 'المراجعة (70)', 'التلاوة (20)', 'الأداء (10)', 'الحضور (10)', 'السلوك (5)', 'الدروس (5)', 'المجموع (200)', 'المعدل', 'التقدير'];
-            currentRows = filteredStu.map((s) => {
-              const sm = pNew.filter((x) => x.studentId === s.id);
-              const sr = pRev.filter((x) => x.studentId === s.id);
-              const sa = pAtt.filter((x) => x.studentId === s.id);
-              const sg = pGr.filter((x) => x.studentId === s.id);
+          currentSections = [];
+          selectedTypes.forEach((type) => {
+            let headers = [];
+            let rows = [];
+            let extraHtml = '';
+            const typeTitle = (reportTypeDefs.find((x) => x.val === type) || {}).label || type;
 
-              const totalPages = calculateUniqueCoveredPages(sm);
-              const juzCount = (totalPages / 20).toFixed(2);
-              const surahRange = getStudentOverallSurahRange(sm, 'لا يوجد');
-
-              const absList = sa.filter((a) => a.status !== 'حاضر');
-              const absBreakdown = absList.length
-                ? (absList.length + ' (' + ['غائب', 'غائب بعذر', 'متأخر', 'مستأذن'].map((st) => {
-                    const cnt = absList.filter((x) => x.status === st).length;
-                    return cnt ? (st + ': ' + cnt) : '';
-                  }).filter(Boolean).join('، ') + ')')
-                : '0 (منتظم)';
-
-              const gm = sg.length ? computeGradeMetrics(sg[sg.length - 1]) : null;
-
-              return [
-                s.id,
-                s.fullName,
-                getCenterName(s.centerId) + ' - ' + s.circleName,
-                surahRange,
-                juzCount + ' جزء',
-                totalPages + ' صفحة',
-                Number((calculateUniqueCoveredPages(sr.filter((x) => !x.kind || x.kind === 'مراجعة')) + calculateUniqueCoveredPages(sr.filter((x) => x.kind && x.kind !== 'مراجعة'))).toFixed(2)) + ' صفحة',
-                getStudentPlansText(s),
-                absBreakdown,
-                gm ? gm.mem : '-',
-                gm ? gm.rev : '-',
-                gm ? gm.rec : '-',
-                gm ? gm.perf : '-',
-                gm ? gm.att : '-',
-                gm ? gm.beh : '-',
-                gm ? gm.les : '-',
-                gm ? (gm.total + ' / 200') : '-',
-                gm ? gm.avgText : '-',
-                gm ? gm.rating : '-'
-              ];
-            });
-          } else if (type === 'grades') {
-            currentHeaders = ['التاريخ', 'الطالب', 'الفترة', 'الحفظ (80)', 'المراجعة (70)', 'التلاوة (20)', 'الأداء (10)', 'الحضور (10)', 'السلوك (5)', 'الدروس (5)', 'المجموع (200)', 'المعدل', 'التقدير'];
-            currentRows = pGr.map((g) => {
-              const m = computeGradeMetrics(g);
-              return [g.date, getStudentName(g.studentId), g.periodType + ' - ' + g.periodLabel, m.mem, m.rev, m.rec, m.perf, m.att, m.beh, m.les, m.total + ' / 200', m.avgText, m.rating];
-            });
-          } else if (type === 'new_mem') {
-            currentHeaders = ['التاريخ', 'الطالب', 'من سورة ← إلى سورة', 'الآيات', 'الصفحات', 'الأجزاء', 'التقدير', 'المسجل'];
-            currentRows = pNew.map((m) => [m.date, getStudentName(m.studentId), formatSurahRangeText(m), m.fromAyah + ' - ' + m.toAyah, m.pages, (Number(m.pages || 0) / 20).toFixed(2), m.grade, m.recordedBy]);
-          } else if (type === 'review_sard') {
-            currentHeaders = ['التاريخ', 'الطالب', 'من سورة ← إلى سورة', 'الآيات', 'الصفحات', 'التقدير', 'المسجل'];
-            currentRows = pRev.filter((m) => !m.kind || m.kind === 'مراجعة').map((m) => [m.date, getStudentName(m.studentId), formatSurahRangeText(m), m.fromAyah + ' - ' + m.toAyah, m.pages, m.grade, m.recordedBy]);
-          } else if (type === 'tathbit_sard') {
-            currentHeaders = ['التاريخ', 'النوع', 'الطالب', 'من سورة ← إلى سورة', 'الآيات', 'الصفحات', 'التقدير', 'المسجل'];
-            currentRows = pRev.filter((m) => m.kind && m.kind !== 'مراجعة').map((m) => [m.date, m.kind, getStudentName(m.studentId), formatSurahRangeText(m), m.fromAyah + ' - ' + m.toAyah, m.pages, m.grade, m.recordedBy]);
-          } else if (type === 'plans') {
-            currentHeaders = ['الفترة', 'المجال', 'عنوان الخطة', 'النطاق المستهدف', 'من سورة ← إلى سورة', 'الصفحات', 'من تاريخ', 'إلى تاريخ', 'الحالة', 'المُعد'];
-            currentRows = allPlans.map((p) => {
-              const cName = p.centerId ? getCenterName(p.centerId) : 'جميع المراكز';
-              const stuName = p.studentId ? getStudentName(p.studentId) : (p.circleName ? cName + ' - ' + p.circleName : cName);
-              const sFrom = getSurahById(p.fromSurahId);
-              const sTo = getSurahById(p.toSurahId);
-              const rangeTxt = (sFrom ? sFrom[0] + '. ' + sFrom[1] : p.fromSurahId) + ' (' + p.fromAyah + ') ← ' + (sTo ? sTo[0] + '. ' + sTo[1] : p.toSurahId) + ' (' + p.toAyah + ')';
-              return [p.periodType, p.domain, formatPlanTitleWithTarget(p), stuName, rangeTxt, p.pages + ' صفحة', p.startDate, p.endDate, p.status || 'نشطة', p.createdBy || '-'];
-            });
-          } else if (type === 'personal_data') {
-            const pRole = document.getElementById('rep-person-role')?.value || 'all';
-            currentHeaders = ['الفئة / الصفة', 'الاسم الكامل', 'الرقم / اسم المستخدم', 'المركز', 'الحلقة', 'رقم الهاتف / ولي الأمر', 'المؤهل / التفاصيل', 'الحالة / تاريخ التسجيل'];
-            currentRows = [];
-            const roleOrder = pRole === 'all'
-              ? ['general_manager', 'center_manager', 'supervisor', 'teacher', 'student']
-              : [pRole];
-
-            const scopedUserList = (db.users || []).filter((u) => {
-              if (!isGlobal && u.centerId && u.centerId !== currentUser.centerId) return false;
-              if (scope === 'center' && centerFilter !== 'all' && u.centerId && u.centerId !== centerFilter) return false;
-              if (scope === 'circle' && u.circleName && circleFilter && u.circleName !== circleFilter) return false;
-              return true;
-            });
-
-            if (roleOrder.includes('general_manager')) {
-              (db.users || []).filter((u) => u.role === 'general_manager').forEach((u) => {
-                currentRows.push([
-                  'المدير العام',
-                  u.fullName || '-',
-                  u.username || u.id || '-',
-                  'إدارة عامة (جميع المراكز)',
-                  '-',
-                  u.phone || '-',
-                  u.notes || u.qualification || 'صلاحية كاملة',
-                  u.active !== false ? 'نشط' : 'موقوف'
-                ]);
+            if (type === 'summary') {
+              headers = ['الرقم', 'اسم الطالب', 'المركز والحلقة', 'نطاق الحفظ', 'الأجزاء', 'الصفحات', 'المراجعة (ص)', 'الخطط المعتمدة', 'الغياب', 'الحفظ', 'المراجعة', 'التلاوة', 'الأداء', 'الحضور', 'السلوك', 'الدروس', 'المجموع', 'المعدل', 'التقدير'];
+              rows = filteredStu.map((s) => {
+                const sm = pNew.filter((x) => x.studentId === s.id);
+                const sr = pRev.filter((x) => x.studentId === s.id);
+                const sa = pAtt.filter((x) => x.studentId === s.id);
+                const sg = pGr.filter((x) => x.studentId === s.id);
+                const totalPages = calculateUniqueCoveredPages(sm);
+                const absList = sa.filter((a) => a.status !== 'حاضر');
+                const absBreakdown = absList.length
+                  ? (absList.length + ' (' + ['غائب', 'غائب بعذر', 'متأخر', 'مستأذن'].map((st) => {
+                      const cnt = absList.filter((x) => x.status === st).length;
+                      return cnt ? (st + ': ' + cnt) : '';
+                    }).filter(Boolean).join('، ') + ')')
+                  : '0 (منتظم)';
+                const gm = sg.length ? computeGradeMetrics(sg[sg.length - 1]) : null;
+                return [
+                  s.id, s.fullName, getCenterName(s.centerId) + ' - ' + s.circleName,
+                  getStudentOverallSurahRange(sm, 'لا يوجد'), (totalPages / 20).toFixed(2) + ' جزء', totalPages + ' صفحة',
+                  Number((calculateUniqueCoveredPages(sr.filter((x) => !x.kind || x.kind === 'مراجعة')) + calculateUniqueCoveredPages(sr.filter((x) => x.kind && x.kind !== 'مراجعة'))).toFixed(2)) + ' صفحة',
+                  getStudentPlansText(s), absBreakdown,
+                  gm ? gm.mem : '-', gm ? gm.rev : '-', gm ? gm.rec : '-', gm ? gm.perf : '-', gm ? gm.att : '-', gm ? gm.beh : '-', gm ? gm.les : '-',
+                  gm ? (gm.total + ' / 200') : '-', gm ? gm.avgText : '-', gm ? gm.rating : '-'
+                ];
               });
-            }
-            if (roleOrder.includes('center_manager')) {
-              scopedUserList.filter((u) => u.role === 'center_manager').forEach((u) => {
-                currentRows.push([
-                  'مدير مركز',
-                  u.fullName || '-',
-                  u.username || u.id || '-',
-                  u.centerId ? getCenterName(u.centerId) : '-',
-                  u.circleName || 'كامل المركز',
-                  u.phone || '-',
-                  u.notes || u.qualification || '-',
-                  u.active !== false ? 'نشط' : 'موقوف'
-                ]);
+            } else if (type === 'grades') {
+              headers = ['التاريخ', 'الطالب', 'الفترة', 'الحفظ (80)', 'المراجعة (70)', 'التلاوة (20)', 'الأداء (10)', 'الحضور (10)', 'السلوك (5)', 'الدروس (5)', 'المجموع (200)', 'المعدل', 'التقدير'];
+              rows = pGr.map((g) => {
+                const m = computeGradeMetrics(g);
+                return [g.date, getStudentName(g.studentId), g.periodType + ' - ' + g.periodLabel, m.mem, m.rev, m.rec, m.perf, m.att, m.beh, m.les, m.total + ' / 200', m.avgText, m.rating];
               });
-            }
-            if (roleOrder.includes('supervisor')) {
-              scopedUserList.filter((u) => u.role === 'supervisor').forEach((u) => {
-                currentRows.push([
-                  'موجه',
-                  u.fullName || '-',
-                  u.username || u.id || '-',
-                  u.centerId ? getCenterName(u.centerId) : 'إشراف عام',
-                  u.circleName || 'جميع الحلقات',
-                  u.phone || '-',
-                  u.notes || u.qualification || '-',
-                  u.active !== false ? 'نشط' : 'موقوف'
-                ]);
+            } else if (type === 'new_mem') {
+              headers = ['التاريخ', 'الطالب', 'من سورة ← إلى سورة', 'الآيات', 'الصفحات', 'الأجزاء', 'التقدير', 'المسجل'];
+              rows = pNew.map((m) => [m.date, getStudentName(m.studentId), formatSurahRangeText(m), m.fromAyah + ' - ' + m.toAyah, m.pages, (Number(m.pages || 0) / 20).toFixed(2), m.grade, m.recordedBy]);
+            } else if (type === 'review_sard') {
+              headers = ['التاريخ', 'الطالب', 'من سورة ← إلى سورة', 'الآيات', 'الصفحات', 'التقدير', 'المسجل'];
+              rows = pRev.filter((m) => !m.kind || m.kind === 'مراجعة').map((m) => [m.date, getStudentName(m.studentId), formatSurahRangeText(m), m.fromAyah + ' - ' + m.toAyah, m.pages, m.grade, m.recordedBy]);
+            } else if (type === 'tathbit_sard') {
+              headers = ['التاريخ', 'النوع', 'الطالب', 'من سورة ← إلى سورة', 'الآيات', 'الصفحات', 'التقدير', 'المسجل'];
+              rows = pRev.filter((m) => m.kind && m.kind !== 'مراجعة').map((m) => [m.date, m.kind, getStudentName(m.studentId), formatSurahRangeText(m), m.fromAyah + ' - ' + m.toAyah, m.pages, m.grade, m.recordedBy]);
+            } else if (type === 'plans') {
+              headers = ['الفترة', 'المجال', 'عنوان الخطة', 'النطاق المستهدف', 'من سورة ← إلى سورة', 'الصفحات', 'من تاريخ', 'إلى تاريخ', 'الحالة', 'المُعد'];
+              rows = allPlans.map((p) => {
+                const cName = p.centerId ? getCenterName(p.centerId) : 'جميع المراكز';
+                const stuName = p.studentId ? getStudentName(p.studentId) : (p.circleName ? cName + ' - ' + p.circleName : cName);
+                const sFrom = getSurahById(p.fromSurahId);
+                const sTo = getSurahById(p.toSurahId);
+                const rangeTxt = (sFrom ? sFrom[0] + '. ' + sFrom[1] : p.fromSurahId) + ' (' + p.fromAyah + ') ← ' + (sTo ? sTo[0] + '. ' + sTo[1] : p.toSurahId) + ' (' + p.toAyah + ')';
+                return [p.periodType, p.domain, formatPlanTitleWithTarget(p), stuName, rangeTxt, p.pages + ' صفحة', p.startDate, p.endDate, p.status || 'نشطة', p.createdBy || '-'];
               });
-            }
-            if (roleOrder.includes('teacher')) {
-              const seenTeachers = new Set();
-              (db.teachers || []).filter((t) => {
-                if (!isGlobal && t.centerId !== currentUser.centerId) return false;
-                if (scope === 'center' && centerFilter !== 'all' && t.centerId !== centerFilter) return false;
-                if (scope === 'circle' && circleFilter && t.circleName !== circleFilter) return false;
+            } else if (type === 'personal_data') {
+              const roleOrder = getSelectedPersonRoles();
+              headers = ['الفئة / الصفة', 'الاسم الكامل', 'الرقم / اسم المستخدم', 'المركز', 'الحلقة', 'رقم الهاتف / ولي الأمر', 'البيانات الشخصية / المؤهل', 'الحالة / تاريخ التسجيل'];
+              const scopedUserList = (db.users || []).filter((u) => {
+                if (!isGlobal && u.centerId && u.centerId !== currentUser.centerId) return false;
+                if (scope === 'center' && selCids.length && u.centerId && !selCids.includes(u.centerId)) return false;
+                if (scope === 'circle' && selCircles.length && u.circleName && !selCircles.includes(u.circleName)) return false;
                 return true;
-              }).forEach((t) => {
-                seenTeachers.add((t.fullName || '').trim());
-                currentRows.push([
-                  'معلم',
-                  t.fullName || '-',
-                  t.id || '-',
-                  t.centerId ? getCenterName(t.centerId) : '-',
-                  t.circleName || '-',
-                  t.phone || '-',
-                  [t.teacherType ? ('الصفة: ' + t.teacherType) : '', t.specialization ? ('التخصص: ' + t.specialization) : '', t.qualification || '', t.idNumber ? ((t.idType || 'الهوية') + ': ' + t.idNumber) : '', t.familyCount ? ('الأسرة: ' + t.familyCount) : '', [t.governorate, t.directorate, t.address].filter(Boolean).join(' - ')].filter(Boolean).join(' | ') || '-',
-                  t.status || 'نشط'
-                ]);
               });
-              scopedUserList.filter((u) => u.role === 'teacher' && !seenTeachers.has((u.fullName || '').trim())).forEach((u) => {
-                currentRows.push([
-                  'معلم',
-                  u.fullName || '-',
-                  u.username || u.id || '-',
-                  u.centerId ? getCenterName(u.centerId) : '-',
-                  u.circleName || '-',
-                  u.phone || '-',
-                  u.qualification || '-',
-                  u.active !== false ? 'نشط' : 'موقوف'
-                ]);
+              if (roleOrder.includes('general_manager')) {
+                (db.users || []).filter((u) => u.role === 'general_manager').forEach((u) => {
+                  rows.push(['المدير العام', u.fullName || '-', u.username || u.id || '-', 'إدارة عامة (جميع المراكز)', '-', u.phone || '-', u.notes || u.qualification || 'صلاحية كاملة', u.active !== false ? 'نشط' : 'موقوف']);
+                });
+              }
+              if (roleOrder.includes('center_manager')) {
+                scopedUserList.filter((u) => u.role === 'center_manager').forEach((u) => {
+                  rows.push(['مدير مركز', u.fullName || '-', u.username || u.id || '-', u.centerId ? getCenterName(u.centerId) : '-', u.circleName || 'كامل المركز', u.phone || '-', u.notes || u.qualification || '-', u.active !== false ? 'نشط' : 'موقوف']);
+                });
+              }
+              if (roleOrder.includes('supervisor')) {
+                scopedUserList.filter((u) => u.role === 'supervisor').forEach((u) => {
+                  rows.push(['موجه', u.fullName || '-', u.username || u.id || '-', u.centerId ? getCenterName(u.centerId) : 'إشراف عام', u.circleName || 'جميع الحلقات', u.phone || '-', u.notes || u.qualification || '-', u.active !== false ? 'نشط' : 'موقوف']);
+                });
+              }
+              if (roleOrder.includes('teacher')) {
+                const seenT = new Set();
+                (db.teachers || []).filter((t) => {
+                  if (!isGlobal && t.centerId !== currentUser.centerId) return false;
+                  if (scope === 'center' && selCids.length && !selCids.includes(t.centerId)) return false;
+                  if (scope === 'circle' && selCircles.length && !selCircles.includes(t.circleName)) return false;
+                  return true;
+                }).forEach((t) => {
+                  seenT.add((t.fullName || '').trim());
+                  const det = [t.teacherType ? ('الصفة: ' + t.teacherType) : '', t.specialization ? ('التخصص: ' + t.specialization) : '', t.qualification || '', t.idNumber ? ((t.idType || 'الهوية') + ': ' + t.idNumber) : '', t.familyCount ? ('الأسرة: ' + t.familyCount) : '', [t.governorate, t.directorate, t.address].filter(Boolean).join(' - ')].filter(Boolean).join(' | ') || '-';
+                  rows.push(['معلم', t.fullName || '-', t.id || '-', t.centerId ? getCenterName(t.centerId) : '-', t.circleName || '-', t.phone || '-', det, t.status || 'نشط']);
+                });
+                scopedUserList.filter((u) => u.role === 'teacher' && !seenT.has((u.fullName || '').trim())).forEach((u) => {
+                  rows.push(['معلم', u.fullName || '-', u.username || u.id || '-', u.centerId ? getCenterName(u.centerId) : '-', u.circleName || '-', u.phone || '-', u.qualification || '-', u.active !== false ? 'نشط' : 'موقوف']);
+                });
+              }
+              if (roleOrder.includes('student')) {
+                filteredStu.forEach((s) => {
+                  const contact = s.parentPhone || s.parentTelegram || s.parentMessenger || '-';
+                  rows.push(['طالب', s.fullName || '-', s.id || '-', getCenterName(s.centerId), s.circleName || '-', contact, s.address || '-', s.createdAt || '-']);
+                });
+              }
+            } else if (type === 'centers_stats') {
+              const targetCenters = scopedCenters.filter((c) => scope !== 'center' || !selCids.length || selCids.includes(c.id));
+              headers = ['المركز', 'عدد الحلقات', 'أسماء الحلقات', 'عدد المعلمين', 'عدد الطلاب', 'مدير المركز'];
+              let totCircles = 0, totTeachers = 0, totStudents = 0;
+              rows = targetCenters.map((c) => {
+                const cirSet = new Set([
+                  ...(c.circles || []),
+                  ...(db.circleDetails || []).filter((cd) => cd.centerId === c.id).map((cd) => cd.name),
+                  ...students.filter((s) => s.centerId === c.id).map((s) => s.circleName)
+                ].filter(Boolean));
+                const tCount = (db.teachers || []).filter((t) => t.centerId === c.id).length;
+                const sCount = students.filter((s) => s.centerId === c.id).length;
+                const mgr = (db.users || []).find((u) => u.role === 'center_manager' && u.centerId === c.id);
+                totCircles += cirSet.size; totTeachers += tCount; totStudents += sCount;
+                return [c.name, cirSet.size, cirSet.size ? Array.from(cirSet).join('، ') : 'لا توجد حلقات', tCount, sCount, mgr ? mgr.fullName : 'غير معين'];
               });
+              rows.push(['الإجمالي (' + targetCenters.length + ' مركز)', totCircles, '-', totTeachers, totStudents, '-']);
+              extraHtml = `<div class="grid-4" style="margin-bottom:12px;">
+                <div class="kpi-card"><div class="kpi-label">عدد المراكز</div><div class="kpi-value">${targetCenters.length}</div></div>
+                <div class="kpi-card"><div class="kpi-label">عدد الحلقات</div><div class="kpi-value">${totCircles}</div></div>
+                <div class="kpi-card"><div class="kpi-label">عدد المعلمين</div><div class="kpi-value">${totTeachers}</div></div>
+                <div class="kpi-card"><div class="kpi-label">عدد الطلاب</div><div class="kpi-value">${totStudents}</div></div>
+              </div>`;
+            } else if (type === 'educational_circles') {
+              const scopedEduLessons = (db.eduLessons || []).filter((l) => {
+                if (!isGlobal && l.centerId !== currentUser.centerId) return false;
+                if (scope === 'center' && selCids.length && !selCids.includes(l.centerId)) return false;
+                if (scope === 'circle' && selCircles.length && !selCircles.includes(l.eduCircleName)) return false;
+                return inPeriod(l.date, period);
+              });
+              const scopedEduAtt = (db.eduAttendance || []).filter((a) => {
+                if (!isGlobal && a.centerId !== currentUser.centerId) return false;
+                if (scope === 'center' && selCids.length && !selCids.includes(a.centerId)) return false;
+                if (scope === 'circle' && selCircles.length && !selCircles.includes(a.eduCircleName)) return false;
+                return inPeriod(a.date, period);
+              });
+              headers = ['التاريخ', 'المركز', 'الحلقة التربوية', 'المجال التربوي', 'عنوان الدرس التربوي', 'ملخص ما أُخذ والواجب', 'المعلم', 'الحاضرون', 'الغائبون / المتأخرون'];
+              rows = scopedEduLessons.map((l) => {
+                const lAtt = scopedEduAtt.filter((a) => a.lessonId === l.id);
+                const pres = lAtt.filter((a) => a.status === 'حاضر').length;
+                return [l.date, getCenterName(l.centerId), l.eduCircleName || '-', l.category || '-', l.title, (l.summary || '-') + (l.homework ? (' | الواجب: ' + l.homework) : ''), l.teacherName || '-', pres, lAtt.length - pres];
+              });
+              const presTot = scopedEduAtt.filter((a) => a.status === 'حاضر').length;
+              const pct = scopedEduAtt.length ? Math.round((presTot / scopedEduAtt.length) * 100) : 0;
+              extraHtml = `<div class="grid-4" style="margin-bottom:12px;">
+                <div class="kpi-card"><div class="kpi-label">الدروس التربوية</div><div class="kpi-value">${scopedEduLessons.length}</div></div>
+                <div class="kpi-card"><div class="kpi-label">سجلات الحضور</div><div class="kpi-value">${presTot} / ${scopedEduAtt.length}</div></div>
+                <div class="kpi-card"><div class="kpi-label">نسبة الحضور</div><div class="kpi-value">${pct}%</div></div>
+                <div class="kpi-card"><div class="kpi-label">الغياب والتأخر</div><div class="kpi-value">${scopedEduAtt.length - presTot}</div></div>
+              </div>`;
+            } else {
+              headers = ['التاريخ', 'الطالب', 'نوع الحضور / الغياب', 'سبب الغياب', 'المسجل'];
+              rows = pAtt.map((a) => [a.date, getStudentName(a.studentId), a.status, a.reason || '-', a.recordedBy]);
             }
-            if (roleOrder.includes('student')) {
-              filteredStu.forEach((s) => {
-                const contact = s.parentPhone || s.parentTelegram || s.parentMessenger || '-';
-                currentRows.push([
-                  'طالب',
-                  s.fullName || '-',
-                  s.id || '-',
-                  getCenterName(s.centerId),
-                  s.circleName || '-',
-                  contact,
-                  s.address || s.prevMem || '-',
-                  s.createdAt || '-'
-                ]);
-              });
-            }
-            scopeLabel = 'البيانات الشخصية — ' + (pRole === 'all' ? 'جميع الفئات' : (
-              pRole === 'general_manager' ? 'المدير العام' :
-              pRole === 'center_manager' ? 'مدراء المراكز' :
-              pRole === 'supervisor' ? 'الموجهون' :
-              pRole === 'teacher' ? 'المعلمون' : 'الطلاب'
-            ));
-          } else if (type === 'centers_stats') {
-            const targetCenters = scopedCenters.filter((c) => scope !== 'center' || centerFilter === 'all' || c.id === centerFilter);
-            currentHeaders = ['المركز', 'عدد الحلقات', 'أسماء الحلقات', 'عدد المعلمين', 'عدد الطلاب', 'مدير المركز'];
-            let totCircles = 0;
-            let totTeachers = 0;
-            let totStudents = 0;
-            currentRows = targetCenters.map((c) => {
-              const cirSet = new Set([
-                ...(c.circles || []),
-                ...(db.circleDetails || []).filter((cd) => cd.centerId === c.id).map((cd) => cd.name),
-                ...students.filter((s) => s.centerId === c.id).map((s) => s.circleName)
-              ].filter(Boolean));
-              const tCount = (db.teachers || []).filter((t) => t.centerId === c.id).length;
-              const sCount = students.filter((s) => s.centerId === c.id).length;
-              const mgr = (db.users || []).find((u) => u.role === 'center_manager' && u.centerId === c.id);
-              totCircles += cirSet.size;
-              totTeachers += tCount;
-              totStudents += sCount;
-              return [
-                c.name,
-                cirSet.size,
-                cirSet.size ? Array.from(cirSet).join('، ') : 'لا توجد حلقات',
-                tCount,
-                sCount,
-                mgr ? mgr.fullName : 'غير معين'
-              ];
-            });
-            currentRows.push([
-              'الإجمالي (' + targetCenters.length + ' مركز)',
-              totCircles,
-              '-',
-              totTeachers,
-              totStudents,
-              '-'
-            ]);
-            scopeLabel = 'إحصائية عدد المراكز والحلقات والطلاب';
-          } else if (type === 'educational_circles') {
-            const scopedEduLessons = (db.eduLessons || []).filter((l) => {
-              if (!isGlobal && l.centerId !== currentUser.centerId) return false;
-              if (scope === 'center' && centerFilter !== 'all' && l.centerId !== centerFilter) return false;
-              if (scope === 'circle' && circleFilter && l.eduCircleName !== circleFilter) return false;
-              return inPeriod(l.date, period);
-            });
-            const scopedEduAtt = (db.eduAttendance || []).filter((a) => {
-              if (!isGlobal && a.centerId !== currentUser.centerId) return false;
-              if (scope === 'center' && centerFilter !== 'all' && a.centerId !== centerFilter) return false;
-              if (scope === 'circle' && circleFilter && a.eduCircleName !== circleFilter) return false;
-              return inPeriod(a.date, period);
-            });
-            currentHeaders = ['التاريخ', 'المركز', 'الحلقة التربوية', 'المجال التربوي', 'عنوان الدرس التربوي', 'ملخص ما أُخذ والواجب', 'المعلم', 'الحاضرون', 'الغائبون / المتأخرون'];
-            currentRows = scopedEduLessons.map((l) => {
-              const lAtt = scopedEduAtt.filter((a) => a.lessonId === l.id);
-              const pres = lAtt.filter((a) => a.status === 'حاضر').length;
-              const abs = lAtt.length - pres;
-              const details = (l.summary || '-') + (l.homework ? (' | الواجب: ' + l.homework) : '');
-              return [l.date, getCenterName(l.centerId), l.eduCircleName || '-', l.category || '-', l.title, details, l.teacherName || '-', pres, abs];
-            });
-            scopeLabel = 'تقرير الحلقات التربوية (الدروس التربوية والحضور والغياب)';
-          } else {
-            currentHeaders = ['التاريخ', 'الطالب', 'نوع الحضور / الغياب', 'سبب الغياب', 'المسجل'];
-            currentRows = pAtt.map((a) => [a.date, getStudentName(a.studentId), a.status, a.reason || '-', a.recordedBy]);
-          }
 
-          const isSpecialReport = (type === 'personal_data' || type === 'centers_stats');
-          const canPrintSpecial = !isSpecialReport || hasPerm('print_special_reports') || hasPerm('gm_only');
+            currentSections.push({ type, title: typeTitle, headers, rows, extraHtml });
+          });
+
+          const hasSpecialReport = selectedTypes.some((t) => t === 'personal_data' || t === 'centers_stats');
+          const canPrintSpecial = !hasSpecialReport || hasPerm('print_special_reports') || hasPerm('gm_only');
           const printBtn = document.getElementById('btn-print-pdf');
           const xlsBtn = document.getElementById('btn-export-xls');
           const csvBtn = document.getElementById('btn-export-csv');
@@ -9150,109 +9292,44 @@
           const prevCard = document.getElementById('report-preview-card');
           if (prevCard) prevCard.classList.toggle('no-print', !canPrintSpecial);
 
+          const hasHifzReport = selectedTypes.some((t) => !['personal_data', 'centers_stats', 'educational_circles', 'plans'].includes(t));
           const orientBadge = resolvedOrient === 'landscape' ? 'أفقي (Landscape)' : 'رأسي (Portrait)';
-          document.getElementById('report-preview-card').innerHTML = `
+          const totalCount = currentSections.reduce((s, sec) => s + sec.rows.length, 0);
+
+          prevCard.innerHTML = `
             <div class="card-header">
-              <div class="card-title">معاينة التقرير — ${escapeHtml(scopeLabel)} (${currentRows.length} سجل)</div>
+              <div class="card-title">معاينة التقرير — ${escapeHtml(scopeLabel)} (${totalCount} سجل)</div>
               <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;" class="no-print">
-                ${!canPrintSpecial ? '<span class="badge badge-danger">الطباعة والتصدير لهذا التقرير متاحة لمن يحدده المدير العام فقط</span>' : ''}
+                ${!canPrintSpecial ? '<span class="badge badge-danger">الطباعة والتصدير لتقارير البيانات متاحة لمن يحدده المدير العام فقط</span>' : ''}
                 <span class="badge badge-gold">اتجاه الطباعة: ${orientBadge}</span>
               </div>
             </div>
-            ${type === 'educational_circles' ? (() => {
-              const eLessons = (db.eduLessons || []).filter((l) => (isGlobal || l.centerId === currentUser.centerId) && inPeriod(l.date, period) && (scope !== 'center' || centerFilter === 'all' || l.centerId === centerFilter));
-              const eAtt = (db.eduAttendance || []).filter((a) => (isGlobal || a.centerId === currentUser.centerId) && inPeriod(a.date, period) && (scope !== 'center' || centerFilter === 'all' || a.centerId === centerFilter));
-              const presTot = eAtt.filter((a) => a.status === 'حاضر').length;
-              const absTot = eAtt.length - presTot;
-              const pct = eAtt.length ? Math.round((presTot / eAtt.length) * 100) : 0;
-              return `<div class="grid-4" style="margin-bottom:14px;">
-                <div class="kpi-card"><div class="kpi-label">الدروس التربوية</div><div class="kpi-value">${eLessons.length}</div></div>
-                <div class="kpi-card"><div class="kpi-label">سجلات الحضور</div><div class="kpi-value">${presTot} / ${eAtt.length}</div></div>
-                <div class="kpi-card"><div class="kpi-label">نسبة الحضور</div><div class="kpi-value">${pct}%</div></div>
-                <div class="kpi-card"><div class="kpi-label">الغياب والتأخر</div><div class="kpi-value">${absTot}</div></div>
-              </div>`;
-            })() : ''}
-            ${type === 'centers_stats' ? (() => {
-              const cTot = scopedCenters.filter((c) => scope !== 'center' || centerFilter === 'all' || c.id === centerFilter).length;
-              const lastTot = currentRows[currentRows.length - 1] || [0, 0, '-', 0, 0];
-              return `<div class="grid-4" style="margin-bottom:14px;">
-                <div class="kpi-card"><div class="kpi-label">عدد المراكز</div><div class="kpi-value">${cTot}</div></div>
-                <div class="kpi-card"><div class="kpi-label">عدد الحلقات</div><div class="kpi-value">${lastTot[1]}</div></div>
-                <div class="kpi-card"><div class="kpi-label">عدد المعلمين</div><div class="kpi-value">${lastTot[3]}</div></div>
-                <div class="kpi-card"><div class="kpi-label">عدد الطلاب</div><div class="kpi-value">${lastTot[4]}</div></div>
-              </div>`;
-            })() : ''}
-            <div class="table-responsive">
-              <table>
-                <thead><tr>${currentHeaders.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>
-                <tbody>${currentRows.length ? currentRows.map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${currentHeaders.length}" style="text-align:center;">لا توجد بيانات في هذه الفترة</td></tr>`}</tbody>
-              </table>
-            </div>
-            ${type === 'educational_circles' ? (() => {
-              const eAtt = (db.eduAttendance || []).filter((a) => (isGlobal || a.centerId === currentUser.centerId) && inPeriod(a.date, period) && (scope !== 'center' || centerFilter === 'all' || a.centerId === centerFilter));
-              const byStu = new Map();
-              eAtt.forEach((a) => {
-                const k = (a.studentId || a.studentName) + '|' + (a.eduCircleName || '');
-                if (!byStu.has(k)) byStu.set(k, { name: a.studentName, circle: a.eduCircleName, pres: 0, abs: 0, other: 0, parts: [] });
-                const rec = byStu.get(k);
-                if (a.status === 'حاضر') rec.pres++;
-                else if (a.status === 'غائب') rec.abs++;
-                else rec.other++;
-                if (a.participation) rec.parts.push(a.participation);
-              });
-              const rows = Array.from(byStu.values());
-              return rows.length ? `
-                <div style="margin-top:16px; padding-top:12px; border-top:1px solid var(--border);">
-                  <div style="font-weight:700; color:var(--emerald); margin-bottom:8px;">ملخص حضور وتفاعل طلاب الحلقات التربوية (${rows.length} طالب)</div>
-                  <div class="table-responsive">
-                    <table>
-                      <thead><tr><th>الطالب</th><th>الحلقة التربوية</th><th>حاضر</th><th>غائب</th><th>بعذر/متأخر/مستأذن</th><th>نسبة الحضور</th><th>آخر تفاعل</th></tr></thead>
-                      <tbody>
-                        ${rows.map((r) => {
-                          const tot = r.pres + r.abs + r.other;
-                          const pct = tot ? Math.round((r.pres / tot) * 100) : 0;
-                          return `<tr>
-                            <td><strong>${escapeHtml(r.name)}</strong></td>
-                            <td>${escapeHtml(r.circle || '-')}</td>
-                            <td><span class="badge badge-emerald">${r.pres}</span></td>
-                            <td><span class="badge badge-danger">${r.abs}</span></td>
-                            <td>${r.other}</td>
-                            <td><strong>${pct}%</strong></td>
-                            <td>${escapeHtml(r.parts[r.parts.length - 1] || '-')}</td>
-                          </tr>`;
-                        }).join('')}
-                      </tbody>
-                    </table>
-                  </div>
+            ${currentSections.map((sec, idx) => `
+              <div style="${idx > 0 ? 'margin-top:20px; padding-top:14px; border-top:2px solid var(--border);' : ''}">
+                ${currentSections.length > 1 ? `<h4 style="color:var(--emerald); margin-bottom:10px;">${idx + 1}. ${escapeHtml(sec.title)} (${sec.rows.length})</h4>` : ''}
+                ${sec.extraHtml || ''}
+                <div class="table-responsive">
+                  <table>
+                    <thead><tr>${sec.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>
+                    <tbody>${sec.rows.length ? sec.rows.map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${sec.headers.length}" style="text-align:center;">لا توجد بيانات مطابقة</td></tr>`}</tbody>
+                  </table>
                 </div>
-              ` : '';
-            })() : ''}
-            ${type !== 'plans' && allPlans.length ? `
+              </div>
+            `).join('')}
+            ${hasHifzReport && allPlans.length ? `
               <div style="margin-top:16px; padding-top:12px; border-top:1px solid var(--border);">
                 <div style="font-weight:700; color:var(--emerald); margin-bottom:8px;">الخطط المرتبطة بنطاق التقرير (${allPlans.length})</div>
                 <div class="table-responsive">
                   <table>
-                    <thead><tr><th>الفترة</th><th>المجال</th><th>العنوان</th><th>لمن وُضعت (المستهدف)</th><th>واضع الخطة</th><th>من سورة ← إلى سورة</th><th>الصفحات</th><th>المدة</th><th>الحالة</th></tr></thead>
+                    <thead><tr><th>الفترة</th><th>المجال</th><th>العنوان</th><th>المستهدف</th><th>واضع الخطة</th><th>من سورة ← إلى سورة</th><th>الصفحات</th><th>المدة</th><th>الحالة</th></tr></thead>
                     <tbody>
                       ${allPlans.map((p) => {
                         const sFrom = getSurahById(p.fromSurahId);
                         const sTo = getSurahById(p.toSurahId);
                         const rangeTxt = (sFrom ? sFrom[0] + '. ' + sFrom[1] : p.fromSurahId) + ' (' + p.fromAyah + ') ← ' + (sTo ? sTo[0] + '. ' + sTo[1] : p.toSurahId) + ' (' + p.toAyah + ')';
                         const cName = p.centerId ? getCenterName(p.centerId) : 'جميع المراكز';
-                        const targetLbl = p.studentId
-                          ? ('الطالب: ' + getStudentName(p.studentId))
-                          : (p.teacherName ? ('المعلم: ' + p.teacherName + ' (' + cName + ')') : (p.circleName ? ('الحلقة: ' + p.circleName + ' (' + cName + ')') : cName));
-                        return `<tr>
-                          <td><span class="badge badge-gold">${escapeHtml(p.periodType)}</span></td>
-                          <td>${escapeHtml(p.domain)}</td>
-                          <td><strong>${escapeHtml(formatPlanTitleWithTarget(p))}</strong></td>
-                          <td><strong>${escapeHtml(targetLbl)}</strong></td>
-                          <td>${escapeHtml(p.createdBy || '-')}</td>
-                          <td>${escapeHtml(rangeTxt)}</td>
-                          <td>${p.pages} ص</td>
-                          <td>${escapeHtml(p.startDate)} ← ${escapeHtml(p.endDate)}</td>
-                          <td><span class="badge ${p.status === 'مكتملة' ? 'badge-success' : 'badge-gold'}">${escapeHtml(p.status || 'نشطة')}</span></td>
-                        </tr>`;
+                        const targetLbl = p.studentId ? ('الطالب: ' + getStudentName(p.studentId)) : (p.teacherName ? ('المعلم: ' + p.teacherName + ' (' + cName + ')') : (p.circleName ? ('الحلقة: ' + p.circleName + ' (' + cName + ')') : cName));
+                        return `<tr><td><span class="badge badge-gold">${escapeHtml(p.periodType)}</span></td><td>${escapeHtml(p.domain)}</td><td><strong>${escapeHtml(formatPlanTitleWithTarget(p))}</strong></td><td><strong>${escapeHtml(targetLbl)}</strong></td><td>${escapeHtml(p.createdBy || '-')}</td><td>${escapeHtml(rangeTxt)}</td><td>${p.pages} ص</td><td>${escapeHtml(p.startDate)} ← ${escapeHtml(p.endDate)}</td><td><span class="badge ${p.status === 'مكتملة' ? 'badge-success' : 'badge-gold'}">${escapeHtml(p.status || 'نشطة')}</span></td></tr>`;
                       }).join('')}
                     </tbody>
                   </table>
@@ -9263,25 +9340,38 @@
         }
 
         document.getElementById('rep-scope').addEventListener('change', () => { populateDynamicFilters(); buildReport(); });
-        document.getElementById('rep-center').addEventListener('change', () => { populateDynamicFilters(); buildReport(); });
-        document.getElementById('rep-type').addEventListener('change', () => { populateDynamicFilters(); buildReport(); });
-        ['rep-period', 'rep-circle', 'rep-student', 'rep-orientation', 'rep-person-role'].forEach((id) => {
+        document.querySelectorAll('.rep-center-chk').forEach((c) => c.addEventListener('change', () => { populateDynamicFilters(); buildReport(); }));
+        document.querySelectorAll('.rep-type-chk').forEach((c) => c.addEventListener('change', () => { populateDynamicFilters(); buildReport(); }));
+        document.querySelectorAll('.rep-prole-chk').forEach((c) => c.addEventListener('change', buildReport));
+        document.getElementById('rep-types-all').addEventListener('click', () => {
+          document.querySelectorAll('.rep-type-chk').forEach((c) => { c.checked = true; });
+          populateDynamicFilters(); buildReport();
+        });
+        document.getElementById('rep-types-clear').addEventListener('click', () => {
+          document.querySelectorAll('.rep-type-chk').forEach((c, idx) => { c.checked = (idx === 0); });
+          populateDynamicFilters(); buildReport();
+        });
+        ['rep-period', 'rep-student', 'rep-orientation'].forEach((id) => {
           const elCtrl = document.getElementById(id);
           if (elCtrl) elCtrl.addEventListener('change', buildReport);
         });
 
         document.getElementById('btn-print-pdf').addEventListener('click', () => {
-          applyPrintOrientation(document.getElementById('rep-orientation').value, document.getElementById('rep-type').value);
-          logOperation('طباعة تقرير PDF', document.getElementById('rep-scope').value + ' / ' + document.getElementById('rep-type').value);
+          const selTypes = getSelectedTypes();
+          applyPrintOrientation(document.getElementById('rep-orientation').value, selTypes[0]);
+          logOperation('طباعة تقرير PDF', document.getElementById('rep-scope').value + ' / ' + selTypes.join(','));
           window.print();
         });
 
         document.getElementById('btn-export-xls').addEventListener('click', () => {
-          const tableHtml = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl"><head><meta charset="UTF-8"/></head><body><table border="1"><thead><tr>' +
-            currentHeaders.map((h) => '<th style="background:#0B3D2E;color:#fff;">' + escapeHtml(h) + '</th>').join('') +
+          const sectionsHtml = currentSections.map((sec) =>
+            '<h3>' + escapeHtml(sec.title) + '</h3><table border="1"><thead><tr>' +
+            sec.headers.map((h) => '<th style="background:#0B3D2E;color:#fff;">' + escapeHtml(h) + '</th>').join('') +
             '</tr></thead><tbody>' +
-            currentRows.map((r) => '<tr>' + r.map((c) => '<td>' + escapeHtml(c) + '</td>').join('') + '</tr>').join('') +
-            '</tbody></table></body></html>';
+            sec.rows.map((r) => '<tr>' + r.map((c) => '<td>' + escapeHtml(c) + '</td>').join('') + '</tr>').join('') +
+            '</tbody></table><br/>'
+          ).join('');
+          const tableHtml = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl"><head><meta charset="UTF-8"/></head><body>' + sectionsHtml + '</body></html>';
           const blob = new Blob(['\uFEFF' + tableHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
@@ -9289,12 +9379,18 @@
           a.download = 'rafiq-report-' + new Date().toISOString().split('T')[0] + '.xls';
           document.body.appendChild(a); a.click(); document.body.removeChild(a);
           URL.revokeObjectURL(url);
-          logOperation('تصدير تقرير Excel', document.getElementById('rep-type').value);
+          logOperation('تصدير تقرير Excel', getSelectedTypes().join(','));
           showToast('تم تصدير ملف Excel بنجاح');
         });
 
         document.getElementById('btn-export-csv').addEventListener('click', () => {
-          const csv = '\uFEFF' + [currentHeaders, ...currentRows].map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+          const lines = [];
+          currentSections.forEach((sec) => {
+            if (currentSections.length > 1) lines.push('"' + sec.title.replace(/"/g, '""') + '"');
+            [sec.headers, ...sec.rows].forEach((r) => lines.push(r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')));
+            lines.push('');
+          });
+          const csv = '\uFEFF' + lines.join('\r\n');
           const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
@@ -9302,7 +9398,7 @@
           a.download = 'rafiq-report-' + new Date().toISOString().split('T')[0] + '.csv';
           document.body.appendChild(a); a.click(); document.body.removeChild(a);
           URL.revokeObjectURL(url);
-          logOperation('تصدير تقرير CSV', document.getElementById('rep-type').value);
+          logOperation('تصدير تقرير CSV', getSelectedTypes().join(','));
           showToast('تم تصدير ملف CSV بنجاح');
         });
 
