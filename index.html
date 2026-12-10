@@ -413,6 +413,10 @@
     .multi-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; border: 1px solid #d5e0da; background: #fff; font-size: 0.82rem; font-weight: 700; cursor: pointer; user-select: none; color: var(--emerald); }
     .multi-chip input { accent-color: var(--emerald); cursor: pointer; }
     .multi-chip:has(input:checked) { background: #E8F5EF; border-color: var(--emerald); }
+    .rep-styled-table { border-collapse: collapse; width: 100%; }
+    .rep-styled-table th { background: var(--rep-hdr-bg, #0B3D2E); color: #F3DFAC; white-space: nowrap; padding: 9px 10px; font-weight: 800; }
+    .rep-styled-table td { padding: 8px 10px; border-bottom: 1px solid #e6e9e4; word-break: normal; overflow-wrap: normal; }
+    .rep-styled-table tbody tr:nth-child(even) { background: #f9fbf9; }
     .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
     .table-responsive table td .form-control,
     .table-responsive table th .form-control { min-width: 120px; width: 100%; box-sizing: border-box; }
@@ -502,10 +506,20 @@
       table { width: 100% !important; table-layout: auto !important; border-collapse: collapse !important; font-size: 0.66rem !important; }
       th, td {
         white-space: normal !important;
-        word-break: break-word !important;
-        padding: 4px 5px !important;
+        word-break: normal !important;
+        overflow-wrap: normal !important;
+        hyphens: none !important;
+        padding: 5px 6px !important;
         border: 1px solid #C8C2B4 !important;
         text-align: right !important;
+        line-height: 1.45 !important;
+      }
+      th { white-space: nowrap !important; }
+      .rep-styled-table th {
+        background: var(--rep-hdr-bg, #0B3D2E) !important;
+        color: #F3DFAC !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
       }
       tr { break-inside: avoid; page-break-inside: avoid; }
       .badge { border: 1px solid #D4AF6A !important; padding: 2px 6px !important; font-size: 0.74rem !important; }
@@ -1006,7 +1020,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.82';
+      const APP_VERSION = '4.83';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -5025,8 +5039,8 @@
       // =========================================================================
 
       function renderTeachersAndCircles(el) {
-        const canAddTeacher = hasPerm('manage_teachers') || canEditAnyData();
-        const canManageCircles = hasPerm('manage_circles') || canEditAnyData();
+        const canAddTeacher = hasPerm('manage_teachers') || hasPerm('manage_circles') || canEditAnyData();
+        const canManageCircles = hasPerm('manage_circles') || hasPerm('manage_teachers') || canEditAnyData();
         const canEditAny = canAddTeacher || canManageCircles;
         const scopedCenters = getScopedCenters();
         const centerIds = new Set(scopedCenters.map((c) => c.id));
@@ -5396,7 +5410,10 @@
                                     <button type="button" class="btn btn-danger btn-sm btn-tc-del-tch" data-tid="${t.id}">حذف</button>
                                   </div>` : ''}
                                 </div>
-                              `).join('') : `<span style="color:var(--text-muted);">${escapeHtml(cir.teacherName && cir.teacherName !== 'غير محدد' ? cir.teacherName : 'لم يُسند معلم بعد')}</span>`}
+                              `).join('') : `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                                <span style="color:var(--text-muted);">${escapeHtml(cir.teacherName && cir.teacherName !== 'غير محدد' ? cir.teacherName : 'لم يُسند معلم بعد')}</span>
+                                ${canAddTeacher ? `<button type="button" class="btn btn-outline btn-sm btn-tc-quick-add-tch" data-cid="${c.id}" data-cir="${escapeHtml(cir.name)}" data-tname="${escapeHtml(cir.teacherName && cir.teacherName !== 'غير محدد' ? cir.teacherName : '')}">تعديل / إكمال المعلم</button>` : ''}
+                              </div>`}
                             </td>
                             ${canEditAny ? `
                             <td class="no-print">
@@ -5518,6 +5535,36 @@
               showToast('تم حفظ تعديلات المعلم بنجاح');
               renderTeachersAndCircles(el);
             });
+          }));
+
+          wrap.querySelectorAll('.btn-tc-quick-add-tch').forEach((b) => b.addEventListener('click', function () {
+            const cid = this.getAttribute('data-cid');
+            const cirName = this.getAttribute('data-cir');
+            const tName = this.getAttribute('data-tname') || '';
+            const newObj = {
+              id: 'tch_' + Date.now(),
+              fullName: tName || ('معلم ' + cirName),
+              centerId: cid,
+              circleName: cirName,
+              phone: '',
+              qualification: '',
+              status: 'نشط',
+              teacherType: 'أساسي',
+              specialization: '',
+              idType: 'بطاقة شخصية',
+              idNumber: '',
+              familyCount: '',
+              governorate: 'تعز',
+              directorate: '',
+              address: '',
+              photoDataUrl: '',
+              createdAt: new Date().toISOString().split('T')[0]
+            };
+            db.teachers.push(newObj);
+            saveDB();
+            renderTeachersAndCircles(el);
+            const editBtn = document.querySelector('.btn-tc-edit-tch[data-tid="' + newObj.id + '"]');
+            if (editBtn) editBtn.click();
           }));
 
           wrap.querySelectorAll('.btn-tc-del-tch').forEach((b) => b.addEventListener('click', function () {
@@ -8427,7 +8474,7 @@
       function applyPrintOrientation(orientChoice, reportType) {
         let resolved = orientChoice;
         if (resolved === 'auto') {
-          resolved = (reportType === 'summary' || reportType === 'grades' || reportType === 'plans') ? 'landscape' : 'portrait';
+          resolved = (reportType === 'summary' || reportType === 'grades' || reportType === 'plans' || reportType === 'personal_data' || reportType === 'centers_stats' || reportType === 'educational_circles') ? 'landscape' : 'portrait';
         }
         let styleEl = document.getElementById('dynamic-print-style');
         if (!styleEl) {
@@ -8976,6 +9023,52 @@
               </div>
             </div>
 
+            <details class="inline-mini-acc" style="margin:8px 0 12px; border:1px solid var(--border); border-radius:10px; padding:8px 12px; background:#fbfdfb;">
+              <summary style="cursor:pointer; font-weight:800; color:var(--emerald); font-size:0.86rem;">🎨 تنسيق خط ولون التقرير (اختياري — الافتراضي محفوظ)</summary>
+              <div class="grid-4" style="margin-top:10px; align-items:end;">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label class="form-label">نوع الخط</label>
+                  <select id="rep-font-family" class="form-control">
+                    <option value="">الافتراضي</option>
+                    <option value="'Cairo', sans-serif">Cairo (عصري)</option>
+                    <option value="'Amiri', serif">Amiri (نسخي تراثي)</option>
+                    <option value="'Tajawal', sans-serif">Tajawal (ناعم)</option>
+                    <option value="Tahoma, Arial, sans-serif">Tahoma (رسمي)</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label class="form-label">حجم الخط</label>
+                  <select id="rep-font-size" class="form-control">
+                    <option value="">الافتراضي</option>
+                    <option value="11px">صغير (11px)</option>
+                    <option value="13px">متوسط (13px)</option>
+                    <option value="15px">كبير (15px)</option>
+                    <option value="17px">كبير جداً (17px)</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label class="form-label">سمك الخط</label>
+                  <select id="rep-font-weight" class="form-control">
+                    <option value="">الافتراضي</option>
+                    <option value="500">متوسط (500)</option>
+                    <option value="700">عريض (700)</option>
+                    <option value="800">عريض جداً (800)</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin-bottom:0; display:flex; gap:8px; align-items:end;">
+                  <div style="flex:1;">
+                    <label class="form-label">لون النص</label>
+                    <input type="color" id="rep-text-color" class="form-control" value="#1B2420" style="height:38px; padding:2px;" />
+                  </div>
+                  <div style="flex:1;">
+                    <label class="form-label">لون الترويسة</label>
+                    <input type="color" id="rep-hdr-bg" class="form-control" value="#0B3D2E" style="height:38px; padding:2px;" />
+                  </div>
+                  <button type="button" id="rep-style-reset" class="btn btn-outline btn-sm">افتراضي</button>
+                </div>
+              </div>
+            </details>
+
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:6px;">
               <button type="button" id="btn-print-pdf" class="btn btn-primary btn-sm">طباعة PDF</button>
               <button type="button" id="btn-export-xls" class="btn btn-gold btn-sm">تصدير Excel</button>
@@ -9179,7 +9272,10 @@
               });
             } else if (type === 'personal_data') {
               const roleOrder = getSelectedPersonRoles();
-              headers = ['الفئة / الصفة', 'الاسم الكامل', 'الرقم / اسم المستخدم', 'المركز', 'الحلقة', 'رقم الهاتف / ولي الأمر', 'البيانات الشخصية / المؤهل', 'الحالة / تاريخ التسجيل'];
+              const onlyStudents = roleOrder.length === 1 && roleOrder[0] === 'student';
+              headers = onlyStudents
+                ? ['الفئة', 'الاسم الكامل', 'الرقم', 'المركز', 'الحلقة', 'رقم ولي الأمر', 'عنوان السكن', 'تاريخ التسجيل']
+                : ['الفئة', 'الاسم الكامل', 'الرقم / المستخدم', 'المركز', 'الحلقة', 'رقم الهاتف', 'صفة المعلم', 'التخصص العلمي', 'المؤهل / الإجازة', 'نوع الهوية', 'رقم الهوية', 'أفراد الأسرة', 'المحافظة', 'المديرية', 'عنوان السكن', 'الحالة'];
               const scopedUserList = (db.users || []).filter((u) => {
                 if (!isGlobal && u.centerId && u.centerId !== currentUser.centerId) return false;
                 if (scope === 'center' && selCids.length && u.centerId && !selCids.includes(u.centerId)) return false;
@@ -9188,17 +9284,17 @@
               });
               if (roleOrder.includes('general_manager')) {
                 (db.users || []).filter((u) => u.role === 'general_manager').forEach((u) => {
-                  rows.push(['المدير العام', u.fullName || '-', u.username || u.id || '-', 'إدارة عامة (جميع المراكز)', '-', u.phone || '-', u.notes || u.qualification || 'صلاحية كاملة', u.active !== false ? 'نشط' : 'موقوف']);
+                  rows.push(['المدير العام', u.fullName || '-', u.username || u.id || '-', 'إدارة عامة', '-', u.phone || '-', '-', '-', u.qualification || 'صلاحية كاملة', '-', '-', '-', '-', '-', u.notes || '-', u.active !== false ? 'نشط' : 'موقوف']);
                 });
               }
               if (roleOrder.includes('center_manager')) {
                 scopedUserList.filter((u) => u.role === 'center_manager').forEach((u) => {
-                  rows.push(['مدير مركز', u.fullName || '-', u.username || u.id || '-', u.centerId ? getCenterName(u.centerId) : '-', u.circleName || 'كامل المركز', u.phone || '-', u.notes || u.qualification || '-', u.active !== false ? 'نشط' : 'موقوف']);
+                  rows.push(['مدير مركز', u.fullName || '-', u.username || u.id || '-', u.centerId ? getCenterName(u.centerId) : '-', u.circleName || 'كامل المركز', u.phone || '-', '-', '-', u.qualification || '-', '-', '-', '-', '-', '-', u.notes || '-', u.active !== false ? 'نشط' : 'موقوف']);
                 });
               }
               if (roleOrder.includes('supervisor')) {
                 scopedUserList.filter((u) => u.role === 'supervisor').forEach((u) => {
-                  rows.push(['موجه', u.fullName || '-', u.username || u.id || '-', u.centerId ? getCenterName(u.centerId) : 'إشراف عام', u.circleName || 'جميع الحلقات', u.phone || '-', u.notes || u.qualification || '-', u.active !== false ? 'نشط' : 'موقوف']);
+                  rows.push(['موجه', u.fullName || '-', u.username || u.id || '-', u.centerId ? getCenterName(u.centerId) : 'إشراف عام', u.circleName || 'جميع الحلقات', u.phone || '-', '-', '-', u.qualification || '-', '-', '-', '-', '-', '-', u.notes || '-', u.active !== false ? 'نشط' : 'موقوف']);
                 });
               }
               if (roleOrder.includes('teacher')) {
@@ -9210,17 +9306,37 @@
                   return true;
                 }).forEach((t) => {
                   seenT.add((t.fullName || '').trim());
-                  const det = [t.teacherType ? ('الصفة: ' + t.teacherType) : '', t.specialization ? ('التخصص: ' + t.specialization) : '', t.qualification || '', t.idNumber ? ((t.idType || 'الهوية') + ': ' + t.idNumber) : '', t.familyCount ? ('الأسرة: ' + t.familyCount) : '', [t.governorate, t.directorate, t.address].filter(Boolean).join(' - ')].filter(Boolean).join(' | ') || '-';
-                  rows.push(['معلم', t.fullName || '-', t.id || '-', t.centerId ? getCenterName(t.centerId) : '-', t.circleName || '-', t.phone || '-', det, t.status || 'نشط']);
+                  rows.push([
+                    'معلم',
+                    t.fullName || '-',
+                    t.id || '-',
+                    t.centerId ? getCenterName(t.centerId) : '-',
+                    t.circleName || '-',
+                    t.phone || '-',
+                    t.teacherType || 'أساسي',
+                    t.specialization || '-',
+                    t.qualification || '-',
+                    t.idType || '-',
+                    t.idNumber || '-',
+                    t.familyCount || '-',
+                    t.governorate || '-',
+                    t.directorate || '-',
+                    t.address || '-',
+                    t.status || 'نشط'
+                  ]);
                 });
                 scopedUserList.filter((u) => u.role === 'teacher' && !seenT.has((u.fullName || '').trim())).forEach((u) => {
-                  rows.push(['معلم', u.fullName || '-', u.username || u.id || '-', u.centerId ? getCenterName(u.centerId) : '-', u.circleName || '-', u.phone || '-', u.qualification || '-', u.active !== false ? 'نشط' : 'موقوف']);
+                  rows.push(['معلم', u.fullName || '-', u.username || u.id || '-', u.centerId ? getCenterName(u.centerId) : '-', u.circleName || '-', u.phone || '-', '-', '-', u.qualification || '-', '-', '-', '-', '-', '-', '-', u.active !== false ? 'نشط' : 'موقوف']);
                 });
               }
               if (roleOrder.includes('student')) {
                 filteredStu.forEach((s) => {
                   const contact = s.parentPhone || s.parentTelegram || s.parentMessenger || '-';
-                  rows.push(['طالب', s.fullName || '-', s.id || '-', getCenterName(s.centerId), s.circleName || '-', contact, s.address || '-', s.createdAt || '-']);
+                  if (onlyStudents) {
+                    rows.push(['طالب', s.fullName || '-', s.id || '-', getCenterName(s.centerId), s.circleName || '-', contact, s.address || '-', s.createdAt || '-']);
+                  } else {
+                    rows.push(['طالب', s.fullName || '-', s.id || '-', getCenterName(s.centerId), s.circleName || '-', contact, '-', '-', '-', '-', '-', '-', '-', '-', s.address || '-', s.createdAt || '-']);
+                  }
                 });
               }
             } else if (type === 'centers_stats') {
@@ -9309,7 +9425,7 @@
                 ${currentSections.length > 1 ? `<h4 style="color:var(--emerald); margin-bottom:10px;">${idx + 1}. ${escapeHtml(sec.title)} (${sec.rows.length})</h4>` : ''}
                 ${sec.extraHtml || ''}
                 <div class="table-responsive">
-                  <table>
+                  <table class="rep-styled-table">
                     <thead><tr>${sec.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>
                     <tbody>${sec.rows.length ? sec.rows.map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${sec.headers.length}" style="text-align:center;">لا توجد بيانات مطابقة</td></tr>`}</tbody>
                   </table>
@@ -9402,8 +9518,58 @@
           showToast('تم تصدير ملف CSV بنجاح');
         });
 
+        function applyReportTypographyStyle() {
+          const card = document.getElementById('report-preview-card');
+          if (!card) return;
+          const st = (db.settings && db.settings.reportStyle) ? db.settings.reportStyle : {};
+          const ff = document.getElementById('rep-font-family');
+          const fs = document.getElementById('rep-font-size');
+          const fw = document.getElementById('rep-font-weight');
+          const tc = document.getElementById('rep-text-color');
+          const hb = document.getElementById('rep-hdr-bg');
+          if (ff && st.fontFamily !== undefined) ff.value = st.fontFamily;
+          if (fs && st.fontSize !== undefined) fs.value = st.fontSize;
+          if (fw && st.fontWeight !== undefined) fw.value = st.fontWeight;
+          if (tc && st.textColor) tc.value = st.textColor;
+          if (hb && st.headerBg) hb.value = st.headerBg;
+
+          card.style.fontFamily = (ff && ff.value) ? ff.value : '';
+          card.style.fontSize = (fs && fs.value) ? fs.value : '';
+          card.style.fontWeight = (fw && fw.value) ? fw.value : '';
+          card.style.color = (tc && tc.value) ? tc.value : '';
+          card.style.setProperty('--rep-hdr-bg', (hb && hb.value) ? hb.value : '#0B3D2E');
+        }
+        ['rep-font-family', 'rep-font-size', 'rep-font-weight', 'rep-text-color', 'rep-hdr-bg'].forEach((id) => {
+          const ctrl = document.getElementById(id);
+          if (ctrl) {
+            ctrl.addEventListener('change', () => {
+              if (!db.settings) db.settings = {};
+              db.settings.reportStyle = {
+                fontFamily: document.getElementById('rep-font-family')?.value || '',
+                fontSize: document.getElementById('rep-font-size')?.value || '',
+                fontWeight: document.getElementById('rep-font-weight')?.value || '',
+                textColor: document.getElementById('rep-text-color')?.value || '#1B2420',
+                headerBg: document.getElementById('rep-hdr-bg')?.value || '#0B3D2E'
+              };
+              saveDB();
+              applyReportTypographyStyle();
+            });
+          }
+        });
+        const resetStyleBtn = document.getElementById('rep-style-reset');
+        if (resetStyleBtn) {
+          resetStyleBtn.addEventListener('click', () => {
+            if (!db.settings) db.settings = {};
+            db.settings.reportStyle = { fontFamily: '', fontSize: '', fontWeight: '', textColor: '#1B2420', headerBg: '#0B3D2E' };
+            saveDB();
+            applyReportTypographyStyle();
+            showToast('تمت استعادة التنسيق الافتراضي للتقرير');
+          });
+        }
+
         populateDynamicFilters();
         buildReport();
+        applyReportTypographyStyle();
       }
 
       // =========================================================================
