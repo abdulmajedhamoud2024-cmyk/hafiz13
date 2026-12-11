@@ -1048,7 +1048,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.89';
+      const APP_VERSION = '4.90';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2339,16 +2339,27 @@
       let _pushQueued = false;
       let _lastCloudBackupAt = 0;
       let _lastIdbSnapAt = 0;
+      let _lastSyncedSnapshots = null;
+
+      function captureDbKeySnapshots(obj) {
+        const snap = {};
+        if (!obj || typeof obj !== 'object') return snap;
+        Object.keys(obj).forEach((k) => {
+          if (k === 'lastModifiedAt') return;
+          try { snap[k] = JSON.stringify(obj[k]); } catch (e) {}
+        });
+        return snap;
+      }
 
       function scheduleFastPush() {
         if (_pushTimer) clearTimeout(_pushTimer);
         _pushTimer = setTimeout(() => {
           _pushTimer = null;
           pushToFirebase();
-        }, 180);
+        }, 120);
       }
 
-      async function pushToFirebase() {
+      async function pushToFirebase(forceFull) {
         if (!initialCloudSyncDone && isDefaultSeedDB(db)) return false;
         const baseUrl = getFirebaseUrl();
         if (!baseUrl || !navigator.onLine) {
@@ -2361,12 +2372,27 @@
         }
         _pushInFlight = true;
         try {
+          const curSnap = captureDbKeySnapshots(db);
+          let usePatch = false;
+          const patchObj = { lastModifiedAt: db.lastModifiedAt || Date.now() };
+          if (!forceFull && _lastSyncedSnapshots && initialCloudSyncDone) {
+            const changedKeys = Object.keys(curSnap).filter((k) => curSnap[k] !== _lastSyncedSnapshots[k]);
+            if (changedKeys.length === 0) {
+              setPendingOfflineSync(false);
+              return true;
+            }
+            if (changedKeys.length <= 8 && !changedKeys.includes('settings')) {
+              changedKeys.forEach((k) => { patchObj[k] = db[k]; });
+              usePatch = true;
+            }
+          }
           const res = await fetchWithTimeout(baseUrl + '/rafiq_db.json', {
-            method: 'PUT',
+            method: usePatch ? 'PATCH' : 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(db)
-          }, 3500);
+            body: JSON.stringify(usePatch ? patchObj : db)
+          }, usePatch ? 3500 : 6000);
           if (res.ok) {
+            _lastSyncedSnapshots = curSnap;
             setPendingOfflineSync(false);
             return true;
           }
@@ -2430,6 +2456,7 @@
             }
             const addedPub = await syncPublicCompRegistrations();
             if (!changed && !addedPub) {
+              _lastSyncedSnapshots = captureDbKeySnapshots(db);
               if (!silent) showToast('البيانات محدثة بالفعل');
               return true;
             }
@@ -2457,6 +2484,7 @@
                 showToast('تم إيقاف حسابك من قبل الإدارة العامة', true);
               }
             }
+            _lastSyncedSnapshots = captureDbKeySnapshots(db);
             if (!silent) showToast('تمت المزامنة مع السحابة (Firebase) بنجاح');
             return true;
           } else if (remote === null) {
@@ -5643,21 +5671,27 @@
           </div>
 
           ${canEditAny ? `
-          <div class="card no-print">
+          <div class="card no-print" style="border-right:4px solid var(--emerald);">
             <div class="card-header" style="margin-bottom:10px;">
               <div>
-                <div class="card-title">قائمة الحلقات والمعلمين السريعة (تعديل / نقل / حذف)</div>
-                <small style="color:var(--text-muted);">تحكم سريع ومباشر بأسماء الحلقات والمعلمين؛ عند التعديل تتحدث جميع الخيارات تلقائياً، وعند الحذف يختفي نهائياً من القوائم.</small>
+                <div class="card-title">قوائم الحلقات والمعلمين المنظمة (تعديل / نقل / حذف)</div>
+                <small style="color:var(--text-muted);">تحكم سريع بأسماء الحلقات والمعلمين؛ عند التعديل تتحدث جميع الخيارات تلقائياً، وعند الحذف يختفي نهائياً من القوائم.</small>
               </div>
             </div>
             <div class="grid-2" style="align-items:start;">
-              <div style="border:1px solid #dce5df; border-radius:12px; padding:10px; background:#fbfdfb;">
-                <div style="font-weight:800; color:var(--emerald); margin-bottom:8px;">📖 قائمة الحلقات (${allCircles.length})</div>
-                <div id="tc-quick-circles-list" style="max-height:260px; overflow-y:auto;"></div>
+              <div style="border:1px solid #dce5df; border-radius:12px; padding:12px; background:#fbfdfb;">
+                <div style="font-weight:800; color:var(--emerald); margin-bottom:8px; padding-bottom:6px; border-bottom:1.5px solid #e4ece6; display:flex; justify-content:space-between; align-items:center;">
+                  <span>📖 قائمة الحلقات القرآنية</span>
+                  <span class="badge badge-gold">${allCircles.length} حلقة</span>
+                </div>
+                <div id="tc-quick-circles-list" style="max-height:280px; overflow-y:auto;"></div>
               </div>
-              <div style="border:1px solid #dce5df; border-radius:12px; padding:10px; background:#fbfdfb;">
-                <div style="font-weight:800; color:var(--emerald); margin-bottom:8px;">👨‍🏫 قائمة المعلمين (${allTeachers.length})</div>
-                <div id="tc-quick-teachers-list" style="max-height:260px; overflow-y:auto;"></div>
+              <div style="border:1px solid #dce5df; border-radius:12px; padding:12px; background:#fbfdfb;">
+                <div style="font-weight:800; color:var(--emerald); margin-bottom:8px; padding-bottom:6px; border-bottom:1.5px solid #e4ece6; display:flex; justify-content:space-between; align-items:center;">
+                  <span>👨‍🏫 قائمة المعلمين</span>
+                  <span class="badge badge-emerald">${allTeachers.length} معلم</span>
+                </div>
+                <div id="tc-quick-teachers-list" style="max-height:280px; overflow-y:auto;"></div>
               </div>
             </div>
           </div>` : ''}
@@ -5860,15 +5894,31 @@
             const cTeachers = allTeachers.filter((t) => t.centerId === c.id);
             const cStudents = db.students.filter((s) => s.centerId === c.id);
 
+            const normStr = (v) => String(v || '').trim().replace(/\s+/g, ' ').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+            const getTeachersForCircle = (cir) => {
+              const cNorm = normStr(cir.name);
+              const ctNorm = normStr(cir.teacherName);
+              return cTeachers.filter((t) => {
+                const tcNorm = normStr(t.circleName);
+                if (tcNorm && tcNorm === cNorm) return true;
+                if (!tcNorm && ctNorm && ctNorm !== 'غير محدد' && normStr(t.fullName) === ctNorm) return true;
+                return false;
+              });
+            };
+            const matchedTeacherIds = new Set();
+            cCircles.forEach((cir) => getTeachersForCircle(cir).forEach((t) => matchedTeacherIds.add(t.id)));
+
             const circleRows = cCircles.filter((cir) => {
               if (!q) return true;
-              const tList = cTeachers.filter((t) => t.circleName === cir.name);
+              const tList = getTeachersForCircle(cir);
               const hay = [cir.name, cir.teacherName, c.name, ...tList.map((t) => t.fullName + ' ' + (t.phone || '') + ' ' + (t.qualification || ''))].join(' ');
               return arabicSearchMatch(hay, q);
             });
 
             const unassignedTeachers = cTeachers.filter((t) => {
-              const hasCir = t.circleName && cCircles.some((cir) => cir.name === t.circleName);
+              if (matchedTeacherIds.has(t.id)) return false;
+              const tcNorm = normStr(t.circleName);
+              const hasCir = tcNorm && cCircles.some((cir) => normStr(cir.name) === tcNorm);
               if (hasCir) return false;
               if (!q) return true;
               return arabicSearchMatch(t.fullName + ' ' + (t.phone || '') + ' ' + c.name, q);
@@ -5898,7 +5948,7 @@
                     <tbody>
                       ${circleRows.length ? circleRows.map((cir) => {
                         const stuCount = cStudents.filter((s) => s.circleName === cir.name).length;
-                        const tList = cTeachers.filter((t) => t.circleName === cir.name);
+                        const tList = getTeachersForCircle(cir);
                         return `
                           <tr>
                             <td data-label="الحلقة القرآنية">
@@ -5953,19 +6003,24 @@
 
                       ${unassignedTeachers.length ? `
                         <tr style="background:#fcfaf2;">
-                          <td colspan="3"><strong>معلمون عامّون بالمركز (بدون حلقة محددة)</strong></td>
-                          <td colspan="${canEditAny ? 2 : 1}">
+                          <td colspan="3" data-label="التصنيف"><strong>معلمون عامّون بالمركز (بدون حلقة محددة)</strong></td>
+                          <td colspan="${canEditAny ? 2 : 1}" data-label="قائمة المعلمين">
                             ${unassignedTeachers.map((t) => `
-                              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0;">
-                                <div style="display:flex; align-items:center; gap:8px;">
-                                  ${renderAvatarHtml(t.photoDataUrl, t.fullName, 28)}
-                                  <div><strong>${escapeHtml(t.fullName)}</strong> <small>(${escapeHtml(t.phone || '-')})</small></div>
+                              <div class="tc-tch-item">
+                                <div class="tc-tch-head">
+                                  <div class="tc-tch-ident">
+                                    ${renderAvatarHtml(t.photoDataUrl, t.fullName, 32)}
+                                    <div style="min-width:0;">
+                                      <div style="font-weight:800; color:#1f2d27;">${escapeHtml(t.fullName)}</div>
+                                      <small style="color:var(--text-muted);">${escapeHtml(t.phone || '-')}</small>
+                                    </div>
+                                  </div>
+                                  ${canAddTeacher ? `
+                                  <div class="no-print tc-tch-actions">
+                                    <button type="button" class="btn btn-outline btn-sm btn-tc-edit-tch" data-tid="${t.id}">تعديل / إسناد حلقة</button>
+                                    <button type="button" class="btn btn-danger btn-sm btn-tc-del-tch" data-tid="${t.id}">حذف</button>
+                                  </div>` : ''}
                                 </div>
-                                ${canAddTeacher ? `
-                                <div class="no-print" style="display:flex; gap:4px;">
-                                  <button type="button" class="btn btn-outline btn-sm btn-tc-edit-tch" data-tid="${t.id}">تعديل / إسناد حلقة</button>
-                                  <button type="button" class="btn btn-danger btn-sm btn-tc-del-tch" data-tid="${t.id}">حذف</button>
-                                </div>` : ''}
                               </div>
                             `).join('')}
                           </td>
