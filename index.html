@@ -1048,7 +1048,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.88';
+      const APP_VERSION = '4.89';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2334,6 +2334,20 @@
         return added;
       }
 
+      let _pushTimer = null;
+      let _pushInFlight = false;
+      let _pushQueued = false;
+      let _lastCloudBackupAt = 0;
+      let _lastIdbSnapAt = 0;
+
+      function scheduleFastPush() {
+        if (_pushTimer) clearTimeout(_pushTimer);
+        _pushTimer = setTimeout(() => {
+          _pushTimer = null;
+          pushToFirebase();
+        }, 180);
+      }
+
       async function pushToFirebase() {
         if (!initialCloudSyncDone && isDefaultSeedDB(db)) return false;
         const baseUrl = getFirebaseUrl();
@@ -2341,12 +2355,17 @@
           setPendingOfflineSync(true);
           return false;
         }
+        if (_pushInFlight) {
+          _pushQueued = true;
+          return true;
+        }
+        _pushInFlight = true;
         try {
           const res = await fetchWithTimeout(baseUrl + '/rafiq_db.json', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(db)
-          }, 5000);
+          }, 3500);
           if (res.ok) {
             setPendingOfflineSync(false);
             return true;
@@ -2356,6 +2375,12 @@
         } catch (e) {
           setPendingOfflineSync(true);
           return false;
+        } finally {
+          _pushInFlight = false;
+          if (_pushQueued) {
+            _pushQueued = false;
+            scheduleFastPush();
+          }
         }
       }
 
@@ -2450,29 +2475,39 @@
         }
       }
 
-      function saveDB() {
+      function saveDB(fastMode) {
         db = normalizeDB(db);
-        db.lastModifiedAt = Date.now();
+        const nowMs = Date.now();
+        db.lastModifiedAt = nowMs;
         idbPut('main_db', db);
-        idbPut('snap_' + new Date().toISOString().split('T')[0], db);
-        saveAutoSnapshot('حفظ تلقائي', false);
+        if (!fastMode && (nowMs - _lastIdbSnapAt > 60000)) {
+          _lastIdbSnapAt = nowMs;
+          idbPut('snap_' + new Date().toISOString().split('T')[0], db);
+          saveAutoSnapshot('حفظ تلقائي', false);
+        }
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-        } catch (e) {
+        } catch (err) {
           try {
-            const snaps = JSON.parse(localStorage.getItem(AUTO_SNAP_KEY) || '[]');
-            if (snaps.length > 1) localStorage.setItem(AUTO_SNAP_KEY, JSON.stringify(snaps.slice(0, 1)));
-            else localStorage.removeItem(AUTO_SNAP_KEY);
+            if (Array.isArray(db.autoSnapshots) && db.autoSnapshots.length > 2) {
+              db.autoSnapshots = db.autoSnapshots.slice(-2);
+            }
+            if (Array.isArray(db.auditLog) && db.auditLog.length > 150) {
+              db.auditLog = db.auditLog.slice(-150);
+            }
             localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-          } catch (e2) {
-            showToast('تم الحفظ في قاعدة IndexedDB بالهاتف (الذاكرة السريعة ممتلئة؛ يُنصح بتصدير نسخة احتياطية)', true);
+          } catch (err2) {
+            console.warn('localStorage quota fallback (IndexedDB active):', err2);
           }
         }
         if (getFirebaseUrl()) {
           setPendingOfflineSync(true);
           if (navigator.onLine) {
-            pushToFirebase();
-            pushCloudBackupSnapshot();
+            scheduleFastPush();
+            if (!fastMode && (nowMs - _lastCloudBackupAt > 600000)) {
+              _lastCloudBackupAt = nowMs;
+              pushCloudBackupSnapshot();
+            }
           }
         }
       }
@@ -2489,7 +2524,7 @@
           details
         });
         if (db.auditLog.length > 500) db.auditLog = db.auditLog.slice(-500);
-        saveDB();
+        saveDB(true);
       }
 
       let currentUser = null;
@@ -5607,6 +5642,26 @@
             </div>
           </div>
 
+          ${canEditAny ? `
+          <div class="card no-print">
+            <div class="card-header" style="margin-bottom:10px;">
+              <div>
+                <div class="card-title">قائمة الحلقات والمعلمين السريعة (تعديل / نقل / حذف)</div>
+                <small style="color:var(--text-muted);">تحكم سريع ومباشر بأسماء الحلقات والمعلمين؛ عند التعديل تتحدث جميع الخيارات تلقائياً، وعند الحذف يختفي نهائياً من القوائم.</small>
+              </div>
+            </div>
+            <div class="grid-2" style="align-items:start;">
+              <div style="border:1px solid #dce5df; border-radius:12px; padding:10px; background:#fbfdfb;">
+                <div style="font-weight:800; color:var(--emerald); margin-bottom:8px;">📖 قائمة الحلقات (${allCircles.length})</div>
+                <div id="tc-quick-circles-list" style="max-height:260px; overflow-y:auto;"></div>
+              </div>
+              <div style="border:1px solid #dce5df; border-radius:12px; padding:10px; background:#fbfdfb;">
+                <div style="font-weight:800; color:var(--emerald); margin-bottom:8px;">👨‍🏫 قائمة المعلمين (${allTeachers.length})</div>
+                <div id="tc-quick-teachers-list" style="max-height:260px; overflow-y:auto;"></div>
+              </div>
+            </div>
+          </div>` : ''}
+
           <div class="card">
             <div class="card-header" style="margin-bottom:12px;">
               <div>
@@ -5764,6 +5819,37 @@
           const wrap = document.getElementById('tc-centers-wrap');
           const centersToShow = scopedCenters.filter((c) => !cidFilter || c.id === cidFilter);
 
+          const qCirEl = document.getElementById('tc-quick-circles-list');
+          if (qCirEl) {
+            const qCirs = allCircles.filter((cir) => (!cidFilter || cir.centerId === cidFilter) && (!q || arabicSearchMatch(cir.name + ' ' + getCenterName(cir.centerId) + ' ' + (cir.teacherName || ''), q)));
+            qCirEl.innerHTML = qCirs.length ? qCirs.map((cir) => `
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 6px; border-bottom:1px dashed #e3ebe5; flex-wrap:wrap;">
+                <div>
+                  <strong style="color:var(--emerald);">${escapeHtml(cir.name)}</strong>
+                  <small style="color:var(--text-muted); display:block;">${escapeHtml(getCenterName(cir.centerId))} • ${escapeHtml(cir.period || 'العصر')}</small>
+                </div>
+                <div style="display:flex; gap:5px;">
+                  ${canManageCircles ? `<button type="button" class="btn btn-outline btn-sm btn-tc-edit-cir" data-cid="${cir.id}">تعديل / نقل</button><button type="button" class="btn btn-danger btn-sm btn-tc-del-cir" data-cid="${cir.id}">حذف</button>` : ''}
+                </div>
+              </div>
+            `).join('') : '<p style="text-align:center; color:var(--text-muted); padding:10px;">لا توجد حلقات</p>';
+          }
+          const qTchEl = document.getElementById('tc-quick-teachers-list');
+          if (qTchEl) {
+            const qTchs = allTeachers.filter((t) => (!cidFilter || t.centerId === cidFilter) && (!q || arabicSearchMatch(t.fullName + ' ' + (t.circleName || '') + ' ' + getCenterName(t.centerId), q)));
+            qTchEl.innerHTML = qTchs.length ? qTchs.map((t) => `
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 6px; border-bottom:1px dashed #e3ebe5; flex-wrap:wrap;">
+                <div>
+                  <strong>${escapeHtml(t.fullName)}</strong>
+                  <small style="color:var(--text-muted); display:block;">${escapeHtml(getCenterName(t.centerId))}${t.circleName ? (' — ' + escapeHtml(t.circleName)) : ''}</small>
+                </div>
+                <div style="display:flex; gap:5px;">
+                  ${canAddTeacher ? `<button type="button" class="btn btn-outline btn-sm btn-tc-edit-tch" data-tid="${t.id}">تعديل / نقل</button><button type="button" class="btn btn-danger btn-sm btn-tc-del-tch" data-tid="${t.id}">حذف</button>` : ''}
+                </div>
+              </div>
+            `).join('') : '<p style="text-align:center; color:var(--text-muted); padding:10px;">لا يوجد معلمون</p>';
+          }
+
           if (!centersToShow.length) {
             wrap.innerHTML = '<p style="text-align:center; color:var(--text-muted); padding:16px;">لا توجد مراكز مطابقة</p>';
             return;
@@ -5892,7 +5978,7 @@
             `;
           }).join('');
 
-          wrap.querySelectorAll('.btn-tc-edit-tch').forEach((b) => b.addEventListener('click', function () {
+          el.querySelectorAll('.btn-tc-edit-tch').forEach((b) => b.addEventListener('click', function () {
             const tid = this.getAttribute('data-tid');
             const t = db.teachers.find((x) => x.id === tid);
             if (!t) return;
@@ -5956,6 +6042,8 @@
             document.getElementById('mt-cancel').addEventListener('click', closeModal);
             document.getElementById('tc-edit-tch-form').addEventListener('submit', function (ev) {
               ev.preventDefault();
+              const oldTName = (t.fullName || '').trim();
+              const oldTCid = t.centerId;
               t.fullName = document.getElementById('mt-name').value.trim();
               t.centerId = mtCenter.value;
               t.circleName = (mtCircle.value || '').trim();
@@ -5972,12 +6060,21 @@
               t.directorate = (document.getElementById('mt-dir')?.value || '').trim();
               t.address = (document.getElementById('mt-address')?.value || '').trim();
               t.photoDataUrl = document.getElementById('mt-photo-clear').checked ? '' : editedPhoto;
+              if (oldTName && oldTName !== t.fullName) {
+                (db.circleDetails || []).forEach((cd) => {
+                  if (cd.centerId === oldTCid && (cd.teacherName || '').trim() === oldTName) cd.teacherName = t.fullName;
+                });
+                (db.plans || []).forEach((pl) => {
+                  if ((pl.teacherName || '').trim() === oldTName) pl.teacherName = t.fullName;
+                });
+              }
               if (t.circleName) {
                 const det = db.circleDetails.find((x) => x.centerId === t.centerId && x.name === t.circleName);
                 if (det) det.teacherName = t.fullName;
               }
-              const linkedUser = (db.users || []).find((u) => u.role === 'teacher' && ((u.teacherId && u.teacherId === t.id) || (u.fullName || '').trim() === t.fullName));
+              const linkedUser = (db.users || []).find((u) => u.role === 'teacher' && ((u.teacherId && u.teacherId === t.id) || (u.fullName || '').trim() === oldTName || (u.fullName || '').trim() === t.fullName));
               if (linkedUser) {
+                linkedUser.fullName = t.fullName;
                 linkedUser.centerId = t.centerId;
                 linkedUser.circleName = t.circleName;
                 linkedUser.phone = t.phone;
@@ -6021,7 +6118,7 @@
             if (editBtn) editBtn.click();
           }));
 
-          wrap.querySelectorAll('.btn-tc-del-tch').forEach((b) => b.addEventListener('click', function () {
+          el.querySelectorAll('.btn-tc-del-tch').forEach((b) => b.addEventListener('click', function () {
             const tid = this.getAttribute('data-tid');
             const target = db.teachers.find((x) => x.id === tid);
             if (target) moveToTrash('teacher', target.fullName, target);
@@ -6033,15 +6130,18 @@
             renderTeachersAndCircles(el);
           }));
 
-          wrap.querySelectorAll('.btn-tc-edit-cir').forEach((b) => b.addEventListener('click', function () {
+          el.querySelectorAll('.btn-tc-edit-cir').forEach((b) => b.addEventListener('click', function () {
             const cid = this.getAttribute('data-cid');
             const cir = db.circleDetails.find((x) => x.id === cid);
             if (!cir) return;
+            const availCentersCir = isGlobalScopeUser() ? db.centers : scopedCenters;
             openModal(`
-              <h3 style="color:var(--emerald); margin-bottom:14px;">تعديل الحلقة: ${escapeHtml(cir.name)}</h3>
+              <h3 style="color:var(--emerald); margin-bottom:14px;">تعديل / نقل الحلقة: ${escapeHtml(cir.name)}</h3>
               <form id="tc-edit-cir-form">
                 <div class="grid-2">
-                  <div class="form-group"><label class="form-label">اسم الحلقة (اختيار أو كتابة)</label>${buildComboInputHtml({ id: 'mcir-name', value: cir.name, options: Array.from(new Set((db.centers.find((x) => x.id === cir.centerId)?.circles || []).concat(db.circleDetails.map((x) => x.name)))), pickLabel: '— اختر من الأسماء أو عدّل بالأسفل —', placeholder: 'اسم الحلقة', required: true })}</div>
+                  <div class="form-group"><label class="form-label">اسم الحلقة (اختيار أو كتابة)</label>${buildComboInputHtml({ id: 'mcir-name', value: cir.name, options: getActiveCirclesForCenter(cir.centerId), pickLabel: '— اختر من الأسماء أو عدّل بالأسفل —', placeholder: 'اسم الحلقة', required: true })}</div>
+                  ${isGlobalScopeUser() ? `
+                  <div class="form-group"><label class="form-label">المركز (نقل الحلقة لمركز آخر)</label><select id="mcir-center" class="form-control">${availCentersCir.map((c) => `<option value="${c.id}" ${c.id === cir.centerId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select></div>` : `<input type="hidden" id="mcir-center" value="${escapeHtml(cir.centerId)}" />`}
                   <div class="form-group"><label class="form-label">الفترة</label><select id="mcir-period" class="form-control">${['الفجر', 'الصباح', 'العصر', 'المغرب', 'العشاء'].map((p) => `<option value="${p}" ${p === cir.period ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
                   <div class="form-group"><label class="form-label">الطاقة الاستيعابية</label><input type="number" id="mcir-cap" class="form-control" min="1" value="${cir.capacity || 20}" /></div>
                   <div class="form-group"><label class="form-label">ملاحظات</label><input type="text" id="mcir-notes" class="form-control" value="${escapeHtml(cir.notes || '')}" /></div>
@@ -6057,29 +6157,46 @@
             document.getElementById('tc-edit-cir-form').addEventListener('submit', function (ev) {
               ev.preventDefault();
               const oldName = cir.name;
+              const oldCid = cir.centerId;
               const newName = document.getElementById('mcir-name').value.trim();
+              const newCid = document.getElementById('mcir-center').value || oldCid;
+              if (!newName) return showToast('يرجى إدخال اسم الحلقة', true);
               cir.name = newName;
+              cir.centerId = newCid;
               cir.period = document.getElementById('mcir-period').value;
               cir.capacity = Number(document.getElementById('mcir-cap').value) || 20;
               cir.notes = document.getElementById('mcir-notes').value.trim();
-              if (oldName !== newName) {
-                const center = db.centers.find((c) => c.id === cir.centerId);
-                if (center) {
-                  center.circles = center.circles.map((n) => (n === oldName ? newName : n));
+              if (oldName !== newName || oldCid !== newCid) {
+                const oldCenter = db.centers.find((c) => c.id === oldCid);
+                if (oldCenter) {
+                  oldCenter.circles = Array.from(new Set(oldCenter.circles.filter((n) => n !== oldName)));
                 }
-                db.students.forEach((s) => { if (s.centerId === cir.centerId && s.circleName === oldName) s.circleName = newName; });
-                db.teachers.forEach((t) => { if (t.centerId === cir.centerId && t.circleName === oldName) t.circleName = newName; });
+                const newCenter = db.centers.find((c) => c.id === newCid);
+                if (newCenter) {
+                  if (!Array.isArray(newCenter.circles)) newCenter.circles = [];
+                  if (!newCenter.circles.includes(newName)) newCenter.circles.push(newName);
+                }
+                if (!db.deletedCircles) db.deletedCircles = {};
+                db.deletedCircles[oldCid + '::' + oldName] = Date.now();
+                delete db.deletedCircles[newCid + '::' + newName];
+                db.students.forEach((s) => { if (s.centerId === oldCid && s.circleName === oldName) { s.centerId = newCid; s.circleName = newName; } });
+                db.teachers.forEach((t) => { if (t.centerId === oldCid && t.circleName === oldName) { t.centerId = newCid; t.circleName = newName; } });
+                db.users.forEach((u) => { if (u.centerId === oldCid && u.circleName === oldName) { u.centerId = newCid; u.circleName = newName; } });
+                (db.plans || []).forEach((p) => { if (p.centerId === oldCid && p.circleName === oldName) { p.centerId = newCid; p.circleName = newName; } });
+                (db.registrations || []).forEach((r) => { if (r.centerId === oldCid && r.circleName === oldName) { r.centerId = newCid; r.circleName = newName; } });
+                (db.supervisionRecords || []).forEach((sup) => { if (sup.centerId === oldCid && sup.circleName === oldName) { sup.centerId = newCid; sup.circleName = newName; } });
+                if (window._stuSelectedCircle === oldName) window._stuSelectedCircle = newName;
                 syncStudentRegMetaToCloud();
               }
               saveDB();
               closeModal();
-              logOperation('تعديل حلقة قرآنية', newName);
+              logOperation('تعديل / نقل حلقة قرآنية', newName);
               showToast('تم حفظ تعديلات الحلقة بنجاح');
               renderTeachersAndCircles(el);
             });
           }));
 
-          wrap.querySelectorAll('.btn-tc-del-cir').forEach((b) => b.addEventListener('click', function () {
+          el.querySelectorAll('.btn-tc-del-cir').forEach((b) => b.addEventListener('click', function () {
             const cid = this.getAttribute('data-cid');
             const target = db.circleDetails.find((x) => x.id === cid);
             if (!target) return;
@@ -14470,6 +14587,7 @@
               if (db.users.some((other) => other.id !== u.id && other.username === newUname)) {
                 return showToast('اسم المستخدم مستخدم لحساب آخر', true);
               }
+              const oldUName = (u.fullName || '').trim();
               const newRole = document.getElementById('mu-role').value;
               const codeVal = document.getElementById('mu-code').value.trim();
               u.fullName = document.getElementById('mu-fullname').value.trim();
@@ -14496,11 +14614,21 @@
                   '<span>' + escapeHtml(u.fullName) + ' (' + escapeHtml(ROLE_LABELS[u.role] || u.role) + ')</span></span>';
               }
               if (u.role === 'teacher') {
-                const linkedT = (db.teachers || []).find((t) => (u.teacherId && t.id === u.teacherId) || (t.fullName || '').trim() === u.fullName);
+                const linkedT = (db.teachers || []).find((t) => (u.teacherId && t.id === u.teacherId) || (t.fullName || '').trim() === oldUName || (t.fullName || '').trim() === u.fullName);
                 if (linkedT) {
+                  linkedT.fullName = u.fullName;
                   linkedT.centerId = u.centerId;
                   if (u.circleName) linkedT.circleName = u.circleName;
                 }
+                if (oldUName && oldUName !== u.fullName) {
+                  (db.circleDetails || []).forEach((cd) => {
+                    if ((cd.teacherName || '').trim() === oldUName) cd.teacherName = u.fullName;
+                  });
+                }
+              } else if (oldUName && oldUName !== u.fullName) {
+                (db.supervisionRecords || []).forEach((sup) => {
+                  if ((sup.supervisorName || '').trim() === oldUName) sup.supervisorName = u.fullName;
+                });
               }
               saveDB();
               if (typeof pushToFirebase === 'function' && getFirebaseUrl() && navigator.onLine) pushToFirebase();
