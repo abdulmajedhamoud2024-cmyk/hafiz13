@@ -1048,7 +1048,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.87';
+      const APP_VERSION = '4.88';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1251,6 +1251,31 @@
         ];
         if (!parsed.deletedIds || typeof parsed.deletedIds !== 'object') parsed.deletedIds = {};
         if (!parsed.deletedCircles || typeof parsed.deletedCircles !== 'object') parsed.deletedCircles = {};
+        // Sync tombstones from existing trash items so previously-deleted items never resurrect
+        (parsed.trash || []).forEach((tr) => {
+          if (!tr || !tr.data) return;
+          if (tr.data.id && !parsed.deletedIds[tr.data.id]) parsed.deletedIds[tr.data.id] = 1;
+          if (tr.itemType === 'circle' && tr.data.centerId && tr.data.name) {
+            const ck = tr.data.centerId + '::' + tr.data.name;
+            if (!parsed.deletedCircles[ck]) parsed.deletedCircles[ck] = 1;
+          }
+          if (tr.itemType === 'center' && Array.isArray(tr.data.circles)) {
+            tr.data.circles.forEach((cn) => {
+              const ck = tr.data.id + '::' + cn;
+              if (!parsed.deletedCircles[ck]) parsed.deletedCircles[ck] = 1;
+            });
+          }
+        });
+        parsed.centers = (parsed.centers || []).filter((c) => c && !parsed.deletedIds[c.id]).map((c) => ({
+          ...c,
+          circles: (Array.isArray(c.circles) ? c.circles : []).filter((cn) => !parsed.deletedCircles[c.id + '::' + cn])
+        }));
+        ['students', 'teachers', 'circleDetails', 'eduCircles', 'eduStudents'].forEach((dk) => {
+          if (Array.isArray(parsed[dk])) {
+            parsed[dk] = parsed[dk].filter((item) => item && !parsed.deletedIds[item.id]);
+          }
+        });
+        parsed.circleDetails = (parsed.circleDetails || []).filter((cd) => cd && !parsed.deletedCircles[cd.centerId + '::' + cd.name]);
         arrayKeys.forEach((k) => {
           if (!Array.isArray(parsed[k])) {
             parsed[k] = Array.isArray(def[k]) ? def[k] : [];
@@ -2549,6 +2574,27 @@
           if (foundC) return foundC.id;
         }
         return '';
+      }
+
+      function getActiveCirclesForCenter(centerId) {
+        const delIds = db.deletedIds || {};
+        const delCir = db.deletedCircles || {};
+        if (centerId) {
+          if (delIds[centerId]) return [];
+          const c = (db.centers || []).find((x) => x.id === centerId);
+          if (!c) return [];
+          const set = new Set();
+          (c.circles || []).forEach((n) => { if (n && !delCir[centerId + '::' + n]) set.add(n); });
+          (db.circleDetails || []).filter((cd) => cd.centerId === centerId && !delIds[cd.id]).forEach((cd) => {
+            if (cd.name && !delCir[centerId + '::' + cd.name]) set.add(cd.name);
+          });
+          return Array.from(set);
+        }
+        const set = new Set();
+        getScopedCenters().forEach((c) => {
+          getActiveCirclesForCenter(c.id).forEach((n) => set.add(n));
+        });
+        return Array.from(set);
       }
 
       function getScopedCenters() {
@@ -5166,12 +5212,36 @@
         el.querySelectorAll('.btn-del-ctr').forEach((b) => b.addEventListener('click', function () {
           const cid = this.getAttribute('data-cid');
           const target = db.centers.find((x) => x.id === cid);
-          if (target && !confirm('هل أنت متأكد من نقل المركز «' + target.name + '» إلى سلة المهملات؟')) return;
-          if (target) moveToTrash('center', target.name, target);
+          if (target && !confirm('هل أنت متأكد من حذف المركز «' + target.name + '» مع جميع حلقاته ومعلميه؟')) return;
+          if (target) {
+            moveToTrash('center', target.name, target);
+            (target.circles || []).forEach((cn) => {
+              if (!db.deletedCircles) db.deletedCircles = {};
+              db.deletedCircles[cid + '::' + cn] = Date.now();
+            });
+          }
+          // Cascade-delete all circles and teachers belonging to this center
+          (db.circleDetails || []).filter((cd) => cd.centerId === cid).forEach((cd) => {
+            moveToTrash('circle', cd.name + ' (' + (target ? target.name : cid) + ')', cd);
+          });
+          db.circleDetails = (db.circleDetails || []).filter((cd) => cd.centerId !== cid);
+
+          (db.teachers || []).filter((t) => t.centerId === cid).forEach((t) => {
+            moveToTrash('teacher', t.fullName, t);
+          });
+          db.teachers = (db.teachers || []).filter((t) => t.centerId !== cid);
+
+          (db.eduCircles || []).filter((ec) => ec.centerId === cid).forEach((ec) => {
+            markDeletedTombstone('edu_circle', ec);
+          });
+          db.eduCircles = (db.eduCircles || []).filter((ec) => ec.centerId !== cid);
+
           db.centers = db.centers.filter((x) => x.id !== cid);
           saveDB();
-          logOperation('نقل مركز لسلة المهملات', target ? target.name : cid);
-          showToast('تم نقل المركز إلى سلة المهملات');
+          syncStudentRegMetaToCloud();
+          if (typeof pushToFirebase === 'function' && getFirebaseUrl() && navigator.onLine) pushToFirebase();
+          logOperation('حذف مركز وحلقاته ومعلميه', target ? target.name : cid);
+          showToast('تم حذف المركز وجميع حلقاته ومعلميه');
           renderCenters(el);
         }));
       }
@@ -5957,6 +6027,7 @@
             if (target) moveToTrash('teacher', target.fullName, target);
             db.teachers = db.teachers.filter((x) => x.id !== tid);
             saveDB();
+            if (typeof pushToFirebase === 'function' && getFirebaseUrl() && navigator.onLine) pushToFirebase();
             logOperation('نقل معلم لسلة المهملات', target ? target.fullName : tid);
             showToast('تم نقل المعلم إلى سلة المهملات');
             renderTeachersAndCircles(el);
@@ -6016,9 +6087,13 @@
             moveToTrash('circle', target.name, target);
             const center = db.centers.find((c) => c.id === target.centerId);
             if (center) center.circles = center.circles.filter((n) => n !== target.name);
-            db.circleDetails = db.circleDetails.filter((x) => x.id !== cid);
+            db.circleDetails = db.circleDetails.filter((x) => x.id !== cid && !(x.centerId === target.centerId && x.name === target.name));
+            db.teachers.forEach((t) => {
+              if (t.centerId === target.centerId && t.circleName === target.name) t.circleName = '';
+            });
             saveDB();
             syncStudentRegMetaToCloud();
+            if (typeof pushToFirebase === 'function' && getFirebaseUrl() && navigator.onLine) pushToFirebase();
             logOperation('نقل حلقة لسلة المهملات', target.name);
             showToast('تم حذف الحلقة');
             renderTeachersAndCircles(el);
@@ -7680,16 +7755,7 @@
         function syncViewCircles(preserveVal) {
           if (!viewCircleSel || viewCircleSel.tagName !== 'SELECT') return;
           const cid = viewCenterSel ? viewCenterSel.value : '';
-          let circles = [];
-          if (cid) {
-            const c = db.centers.find((x) => x.id === cid);
-            circles = c ? (c.circles || []) : [];
-          } else {
-            const set = new Set();
-            scopedCenters.forEach((c) => (c.circles || []).forEach((cir) => set.add(cir)));
-            students.forEach((s) => { if (s.circleName) set.add(s.circleName); });
-            circles = Array.from(set);
-          }
+          const circles = cid ? getActiveCirclesForCenter(cid) : getActiveCirclesForCenter('');
           const targetCir = preserveVal !== undefined ? preserveVal : (window._stuSelectedCircle || '');
           viewCircleSel.innerHTML = '<option value="">كل الحلقات</option>' + circles.map((cir) => `<option value="${escapeHtml(cir)}" ${cir === targetCir ? 'selected' : ''}>${escapeHtml(cir)}</option>`).join('');
           if (targetCir && !circles.includes(targetCir)) viewCircleSel.value = '';
@@ -7703,8 +7769,7 @@
           function syncAddCircles(prefCir) {
             if (!circleSel || circleSel.tagName !== 'SELECT') return;
             const cid = centerSel ? centerSel.value : defaultCenterId;
-            const c = db.centers.find((x) => x.id === cid);
-            const list = c ? (c.circles || []) : [];
+            const list = getActiveCirclesForCenter(cid);
             circleSel.innerHTML = list.length
               ? list.map((cir) => `<option value="${escapeHtml(cir)}">${escapeHtml(cir)}</option>`).join('')
               : '<option value="الحلقة الأولى">الحلقة الأولى</option>';
@@ -7926,6 +7991,7 @@
               if (target) moveToTrash('student', target.fullName + ' (' + target.id + ')', target);
               db.students = db.students.filter((x) => x.id !== id);
               saveDB();
+              if (typeof pushToFirebase === 'function' && getFirebaseUrl() && navigator.onLine) pushToFirebase();
               logOperation('نقل طالب لسلة المهملات', 'رقم الطالب: ' + id);
               showToast('تم حذف الطالب');
               renderStudents(el);
@@ -9600,11 +9666,10 @@
 
           const selCids = getSelectedCenterIds();
           const prevCircles = new Set(getSelectedCircles());
+          const targetCids = selCids.length ? selCids : scopedCenters.map((c) => c.id);
           let circleNames = Array.from(new Set([
-            ...(db.circleDetails || []).filter((c) => (isGlobal || scopedCenters.some((sc) => sc.id === c.centerId)) && (!selCids.length || selCids.includes(c.centerId))).map((c) => c.name),
-            ...scopedCenters.filter((c) => !selCids.length || selCids.includes(c.id)).flatMap((c) => c.circles || []),
-            ...students.filter((s) => !selCids.length || selCids.includes(s.centerId)).map((s) => s.circleName),
-            ...(db.eduCircles || []).filter((ec) => (isGlobal || scopedCenters.some((sc) => sc.id === ec.centerId)) && (!selCids.length || selCids.includes(ec.centerId))).map((ec) => ec.name)
+            ...targetCids.flatMap((cid) => getActiveCirclesForCenter(cid)),
+            ...(db.eduCircles || []).filter((ec) => targetCids.includes(ec.centerId) && !(db.deletedIds || {})[ec.id]).map((ec) => ec.name)
           ].filter(Boolean)));
           if (isTeacherWithCircle) circleNames = [teacherAssignedCir];
 
