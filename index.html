@@ -1042,7 +1042,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.85';
+      const APP_VERSION = '4.86';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2494,10 +2494,47 @@
         return false;
       }
 
+      function getTeacherAssignedCircle(user) {
+        if (!user) return '';
+        if (user.circleName && String(user.circleName).trim()) return String(user.circleName).trim();
+        const uname = String(user.fullName || '').trim();
+        const cid = user.centerId || '';
+        const tMatch = (db.teachers || []).find((t) =>
+          (user.teacherId && t.id === user.teacherId) ||
+          (uname && (t.fullName || '').trim() === uname && (!cid || !t.centerId || t.centerId === cid))
+        );
+        if (tMatch && tMatch.circleName && String(tMatch.circleName).trim()) return String(tMatch.circleName).trim();
+        const cMatch = (db.circleDetails || []).find((cir) =>
+          uname && (cir.teacherName || '').trim() === uname && (!cid || !cir.centerId || cir.centerId === cid)
+        );
+        if (cMatch && cMatch.name && String(cMatch.name).trim()) return String(cMatch.name).trim();
+        return '';
+      }
+
+      function getTeacherAssignedCenterId(user) {
+        if (!user) return '';
+        if (user.centerId) return user.centerId;
+        const uname = String(user.fullName || '').trim();
+        const tMatch = (db.teachers || []).find((t) =>
+          (user.teacherId && t.id === user.teacherId) ||
+          (uname && (t.fullName || '').trim() === uname)
+        );
+        if (tMatch && tMatch.centerId) return tMatch.centerId;
+        const cMatch = (db.circleDetails || []).find((cir) => uname && (cir.teacherName || '').trim() === uname);
+        if (cMatch && cMatch.centerId) return cMatch.centerId;
+        const cirName = getTeacherAssignedCircle(user);
+        if (cirName) {
+          const foundC = (db.centers || []).find((c) => (c.circles || []).includes(cirName));
+          if (foundC) return foundC.id;
+        }
+        return '';
+      }
+
       function getScopedCenters() {
         const centers = Array.isArray(db.centers) ? db.centers : [];
         if (isGlobalScopeUser()) return centers;
-        if (currentUser && currentUser.centerId) return centers.filter((c) => c && c.id === currentUser.centerId);
+        const cid = (currentUser && currentUser.centerId) || (currentUser && currentUser.role === 'teacher' ? getTeacherAssignedCenterId(currentUser) : '');
+        if (cid) return centers.filter((c) => c && c.id === cid);
         return [];
       }
 
@@ -2514,9 +2551,11 @@
         }
         if (currentUser.role === 'center_manager') return allStudents.filter((s) => s.centerId === currentUser.centerId);
         if (currentUser.role === 'teacher') {
+          const tCid = getTeacherAssignedCenterId(currentUser);
+          const tCir = getTeacherAssignedCircle(currentUser);
           return allStudents.filter((s) =>
-            (!currentUser.centerId || s.centerId === currentUser.centerId) &&
-            (!currentUser.circleName || s.circleName === currentUser.circleName)
+            (!tCid || s.centerId === tCid) &&
+            (!tCir || s.circleName === tCir)
           );
         }
         if (currentUser.role === 'parent' || currentUser.role === 'student') {
@@ -4311,7 +4350,7 @@
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
               <p style="font-size:0.86rem; color:var(--text-muted); margin:0;">مرتب حسب الحلقات أبجدياً — اختر وسيلة الإرسال وأدخل بيانات ولي الأمر، ثم أرسل يدوياً أو اعتمد التلقائي.</p>
-              ${(currentUser.role === 'teacher' && currentUser.circleName) ? `<input type="hidden" id="pp-circle-filter" value="" />` : `
+              ${(currentUser.role === 'teacher' && !!getTeacherAssignedCircle(currentUser)) ? `<input type="hidden" id="pp-circle-filter" value="" />` : `
               <select id="pp-circle-filter" class="form-control" style="max-width:260px;">
                 <option value="">كل الحلقات (${students.length})</option>
                 ${groupItemsByCircle(students, (s) => s.centerId, (s) => s.circleName, (s) => s.fullName).map((g) => `<option value="${escapeHtml(g.key)}">${escapeHtml(g.key)} (${g.items.length})</option>`).join('')}
@@ -5219,7 +5258,7 @@
         });
         const allCircles = (db.circleDetails || []).filter((cir) =>
           centerIds.has(cir.centerId) &&
-          (!(currentUser.role === 'teacher' && currentUser.circleName) || cir.name === currentUser.circleName)
+          (!(currentUser.role === 'teacher' && !!getTeacherAssignedCircle(currentUser)) || cir.name === currentUser.circleName)
         );
         const totalStudents = getScopedStudents().length;
         let newTchPhoto = '';
@@ -6113,7 +6152,7 @@
         const centerIds = new Set(visibleCenters.map((c) => c.id));
         const circles = db.circleDetails.filter((cir) =>
           centerIds.has(cir.centerId) &&
-          (!(currentUser.role === 'teacher' && currentUser.circleName) || cir.name === currentUser.circleName)
+          (!(currentUser.role === 'teacher' && !!getTeacherAssignedCircle(currentUser)) || cir.name === currentUser.circleName)
         );
 
         el.innerHTML = `
@@ -7400,7 +7439,8 @@
         const showActionCol = canEdit || canDel;
         const students = getScopedStudents();
         const isGlobal = isGlobalScopeUser();
-        const isTeacherWithCircle = (currentUser.role === 'teacher' && !!currentUser.circleName);
+        const teacherAssignedCir = currentUser.role === 'teacher' ? getTeacherAssignedCircle(currentUser) : '';
+        const isTeacherWithCircle = (currentUser.role === 'teacher' && !!teacherAssignedCir);
         const scopedCenters = isGlobal ? db.centers : getScopedCenters();
         let defaultCenterId = (!isGlobal && currentUser && currentUser.centerId)
           ? currentUser.centerId
@@ -7418,7 +7458,7 @@
             <div class="card-header">
               <div>
                 <div class="card-title">تصفية وعرض طلاب الحلقة (${students.length})</div>
-                <small style="color:var(--text-muted);">${isGlobal ? 'اختر المركز ثم الحلقة لعرض جميع طلابها مع الإضافة والتعديل والنقل والحذف.' : (isTeacherWithCircle ? ('الحلقة: ' + escapeHtml(currentUser.circleName) + (defaultCenterId ? ' — ' + escapeHtml(getCenterName(defaultCenterId)) : '')) : ('المركز: ' + escapeHtml(getCenterName(defaultCenterId)) + ' — اختر الحلقة لعرض جميع طلابها.'))}</small>
+                <small style="color:var(--text-muted);">${isGlobal ? 'اختر المركز ثم الحلقة لعرض جميع طلابها مع الإضافة والتعديل والنقل والحذف.' : (isTeacherWithCircle ? ('الحلقة: ' + escapeHtml(teacherAssignedCir) + (defaultCenterId ? ' — ' + escapeHtml(getCenterName(defaultCenterId)) : '')) : ('المركز: ' + escapeHtml(getCenterName(defaultCenterId)) + ' — اختر الحلقة لعرض جميع طلابها.'))}</small>
               </div>
             </div>
             <div class="${isGlobal ? 'grid-3' : (isTeacherWithCircle ? 'grid-2' : 'grid-2')}" style="align-items:end; margin-bottom:14px;">
@@ -7432,10 +7472,10 @@
                 </div>
               ` : `<input type="hidden" id="stu-view-center" value="${escapeHtml(defaultCenterId)}" />`}
               ${isTeacherWithCircle ? `
-                <input type="hidden" id="stu-view-circle" value="${escapeHtml(currentUser.circleName)}" />
+                <input type="hidden" id="stu-view-circle" value="${escapeHtml(getTeacherAssignedCircle(currentUser) || currentUser.circleName || '')}" />
                 <div class="form-group" style="margin-bottom:0;">
                   <label class="form-label">الحلقة</label>
-                  <input type="text" class="form-control" value="${escapeHtml(currentUser.circleName)}" readonly style="background:var(--ivory); font-weight:700;" />
+                  <input type="text" class="form-control" value="${escapeHtml(getTeacherAssignedCircle(currentUser) || currentUser.circleName || '')}" readonly style="background:var(--ivory); font-weight:700;" />
                 </div>
               ` : `
                 <div class="form-group" style="margin-bottom:0;">
@@ -7462,38 +7502,52 @@
                   </div>
                   ${isGlobal ? `
                     <div class="form-group">
-                      <label class="form-label">المركز</label>
+                      <label class="form-label">المركز *</label>
                       <select id="stu-center" class="form-control" required>${centerOptions}</select>
                     </div>
                   ` : `<input type="hidden" id="stu-center" value="${escapeHtml(defaultCenterId)}" />`}
                   ${isTeacherWithCircle ? `
                     <div class="form-group">
                       <label class="form-label">الحلقة</label>
-                      <input type="hidden" id="stu-circle" value="${escapeHtml(currentUser.circleName)}" />
-                      <input type="text" class="form-control" value="${escapeHtml(currentUser.circleName)}" readonly style="background:var(--ivory); font-weight:700;" />
+                      <input type="hidden" id="stu-circle" value="${escapeHtml(teacherAssignedCir)}" />
+                      <input type="text" class="form-control" value="${escapeHtml(teacherAssignedCir)}" readonly style="background:var(--ivory); font-weight:700;" />
                     </div>
                   ` : `
                     <div class="form-group">
-                      <label class="form-label">الحلقة</label>
+                      <label class="form-label">الحلقة *</label>
                       <select id="stu-circle" class="form-control" required></select>
                     </div>
                   `}
                   <div class="form-group">
-                    <label class="form-label">اسم الطالب الرباعي</label>
+                    <label class="form-label">اسم الطالب الرباعي *</label>
                     <input type="text" id="stu-fullname" class="form-control" placeholder="الاسم الرباعي كاملاً" required />
                   </div>
-                </div>
-                <div class="grid-2" style="max-width:680px;">
                   <div class="form-group">
-                    <label class="form-label">رقم واتساب ولي الأمر (اختياري)</label>
-                    <input type="text" id="stu-parent-phone" class="form-control" placeholder="مثال: 771234567" />
+                    <label class="form-label">العمر / تاريخ الميلاد</label>
+                    <input type="text" id="stu-age" class="form-control" placeholder="مثال: 12 سنة" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">رقم واتساب ولي الأمر</label>
+                    <input type="tel" id="stu-parent-phone" class="form-control" placeholder="مثال: 771234567" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">العنوان / السكن</label>
+                    <input type="text" id="stu-address" class="form-control" placeholder="تعز - المديرية - الحي" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">مقدار الحفظ السابق</label>
+                    <input type="text" id="stu-prev-mem" class="form-control" placeholder="مثال: جزء عمّ / مبتدئ" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">ملاحظات الطالب (اختياري)</label>
+                    <input type="text" id="stu-notes" class="form-control" placeholder="أي ملاحظات إضافية" />
                   </div>
                   <div class="form-group">
                     <label class="form-label">صورة شخصية للطالب (اختياري)</label>
                     <input type="file" id="stu-photo-file" class="form-control" accept="image/*" />
                   </div>
                 </div>
-                <button type="submit" class="btn btn-primary">حفظ الطالب</button>
+                <button type="submit" class="btn btn-primary">حفظ الطالب ✓</button>
               </form>
             </div>
           ` : ''}
@@ -7518,7 +7572,7 @@
           viewCircleSel.innerHTML = '<option value="">كل الحلقات</option>' + circles.map((cir) => `<option value="${escapeHtml(cir)}" ${cir === targetCir ? 'selected' : ''}>${escapeHtml(cir)}</option>`).join('');
           if (targetCir && !circles.includes(targetCir)) viewCircleSel.value = '';
         }
-        syncViewCircles(isTeacherWithCircle ? currentUser.circleName : (window._stuSelectedCircle || ''));
+        syncViewCircles(isTeacherWithCircle ? teacherAssignedCir : (window._stuSelectedCircle || ''));
 
         if (canAdd) {
           const centerSel = document.getElementById('stu-center');
@@ -7537,7 +7591,7 @@
           if (isGlobal && centerSel && centerSel.tagName === 'SELECT') {
             centerSel.addEventListener('change', () => syncAddCircles(''));
           }
-          syncAddCircles(isTeacherWithCircle ? currentUser.circleName : (window._stuSelectedCircle || ''));
+          syncAddCircles(isTeacherWithCircle ? teacherAssignedCir : (window._stuSelectedCircle || ''));
           const addStuFormRef = document.getElementById('add-student-form');
           if (addStuFormRef) restoreFormDraft(addStuFormRef);
 
@@ -7556,7 +7610,7 @@
               return showToast('يرجى إدخال اسم الطالب الرباعي (4 مقاطع)', true);
             }
             const chosenCid = (centerSel ? centerSel.value : '') || defaultCenterId || (scopedCenters[0] ? scopedCenters[0].id : '');
-            const chosenCir = (circleSel ? circleSel.value : '') || (isTeacherWithCircle ? currentUser.circleName : '');
+            const chosenCir = (circleSel ? circleSel.value : '') || (isTeacherWithCircle ? teacherAssignedCir : '');
             if (!chosenCid || !chosenCir) {
               return showToast('يرجى التأكد من تحديد المركز والحلقة', true);
             }
@@ -7566,7 +7620,11 @@
               fullName,
               centerId: chosenCid,
               circleName: chosenCir,
+              age: (document.getElementById('stu-age')?.value || '').trim(),
               parentPhone: (document.getElementById('stu-parent-phone')?.value || '').trim(),
+              address: (document.getElementById('stu-address')?.value || '').trim(),
+              prevMem: (document.getElementById('stu-prev-mem')?.value || '').trim(),
+              notes: (document.getElementById('stu-notes')?.value || '').trim(),
               photoDataUrl: newStuPhoto || '',
               createdAt: new Date().toISOString().split('T')[0]
             };
@@ -7654,6 +7712,10 @@
                   <div class="grid-2">
                     <div class="form-group"><label class="form-label">اسم الطالب الرباعي</label><input type="text" id="ms-name" class="form-control" value="${escapeHtml(s.fullName)}" required /></div>
                     <div class="form-group"><label class="form-label">رقم ولي الأمر (اختياري)</label><input type="text" id="ms-phone" class="form-control" value="${escapeHtml(s.parentPhone || '')}" /></div>
+                    <div class="form-group"><label class="form-label">العمر / تاريخ الميلاد</label><input type="text" id="ms-age" class="form-control" value="${escapeHtml(s.age || '')}" /></div>
+                    <div class="form-group"><label class="form-label">العنوان / السكن</label><input type="text" id="ms-address" class="form-control" value="${escapeHtml(s.address || '')}" /></div>
+                    <div class="form-group"><label class="form-label">مقدار الحفظ السابق</label><input type="text" id="ms-prev-mem" class="form-control" value="${escapeHtml(s.prevMem || '')}" /></div>
+                    <div class="form-group"><label class="form-label">ملاحظات</label><input type="text" id="ms-notes" class="form-control" value="${escapeHtml(s.notes || '')}" /></div>
                     ${isGlobal ? `
                     <div class="form-group">
                       <label class="form-label">المركز (نقل لمركز آخر)</label>
@@ -7664,8 +7726,8 @@
                     ${isTeacherWithCircle ? `
                     <div class="form-group">
                       <label class="form-label">الحلقة</label>
-                      <input type="hidden" id="ms-circle" value="${escapeHtml(currentUser.circleName)}" />
-                      <input type="text" class="form-control" value="${escapeHtml(currentUser.circleName)}" readonly style="background:var(--ivory); font-weight:700;" />
+                      <input type="hidden" id="ms-circle" value="${escapeHtml(getTeacherAssignedCircle(currentUser) || currentUser.circleName || '')}" />
+                      <input type="text" class="form-control" value="${escapeHtml(getTeacherAssignedCircle(currentUser) || currentUser.circleName || '')}" readonly style="background:var(--ivory); font-weight:700;" />
                     </div>` : `
                     <div class="form-group">
                       <label class="form-label">الحلقة (اختيار أو كتابة اسم حلقة)</label>
@@ -7718,6 +7780,10 @@
                 const oldLoc = getCenterName(s.centerId) + ' / ' + (s.circleName || '');
                 s.fullName = fullName;
                 s.parentPhone = document.getElementById('ms-phone').value.trim();
+                s.age = (document.getElementById('ms-age')?.value || '').trim();
+                s.address = (document.getElementById('ms-address')?.value || '').trim();
+                s.prevMem = (document.getElementById('ms-prev-mem')?.value || '').trim();
+                s.notes = (document.getElementById('ms-notes')?.value || '').trim();
                 s.centerId = msCenter.value;
                 s.circleName = (msCircle.value || '').trim();
                 if (s.circleName) ensureCircleInCenter(s.centerId, s.circleName);
@@ -8804,11 +8870,11 @@
                   ${scopedCenters.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
                 </select>
               </div>` : `<input type="hidden" id="ma-center" value="${escapeHtml(currentUser.centerId || (scopedCenters[0] ? scopedCenters[0].id : ''))}" />`}
-              ${(currentUser.role === 'teacher' && currentUser.circleName) ? `
+              ${(currentUser.role === 'teacher' && !!getTeacherAssignedCircle(currentUser)) ? `
               <div class="form-group">
                 <label class="form-label">الحلقة</label>
-                <input type="hidden" id="ma-circle" value="${escapeHtml(currentUser.circleName)}" />
-                <input type="text" class="form-control" value="${escapeHtml(currentUser.circleName)}" readonly style="background:var(--ivory); font-weight:700;" />
+                <input type="hidden" id="ma-circle" value="${escapeHtml(getTeacherAssignedCircle(currentUser) || currentUser.circleName || '')}" />
+                <input type="text" class="form-control" value="${escapeHtml(getTeacherAssignedCircle(currentUser) || currentUser.circleName || '')}" readonly style="background:var(--ivory); font-weight:700;" />
               </div>` : `
               <div class="form-group">
                 <label class="form-label">الحلقة</label>
@@ -9186,7 +9252,8 @@
       function renderReports(el) {
         const isGlobal = isGlobalScopeUser();
         const scopedCenters = getScopedCenters();
-        const isTeacherWithCircle = (currentUser.role === 'teacher' && !!currentUser.circleName);
+        const teacherAssignedCir = currentUser.role === 'teacher' ? getTeacherAssignedCircle(currentUser) : '';
+        const isTeacherWithCircle = (currentUser.role === 'teacher' && !!teacherAssignedCir);
         const students = getScopedStudents();
         const newMems = getScopedList(db.newMemorization);
         const revSards = getScopedList(db.reviewSard);
@@ -9199,7 +9266,7 @@
              <option value="circle">تحديد حلقة / حلقات</option>
              <option value="student">تقرير طالب محدد</option>`
           : (isTeacherWithCircle
-              ? `<option value="circle">تقرير حلقتي (${escapeHtml(currentUser.circleName)})</option>
+              ? `<option value="circle">تقرير حلقتي (${escapeHtml(teacherAssignedCir)})</option>
                  <option value="student">تقرير طالب محدد</option>`
               : `<option value="center">تقرير مركزي (${escapeHtml(getCenterName(currentUser.centerId))})</option>
                  <option value="circle">تحديد حلقة / حلقات</option>
@@ -9410,7 +9477,7 @@
             ...students.filter((s) => !selCids.length || selCids.includes(s.centerId)).map((s) => s.circleName),
             ...(db.eduCircles || []).filter((ec) => (isGlobal || scopedCenters.some((sc) => sc.id === ec.centerId)) && (!selCids.length || selCids.includes(ec.centerId))).map((ec) => ec.name)
           ].filter(Boolean)));
-          if (isTeacherWithCircle) circleNames = [currentUser.circleName];
+          if (isTeacherWithCircle) circleNames = [teacherAssignedCir];
 
           const cirBox = document.getElementById('rep-circles-multi');
           cirBox.innerHTML = circleNames.length
@@ -10615,7 +10682,7 @@
 
         const visiblePlans = (db.plans || []).filter((p) => {
           if (isGlobal) return true;
-          if (currentUser.role === 'teacher' && currentUser.circleName) {
+          if (currentUser.role === 'teacher' && !!getTeacherAssignedCircle(currentUser)) {
             if (p.circleName && p.circleName !== currentUser.circleName) return false;
           }
           if (!p.centerId) return true;
@@ -10684,11 +10751,11 @@
                     ${scopedCenters.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
                   </select>
                 </div>` : `<div id="pl-center-wrap" style="display:none;"><input type="hidden" id="pl-center" value="${escapeHtml(currentUser.centerId || (scopedCenters[0] ? scopedCenters[0].id : ''))}" /></div>`}
-                ${(currentUser.role === 'teacher' && currentUser.circleName) ? `
+                ${(currentUser.role === 'teacher' && !!getTeacherAssignedCircle(currentUser)) ? `
                 <div class="form-group" id="pl-circle-wrap">
                   <label class="form-label">الحلقة</label>
-                  <input type="hidden" id="pl-circle" value="${escapeHtml(currentUser.circleName)}" />
-                  <input type="text" class="form-control" value="${escapeHtml(currentUser.circleName)}" readonly style="background:var(--ivory); font-weight:700;" />
+                  <input type="hidden" id="pl-circle" value="${escapeHtml(getTeacherAssignedCircle(currentUser) || currentUser.circleName || '')}" />
+                  <input type="text" class="form-control" value="${escapeHtml(getTeacherAssignedCircle(currentUser) || currentUser.circleName || '')}" readonly style="background:var(--ivory); font-weight:700;" />
                 </div>` : `
                 <div class="form-group" id="pl-circle-wrap">
                   <label class="form-label">الحلقة</label>
@@ -10868,10 +10935,10 @@
           studentWrap.style.display = (st === 'student') ? '' : 'none';
 
           let circles = (db.circleDetails || []).filter((c) => !cid || c.centerId === cid);
-          if (currentUser.role === 'teacher' && currentUser.circleName) {
+          if (currentUser.role === 'teacher' && !!getTeacherAssignedCircle(currentUser)) {
             circles = circles.filter((c) => c.name === currentUser.circleName);
             circleSel.innerHTML = circles.map((c) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('') ||
-              `<option value="${escapeHtml(currentUser.circleName)}">${escapeHtml(currentUser.circleName)}</option>`;
+              `<option value="${escapeHtml(getTeacherAssignedCircle(currentUser) || currentUser.circleName || '')}">${escapeHtml(currentUser.circleName)}</option>`;
           } else {
             circleSel.innerHTML = (st === 'student' ? '<option value="">كل الحلقات</option>' : '') +
               circles.map((c) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
