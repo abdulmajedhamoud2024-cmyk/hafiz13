@@ -428,7 +428,13 @@
     .tc-tch-ident { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1 1 200px; }
     .tc-tch-actions { display: flex; gap: 6px; flex-wrap: wrap; flex-shrink: 0; }
     .tc-tch-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
-    .tc-meta-chip { background: #f4f7f5; border: 1px solid #e2eae4; border-radius: 8px; padding: 3px 8px; font-size: 0.78rem; color: #394a43; white-space: normal; line-height: 1.35; }
+        .pw-wrap { position: relative; display: flex; align-items: center; width: 100%; }
+    .pw-wrap input.form-control { padding-left: 40px !important; width: 100%; }
+    .pw-eye-btn { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); background: transparent; border: none; cursor: pointer; font-size: 1.05rem; padding: 4px 6px; color: var(--text-muted); z-index: 3; line-height: 1; }
+    .pw-eye-btn:hover { color: var(--emerald); }
+    .bio-acc-btn { width: 100%; text-align: right; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 12px; background: #fff; cursor: pointer; margin-bottom: 8px; font-family: inherit; transition: all 0.15s ease; }
+    .bio-acc-btn:hover { border-color: var(--emerald); background: #f3f9f5; }
+.tc-meta-chip { background: #f4f7f5; border: 1px solid #e2eae4; border-radius: 8px; padding: 3px 8px; font-size: 0.78rem; color: #394a43; white-space: normal; line-height: 1.35; }
     @media (max-width: 768px) {
       .tc-dir-table, .ec-dir-table { min-width: 0 !important; width: 100% !important; }
       .tc-dir-table thead, .ec-dir-table thead { display: none; }
@@ -1042,7 +1048,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.86';
+      const APP_VERSION = '4.87';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1243,6 +1249,8 @@
           'trash', 'auditLog', 'competitionRegistrations', 'appUpdates', 'circleDetails',
           'aiChats', 'securityLog', 'customFieldRecords', 'eduCircles', 'eduStudents', 'eduLessons', 'eduAttendance'
         ];
+        if (!parsed.deletedIds || typeof parsed.deletedIds !== 'object') parsed.deletedIds = {};
+        if (!parsed.deletedCircles || typeof parsed.deletedCircles !== 'object') parsed.deletedCircles = {};
         arrayKeys.forEach((k) => {
           if (!Array.isArray(parsed[k])) {
             parsed[k] = Array.isArray(def[k]) ? def[k] : [];
@@ -2108,6 +2116,29 @@
         }
         merged.settings = mergedSettings;
 
+        // Merge deletion tombstones so deleted items never resurrect automatically on sync
+        const mergedDelIds = Object.assign({}, rem.deletedIds || {}, loc.deletedIds || {});
+        Object.keys(mergedDelIds).forEach((id) => {
+          mergedDelIds[id] = Math.max(Number((loc.deletedIds || {})[id] || 0), Number((rem.deletedIds || {})[id] || 0));
+        });
+        const mergedDelCir = Object.assign({}, rem.deletedCircles || {}, loc.deletedCircles || {});
+        Object.keys(mergedDelCir).forEach((ck) => {
+          mergedDelCir[ck] = Math.max(Number((loc.deletedCircles || {})[ck] || 0), Number((rem.deletedCircles || {})[ck] || 0));
+        });
+        merged.deletedIds = mergedDelIds;
+        merged.deletedCircles = mergedDelCir;
+
+        merged.centers = (merged.centers || []).filter((c) => c && !mergedDelIds[c.id]).map((c) => ({
+          ...c,
+          circles: (c.circles || []).filter((cn) => !mergedDelCir[c.id + '::' + cn])
+        }));
+        ['users', 'students', 'teachers', 'circleDetails', 'plans', 'tasks', 'registrations', 'supervisionRecords', 'eduCircles', 'eduStudents'].forEach((k) => {
+          if (Array.isArray(merged[k])) {
+            merged[k] = merged[k].filter((item) => item && !mergedDelIds[item.id]);
+          }
+        });
+        merged.circleDetails = (merged.circleDetails || []).filter((cd) => cd && !mergedDelCir[cd.centerId + '::' + cd.name]);
+
         merged.nextStudentSeq = Math.max(Number(loc.nextStudentSeq || 1003), Number(rem.nextStudentSeq || 1003));
         merged.lastModifiedAt = Math.max(Number(loc.lastModifiedAt || 0), Number(rem.lastModifiedAt || 0), Date.now());
         return normalizeDB(merged);
@@ -2118,27 +2149,16 @@
         let recoveredCount = 0;
         const centerIds = new Set((db.centers || []).map((c) => c.id));
 
-        // 1. Check trash for deleted centers (e.g. مركز الرواد العلمي)
-        if (Array.isArray(db.trash) && db.trash.length) {
-          const remainingTrash = [];
-          db.trash.forEach((tr) => {
-            if (tr && tr.type === 'center' && tr.data && tr.data.id && !centerIds.has(tr.data.id)) {
-              db.centers.push(tr.data);
-              centerIds.add(tr.data.id);
-              recoveredCount++;
-            } else {
-              remainingTrash.push(tr);
-            }
-          });
-          if (recoveredCount > 0) db.trash = remainingTrash;
-        }
+        const delIds = db.deletedIds || {};
+        const delCir = db.deletedCircles || {};
 
-        // 2. Reconstruct any missing centerId referenced by students, circleDetails, teachers, or registrations
+        // 1. Do NOT auto-restore deleted items from db.trash (only GM restores manually from Trash/Backup)
+        // 2. Reconstruct missing centerId ONLY if it was NOT explicitly deleted
         const orphanCenterCircles = new Map();
         const addOrphanRef = (cid, cirName) => {
-          if (!cid || centerIds.has(cid)) return;
+          if (!cid || centerIds.has(cid) || delIds[cid]) return;
           if (!orphanCenterCircles.has(cid)) orphanCenterCircles.set(cid, new Set());
-          if (cirName) orphanCenterCircles.get(cid).add(cirName);
+          if (cirName && !delCir[cid + '::' + cirName]) orphanCenterCircles.get(cid).add(cirName);
         };
         (db.circleDetails || []).forEach((cd) => addOrphanRef(cd.centerId, cd.name));
         (db.students || []).forEach((s) => addOrphanRef(s.centerId, s.circleName));
@@ -2154,8 +2174,9 @@
           recoveredCount++;
         });
 
-        // 3. Ensure every circle in circleDetails is listed in its center.circles, and vice versa
+        // 3. Ensure every non-deleted circle in circleDetails is listed in its center.circles
         (db.circleDetails || []).forEach((cd) => {
+          if (delIds[cd.id] || delCir[cd.centerId + '::' + cd.name]) return;
           const ctr = (db.centers || []).find((c) => c.id === cd.centerId);
           if (ctr && cd.name && !ctr.circles.includes(cd.name)) {
             ctr.circles.push(cd.name);
@@ -3109,29 +3130,20 @@
         }
       }
 
-      document.getElementById('btn-webauthn-login').addEventListener('click', async function () {
-        if (!window.PublicKeyCredential || !navigator.credentials) {
-          showToast('المتصفح لا يدعم WebAuthn', true);
-          return;
-        }
-        const store = getWebAuthnStore();
-        if (!store.length) {
-          showToast('لا توجد بصمة مسجلة على هذا الجهاز بعد.', true);
-          return;
-        }
+      async function verifyAndLoginWebAuthnEntry(entries) {
         try {
           const challenge = new Uint8Array(32);
           crypto.getRandomValues(challenge);
           const assertion = await navigator.credentials.get({
             publicKey: {
               challenge,
-              allowCredentials: store.map((item) => ({ type: 'public-key', id: b64UrlToBuf(item.credId) })),
+              allowCredentials: entries.map((item) => ({ type: 'public-key', id: b64UrlToBuf(item.credId) })),
               userVerification: 'required',
               timeout: 60000
             }
           });
           const matchedId = bufToB64Url(assertion.rawId);
-          const entry = store.find((x) => x.credId === matchedId);
+          const entry = entries.find((x) => x.credId === matchedId) || entries[0];
           const user = entry ? db.users.find((u) => u.id === entry.userId) : null;
           const susp = user ? isUserSuspended(user) : null;
           if (!user || (susp && susp.suspended)) {
@@ -3139,11 +3151,61 @@
             return;
           }
           enterApp(user, 'dashboard');
-          logOperation('تسجيل دخول بالبصمة', 'دخول عبر WebAuthn');
+          logOperation('تسجيل دخول بالبصمة', 'دخول عبر WebAuthn (' + user.username + ')');
           showToast('مرحباً بك، ' + user.fullName);
         } catch (err) {
           showToast('فشل التحقق بالبصمة', true);
         }
+      }
+
+      document.getElementById('btn-webauthn-login').addEventListener('click', async function () {
+        if (!window.PublicKeyCredential || !navigator.credentials) {
+          showToast('المتصفح لا يدعم WebAuthn', true);
+          return;
+        }
+        const store = getWebAuthnStore().filter((item) => db.users.some((u) => u.id === item.userId));
+        if (!store.length) {
+          showToast('لا توجد بصمة مسجلة على هذا الجهاز بعد.', true);
+          return;
+        }
+        if (store.length === 1) {
+          await verifyAndLoginWebAuthnEntry(store);
+          return;
+        }
+        openModal(`
+          <h3 style="color:var(--emerald); margin-bottom:6px;">اختر الحساب للدخول بالبصمة</h3>
+          <p style="font-size:0.84rem; color:var(--text-muted); margin-bottom:12px;">يوجد أكثر من حساب مرتبط ببصمة الإصبع على هذا الجهاز، اختر الحساب المطلوب:</p>
+          <div>
+            ${store.map((entry) => {
+              const u = db.users.find((x) => x.id === entry.userId);
+              if (!u) return '';
+              return `
+                <button type="button" class="bio-acc-btn" data-uid="${escapeHtml(u.id)}">
+                  <div style="display:flex; align-items:center; gap:10px;">
+                    ${renderAvatarHtml(u.photoDataUrl, u.fullName, 36)}
+                    <div>
+                      <strong style="color:var(--emerald); display:block;">${escapeHtml(u.fullName)}</strong>
+                      <small style="color:var(--text-muted);">${escapeHtml(ROLE_LABELS[u.role] || u.role)}${u.centerId ? (' — ' + escapeHtml(getCenterName(u.centerId))) : ''}${u.circleName ? (' — ' + escapeHtml(u.circleName)) : ''}</small>
+                    </div>
+                  </div>
+                  <span class="badge badge-gold">دخول بالبصمة 👆</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+          <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+            <button type="button" id="bio-pick-cancel" class="btn btn-outline btn-sm">إلغاء</button>
+          </div>
+        `);
+        document.getElementById('bio-pick-cancel').addEventListener('click', closeModal);
+        document.querySelectorAll('.bio-acc-btn').forEach((btn) => {
+          btn.addEventListener('click', async function () {
+            const uid = this.getAttribute('data-uid');
+            const chosen = store.filter((x) => x.userId === uid);
+            closeModal();
+            if (chosen.length) await verifyAndLoginWebAuthnEntry(chosen);
+          });
+        });
       });
 
       // =========================================================================
@@ -3727,7 +3789,23 @@
         }));
       }
 
+      function markDeletedTombstone(itemType, data) {
+        if (!db.deletedIds || typeof db.deletedIds !== 'object') db.deletedIds = {};
+        if (!db.deletedCircles || typeof db.deletedCircles !== 'object') db.deletedCircles = {};
+        const now = Date.now();
+        if (data && data.id) db.deletedIds[data.id] = now;
+        if (itemType === 'circle' && data && data.centerId && data.name) {
+          db.deletedCircles[data.centerId + '::' + data.name] = now;
+        }
+      }
+      function clearDeletedTombstone(itemType, data) {
+        if (db.deletedIds && data && data.id) delete db.deletedIds[data.id];
+        if (itemType === 'circle' && db.deletedCircles && data && data.centerId && data.name) {
+          delete db.deletedCircles[data.centerId + '::' + data.name];
+        }
+      }
       function moveToTrash(itemType, label, data) {
+        markDeletedTombstone(itemType, data);
         db.trash.push({
           id: 'tr_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
           itemType,
@@ -4844,6 +4922,7 @@
             const c = db.centers.find((x) => x.id === item.data.centerId);
             if (c && !c.circles.includes(item.data.name)) c.circles.push(item.data.name);
           }
+          clearDeletedTombstone(item.itemType, item.data);
           db.trash = db.trash.filter((x) => x.id !== trid);
           saveDB();
           logOperation('استعادة من سلة المهملات', item.label);
@@ -5171,7 +5250,42 @@
         }
         return false;
       }
-      (function initGlobalFormDraftListener() {
+            function enhancePasswordInputs(rootEl) {
+        const root = rootEl || document;
+        root.querySelectorAll('input[type="password"]').forEach((inp) => {
+          if (inp.dataset.pwEnhanced === '1') return;
+          inp.dataset.pwEnhanced = '1';
+          const wrap = document.createElement('div');
+          wrap.className = 'pw-wrap';
+          if (inp.style.flex) { wrap.style.flex = inp.style.flex; inp.style.flex = ''; }
+          if (inp.style.minWidth) { wrap.style.minWidth = inp.style.minWidth; inp.style.minWidth = ''; }
+          inp.parentNode.insertBefore(wrap, inp);
+          wrap.appendChild(inp);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'pw-eye-btn no-print';
+          btn.title = 'إظهار / إخفاء كلمة المرور';
+          btn.setAttribute('aria-label', 'إظهار أو إخفاء كلمة المرور');
+          btn.textContent = '👁️';
+          btn.addEventListener('click', () => {
+            const show = inp.type === 'password';
+            inp.type = show ? 'text' : 'password';
+            btn.textContent = show ? '🙈' : '👁️';
+          });
+          wrap.appendChild(btn);
+        });
+      }
+      if (typeof MutationObserver !== 'undefined') {
+        const pwObs = new MutationObserver((muts) => {
+          muts.forEach((m) => m.addedNodes.forEach((n) => {
+            if (n.nodeType === 1) enhancePasswordInputs(n);
+          }));
+        });
+        pwObs.observe(document.body, { childList: true, subtree: true });
+      }
+      enhancePasswordInputs(document);
+
+(function initGlobalFormDraftListener() {
         const vc = document.getElementById('view-container');
         if (!vc || vc._draftWired) return;
         vc._draftWired = true;
@@ -5792,7 +5906,14 @@
                 const det = db.circleDetails.find((x) => x.centerId === t.centerId && x.name === t.circleName);
                 if (det) det.teacherName = t.fullName;
               }
+              const linkedUser = (db.users || []).find((u) => u.role === 'teacher' && ((u.teacherId && u.teacherId === t.id) || (u.fullName || '').trim() === t.fullName));
+              if (linkedUser) {
+                linkedUser.centerId = t.centerId;
+                linkedUser.circleName = t.circleName;
+                linkedUser.phone = t.phone;
+              }
               saveDB();
+              if (typeof pushToFirebase === 'function' && getFirebaseUrl() && navigator.onLine) pushToFirebase();
               closeModal();
               logOperation('تعديل / نقل معلم', t.fullName);
               showToast('تم حفظ تعديلات المعلم بنجاح');
@@ -6946,6 +7067,7 @@
               const cid = this.getAttribute('data-id');
               const cObj = db.eduCircles.find((x) => x.id === cid);
               if (!confirm('تأكيد حذف الحلقة التربوية «' + (cObj ? cObj.name : '') + '»؟')) return;
+              if (cObj) markDeletedTombstone('edu_circle', cObj);
               db.eduCircles = db.eduCircles.filter((x) => x.id !== cid);
               saveDB();
               logOperation('حذف حلقة تربوية', cObj ? cObj.name : cid);
@@ -7774,8 +7896,8 @@
               document.getElementById('modal-edit-stu-form').addEventListener('submit', function (ev) {
                 ev.preventDefault();
                 const fullName = document.getElementById('ms-name').value.trim();
-                if (fullName.split(/\s+/).filter(Boolean).length < 4) {
-                  return showToast('يرجى إدخال اسم الطالب الرباعي (4 مقاطع)', true);
+                if (fullName.split(/\s+/).filter(Boolean).length < 2) {
+                  return showToast('يرجى إدخال اسم الطالب كاملاً', true);
                 }
                 const oldLoc = getCenterName(s.centerId) + ' / ' + (s.circleName || '');
                 s.fullName = fullName;
@@ -9272,6 +9394,7 @@
                  <option value="circle">تحديد حلقة / حلقات</option>
                  <option value="student">تقرير طالب محدد</option>`);
 
+        const isTeacherRole = currentUser.role === 'teacher';
         const reportTypeDefs = [
           { val: 'summary', label: 'إنجاز الطلاب الشامل (الحفظ والأجزاء والغياب والدرجات)' },
           { val: 'grades', label: 'الدرجات الشهرية والربعية' },
@@ -9280,24 +9403,30 @@
           { val: 'tathbit_sard', label: 'التثبيت والسرد' },
           { val: 'attendance', label: 'الحضور والغياب وأنواعه' },
           { val: 'plans', label: 'الخطط (السنوية ← الأسبوعية)' },
-          { val: 'personal_data', label: 'تقرير البيانات الشخصية (مستقل)' },
-          { val: 'centers_stats', label: 'تقرير عدد المراكز والحلقات والطلاب (مستقل)' },
+          { val: 'personal_data', label: isTeacherRole ? 'تقرير بياناتي الشخصية وطلابي (مستقل)' : 'تقرير البيانات الشخصية (مستقل)' },
+          ...(!isTeacherRole ? [{ val: 'centers_stats', label: isGlobal ? 'تقرير عدد المراكز والحلقات والطلاب (مستقل)' : 'تقرير إحصائيات مركزي (مستقل)' }] : []),
           { val: 'educational_circles', label: 'تقرير الحلقات التربوية (الدروس والحضور)' }
         ];
 
-        const isTeacherRole = currentUser.role === 'teacher';
         const personRoleDefs = isTeacherRole
           ? [
               { val: 'teacher', label: 'بياناتي الشخصية (المعلم)' },
               { val: 'student', label: 'طلاب حلقتي' }
             ]
-          : [
-              { val: 'general_manager', label: 'المدير العام' },
-              { val: 'center_manager', label: 'مدراء المراكز' },
-              { val: 'supervisor', label: 'الموجهون' },
-              { val: 'teacher', label: 'المعلمون' },
-              { val: 'student', label: 'الطلاب' }
-            ];
+          : (isGlobal
+              ? [
+                  { val: 'general_manager', label: 'المدير العام' },
+                  { val: 'center_manager', label: 'مدراء المراكز' },
+                  { val: 'supervisor', label: 'الموجهون' },
+                  { val: 'teacher', label: 'المعلمون' },
+                  { val: 'student', label: 'الطلاب' }
+                ]
+              : [
+                  { val: 'center_manager', label: 'مدير المركز' },
+                  { val: 'supervisor', label: 'الموجهون' },
+                  { val: 'teacher', label: 'المعلمون' },
+                  { val: 'student', label: 'الطلاب' }
+                ]);
 
         el.innerHTML = `
           <div class="card no-print">
@@ -9640,7 +9769,7 @@
                 if (scope === 'circle' && selCircles.length && u.circleName && !selCircles.includes(u.circleName)) return false;
                 return true;
               });
-              if (!isTeacherRole && roleOrder.includes('general_manager')) {
+              if (isGlobal && !isTeacherRole && roleOrder.includes('general_manager')) {
                 (db.users || []).filter((u) => u.role === 'general_manager').forEach((u) => {
                   rows.push(['المدير العام', u.fullName || '-', u.username || u.id || '-', 'إدارة عامة', '-', u.phone || '-', '-', '-', u.qualification || 'صلاحية كاملة', '-', '-', '-', '-', '-', u.notes || '-', u.active !== false ? 'نشط' : 'موقوف']);
                 });
@@ -9759,16 +9888,16 @@
             currentSections.push({ type, title: typeTitle, headers, rows, extraHtml });
           });
 
-          const hasSpecialReport = selectedTypes.some((t) => t === 'personal_data' || t === 'centers_stats');
-          const canPrintSpecial = !hasSpecialReport || hasPerm('print_special_reports') || hasPerm('gm_only');
+          const hasRestrictedSpecial = selectedTypes.some((t) => t === 'centers_stats') || (!isTeacherRole && !isGlobal && selectedTypes.includes('personal_data'));
+          const canPrintSpecial = !hasRestrictedSpecial || hasPerm('print_special_reports') || hasPerm('gm_only') || isTeacherRole || hasPerm('view_reports');
           const printBtn = document.getElementById('btn-print-pdf');
           const xlsBtn = document.getElementById('btn-export-xls');
           const csvBtn = document.getElementById('btn-export-csv');
-          if (printBtn) printBtn.style.display = canPrintSpecial ? '' : 'none';
-          if (xlsBtn) xlsBtn.style.display = canPrintSpecial ? '' : 'none';
-          if (csvBtn) csvBtn.style.display = canPrintSpecial ? '' : 'none';
+          if (printBtn) printBtn.style.display = '';
+          if (xlsBtn) xlsBtn.style.display = '';
+          if (csvBtn) csvBtn.style.display = '';
           const prevCard = document.getElementById('report-preview-card');
-          if (prevCard) prevCard.classList.toggle('no-print', !canPrintSpecial);
+          if (prevCard) prevCard.classList.remove('no-print');
 
           const hasHifzReport = selectedTypes.some((t) => !['personal_data', 'centers_stats', 'educational_circles', 'plans'].includes(t));
           const orientBadge = resolvedOrient === 'landscape' ? 'أفقي (Landscape)' : 'رأسي (Portrait)';
@@ -14301,7 +14430,15 @@
                   renderAvatarHtml(u.photoDataUrl, u.fullName, 22) +
                   '<span>' + escapeHtml(u.fullName) + ' (' + escapeHtml(ROLE_LABELS[u.role] || u.role) + ')</span></span>';
               }
+              if (u.role === 'teacher') {
+                const linkedT = (db.teachers || []).find((t) => (u.teacherId && t.id === u.teacherId) || (t.fullName || '').trim() === u.fullName);
+                if (linkedT) {
+                  linkedT.centerId = u.centerId;
+                  if (u.circleName) linkedT.circleName = u.circleName;
+                }
+              }
               saveDB();
+              if (typeof pushToFirebase === 'function' && getFirebaseUrl() && navigator.onLine) pushToFirebase();
               closeModal();
               logOperation('تعديل / نقل مستخدم وصلاحيات', u.fullName + ' (' + (ROLE_LABELS[u.role] || u.role) + ' — ' + getCenterName(u.centerId) + ')');
               showToast('تم حفظ بيانات وصلاحيات المستخدم');
