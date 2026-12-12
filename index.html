@@ -1048,7 +1048,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.95';
+      const APP_VERSION = '4.96';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -5376,10 +5376,13 @@
                     </div>
                   </div>
                   <div style="background:#f5f9f6; border:1px solid #e1ebe4; border-radius:10px; padding:10px 12px; margin-bottom:10px;">
-                    <div style="font-size:0.82rem; font-weight:800; color:var(--text-muted); margin-bottom:7px;">الحلقات القرآنية المسجلة:</div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                      <span style="font-size:0.82rem; font-weight:800; color:var(--text-muted);">الحلقات القرآنية المسجلة ${activeCircles.length ? '(اضغط على الحلقة للتعديل أو الحذف)' : ''}:</span>
+                      <button type="button" class="btn btn-primary btn-sm no-print btn-ctr-add-cir" data-cid="${c.id}" style="padding:4px 10px; font-size:0.8rem;">+ إضافة حلقة</button>
+                    </div>
                     ${activeCircles.length ? `
                       <div style="display:flex; flex-wrap:wrap; gap:6px;">
-                        ${activeCircles.map((cir) => `<span style="background:#fff; border:1px solid #c9d8ce; color:var(--emerald); padding:4px 11px; border-radius:999px; font-size:0.84rem; font-weight:700;">${escapeHtml(cir)}</span>`).join('')}
+                        ${activeCircles.map((cir) => `<button type="button" class="btn-ctr-cir-pill" data-cid="${c.id}" data-cname="${escapeHtml(cir)}" style="background:#fff; border:1px solid #b8cbbd; color:var(--emerald); padding:5px 12px; border-radius:999px; font-size:0.84rem; font-weight:700; cursor:pointer; font-family:inherit; display:inline-flex; align-items:center; gap:5px;"><span>${escapeHtml(cir)}</span><span style="font-size:0.75rem; opacity:0.7;">✎</span></button>`).join('')}
                       </div>
                     ` : '<span style="color:var(--text-muted); font-size:0.86rem;">لا توجد حلقات مسجلة بعد</span>'}
                   </div>
@@ -5410,6 +5413,200 @@
           showToast('تمت إضافة المركز بنجاح');
           renderCenters(el);
         });
+
+        el.querySelectorAll('.btn-ctr-add-cir').forEach((b) => b.addEventListener('click', function () {
+          const cid = this.getAttribute('data-cid');
+          const c = db.centers.find((x) => x.id === cid);
+          if (!c) return;
+          openModal('إضافة حلقة جديدة — ' + c.name, `
+            <form id="ctr-add-cir-modal-form">
+              <div class="form-group">
+                <label class="form-label">اسم الحلقة القرآنية</label>
+                <input type="text" id="cac-name" class="form-control" placeholder="مثال: حلقة معاذ بن جبل" required />
+              </div>
+              <div class="grid-2">
+                <div class="form-group">
+                  <label class="form-label">الفترة</label>
+                  <select id="cac-period" class="form-control">
+                    <option value="العصر">العصر</option>
+                    <option value="الفجر">الفجر</option>
+                    <option value="الظهر">الظهر</option>
+                    <option value="المغرب">المغرب</option>
+                    <option value="العشاء">العشاء</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">السعة الاستيعابية</label>
+                  <input type="number" id="cac-cap" class="form-control" min="1" value="20" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">ملاحظات (اختياري)</label>
+                <input type="text" id="cac-notes" class="form-control" placeholder="ملاحظات إضافية" />
+              </div>
+              <button type="submit" class="btn btn-primary" style="width:100%;">حفظ الحلقة القرآنية</button>
+            </form>
+          `);
+          document.getElementById('ctr-add-cir-modal-form').addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            const cirName = (document.getElementById('cac-name').value || '').trim().replace(/\s+/g, ' ');
+            if (!cirName) return;
+            const dup = (db.circleDetails || []).find((cd) => cd.centerId === c.id && normAr(cd.name) === normAr(cirName));
+            if (dup) return showToast('توجد حلقة مسجلة بهذا الاسم بالفعل في هذا المركز: ' + dup.name);
+            if (db.deletedCircles) delete db.deletedCircles[c.id + '::' + cirName];
+            db.circleDetails.push({
+              id: 'cir_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+              centerId: c.id,
+              name: cirName,
+              period: document.getElementById('cac-period').value || 'العصر',
+              capacity: Number(document.getElementById('cac-cap').value) || 20,
+              teacherId: '',
+              teacherName: 'غير محدد',
+              notes: (document.getElementById('cac-notes').value || '').trim()
+            });
+            syncCirclesAndTeachersIntegrity();
+            saveDB();
+            syncStudentRegMetaToCloud();
+            closeModal();
+            logOperation('إضافة حلقة قرآنية', cirName + ' (' + c.name + ')');
+            showToast('تمت إضافة الحلقة القرآنية بنجاح ✓');
+            renderCenters(el);
+          });
+        }));
+
+        el.querySelectorAll('.btn-ctr-cir-pill').forEach((b) => b.addEventListener('click', function () {
+          const cid = this.getAttribute('data-cid');
+          const cname = this.getAttribute('data-cname');
+          const c = db.centers.find((x) => x.id === cid);
+          if (!c || !cname) return;
+          let cir = (db.circleDetails || []).find((cd) => cd.centerId === cid && normAr(cd.name) === normAr(cname));
+          if (!cir) {
+            cir = findOrCreateCircleInCenter(cid, cname);
+          }
+          const otherCenters = (db.centers || []).filter((oc) => oc.id !== cid);
+          openModal('إدارة الحلقة: ' + cir.name, `
+            <form id="ctr-edit-cir-modal-form">
+              <div class="form-group">
+                <label class="form-label">اسم الحلقة</label>
+                <input type="text" id="cec-name" class="form-control" value="${escapeHtml(cir.name)}" required />
+              </div>
+              <div class="grid-2">
+                <div class="form-group">
+                  <label class="form-label">الفترة</label>
+                  <select id="cec-period" class="form-control">
+                    ${['العصر', 'الفجر', 'الظهر', 'المغرب', 'العشاء'].map((p) => `<option value="${p}" ${cir.period === p ? 'selected' : ''}>${p}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">السعة</label>
+                  <input type="number" id="cec-cap" class="form-control" min="1" value="${cir.capacity || 20}" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">ملاحظات</label>
+                <input type="text" id="cec-notes" class="form-control" value="${escapeHtml(cir.notes || '')}" />
+              </div>
+              <button type="submit" class="btn btn-primary" style="width:100%; margin-bottom:10px;">حفظ تعديلات الحلقة</button>
+            </form>
+            ${otherCenters.length ? `
+              <div style="border-top:1px dashed #d5e0d8; padding-top:10px; margin-top:4px; margin-bottom:10px;">
+                <label class="form-label">نقل الحلقة إلى مركز آخر</label>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <select id="cec-move-target" class="form-control" style="flex:1; min-width:160px;">
+                    ${otherCenters.map((oc) => `<option value="${oc.id}">${escapeHtml(oc.name)}</option>`).join('')}
+                  </select>
+                  <button type="button" id="cec-move-btn" class="btn btn-gold btn-sm">نقل الحلقة</button>
+                </div>
+              </div>
+            ` : ''}
+            <div style="border-top:1px dashed #e6cccc; padding-top:10px;">
+              <button type="button" id="cec-del-btn" class="btn btn-danger" style="width:100%;">حذف الحلقة ونقلها إلى سلة المهملات</button>
+            </div>
+          `);
+
+          document.getElementById('ctr-edit-cir-modal-form').addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            const newName = (document.getElementById('cec-name').value || '').trim().replace(/\s+/g, ' ');
+            if (!newName) return;
+            const dup = (db.circleDetails || []).find((x) => x.id !== cir.id && x.centerId === cid && normAr(x.name) === normAr(newName));
+            if (dup) return showToast('توجد حلقة أخرى بنفس الاسم في هذا المركز: ' + dup.name);
+
+            const oldName = cir.name;
+            cir.name = newName;
+            cir.period = document.getElementById('cec-period').value || 'العصر';
+            cir.capacity = Number(document.getElementById('cec-cap').value) || 20;
+            cir.notes = (document.getElementById('cec-notes').value || '').trim();
+
+            if (normAr(oldName) !== normAr(newName) || oldName !== newName) {
+              (db.teachers || []).forEach((t) => { if (t.circleId === cir.id || (t.centerId === cid && normAr(t.circleName) === normAr(oldName))) { t.circleId = cir.id; t.circleName = newName; } });
+              (db.students || []).forEach((s) => { if (s.centerId === cid && normAr(s.circleName) === normAr(oldName)) s.circleName = newName; });
+              (db.users || []).forEach((u) => { if (u.centerId === cid && normAr(u.circleName) === normAr(oldName)) u.circleName = newName; });
+              (db.registrations || []).forEach((r) => { if (r.centerId === cid && normAr(r.circleName) === normAr(oldName)) r.circleName = newName; });
+            }
+
+            syncCirclesAndTeachersIntegrity();
+            saveDB();
+            syncStudentRegMetaToCloud();
+            closeModal();
+            logOperation('تعديل حلقة قرآنية', newName);
+            showToast('تم تعديل الحلقة بنجاح ✓');
+            renderCenters(el);
+          });
+
+          const moveBtn = document.getElementById('cec-move-btn');
+          if (moveBtn) {
+            moveBtn.addEventListener('click', function () {
+              const targetCid = document.getElementById('cec-move-target').value;
+              const dup = (db.circleDetails || []).find((x) => x.centerId === targetCid && normAr(x.name) === normAr(cir.name));
+              if (dup) return showToast('توجد حلقة بنفس الاسم في المركز الهدف: ' + dup.name);
+              const oldCid = cir.centerId;
+              cir.centerId = targetCid;
+              (db.teachers || []).forEach((t) => {
+                if (t.circleId === cir.id || (t.centerId === oldCid && normAr(t.circleName) === normAr(cir.name))) {
+                  t.centerId = targetCid;
+                  t.circleId = cir.id;
+                  t.circleName = cir.name;
+                }
+              });
+              (db.students || []).forEach((s) => {
+                if (s.centerId === oldCid && normAr(s.circleName) === normAr(cir.name)) s.centerId = targetCid;
+              });
+              (db.users || []).forEach((u) => {
+                if (u.centerId === oldCid && normAr(u.circleName) === normAr(cir.name)) u.centerId = targetCid;
+              });
+              syncCirclesAndTeachersIntegrity();
+              saveDB();
+              syncStudentRegMetaToCloud();
+              closeModal();
+              logOperation('نقل حلقة قرآنية', cir.name);
+              showToast('تم نقل الحلقة بنجاح ✓');
+              renderCenters(el);
+            });
+          }
+
+          document.getElementById('cec-del-btn').addEventListener('click', function () {
+            if (!confirm('هل تريد حذف الحلقة "' + cir.name + '"؟ سيتم فك ارتباط المعلمين عنها ونقلها إلى سلة المهملات.')) return;
+            if (!db.deletedIds) db.deletedIds = {};
+            if (!db.deletedCircles) db.deletedCircles = {};
+            db.deletedIds[cir.id] = Date.now();
+            db.deletedCircles[cir.centerId + '::' + cir.name] = Date.now();
+            moveToTrash('circle', cir.name, cir);
+            db.circleDetails = (db.circleDetails || []).filter((x) => x.id !== cir.id);
+            (db.teachers || []).forEach((t) => {
+              if (t.circleId === cir.id || (t.centerId === cir.centerId && normAr(t.circleName) === normAr(cir.name))) {
+                t.circleId = '';
+                t.circleName = '';
+              }
+            });
+            syncCirclesAndTeachersIntegrity();
+            saveDB();
+            syncStudentRegMetaToCloud();
+            closeModal();
+            logOperation('حذف حلقة قرآنية', cir.name);
+            showToast('تم حذف الحلقة ونقلها إلى سلة المهملات ✓');
+            renderCenters(el);
+          });
+        }));
 
         el.querySelectorAll('.btn-copy-ctr-reg').forEach((b) => b.addEventListener('click', function () {
           const cid = this.getAttribute('data-cid');
