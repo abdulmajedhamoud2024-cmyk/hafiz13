@@ -1048,7 +1048,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.96';
+      const APP_VERSION = '4.98';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2607,7 +2607,11 @@
       function isGlobalScopeUser() {
         if (!currentUser) return false;
         if (currentUser.role === 'general_manager') return true;
-        if ((currentUser.role === 'deputy_manager' || currentUser.role === 'supervisor' || currentUser.role === 'secretary') && !currentUser.centerId) return true;
+        if (currentUser.role === 'secretary') {
+          if (currentUser.secretaryType === 'center_manager' || currentUser.centerId) return false;
+          return true;
+        }
+        if ((currentUser.role === 'deputy_manager' || currentUser.role === 'supervisor') && !currentUser.centerId) return true;
         return false;
       }
 
@@ -2826,20 +2830,40 @@
         if (!currentUser) return [];
         const allStudents = Array.isArray(db.students) ? db.students : [];
         if (currentUser.role === 'general_manager') return allStudents;
+
+        const getCenterCircleSet = (cid) => {
+          if (!cid) return new Set();
+          return new Set(getActiveCirclesForCenter(cid).map((n) => normAr(n)).filter(Boolean));
+        };
+        const inCenterScope = (s, cid) => {
+          if (!s) return false;
+          if (!cid) return true;
+          if (s.centerId === cid) return true;
+          const cirSet = getCenterCircleSet(cid);
+          return !!(s.circleName && cirSet.has(normAr(s.circleName)));
+        };
+
+        if (currentUser.role === 'deputy_manager' || currentUser.role === 'secretary') {
+          if (!currentUser.centerId) return allStudents;
+          return allStudents.filter((s) => inCenterScope(s, currentUser.centerId));
+        }
         if (currentUser.role === 'supervisor') {
           if (!currentUser.centerId) return allStudents;
           return allStudents.filter((s) =>
-            s.centerId === currentUser.centerId &&
-            (!currentUser.circleName || s.circleName === currentUser.circleName)
+            inCenterScope(s, currentUser.centerId) &&
+            (!currentUser.circleName || normAr(s.circleName) === normAr(currentUser.circleName))
           );
         }
-        if (currentUser.role === 'center_manager') return allStudents.filter((s) => s.centerId === currentUser.centerId);
+        if (currentUser.role === 'center_manager') {
+          if (!currentUser.centerId) return allStudents;
+          return allStudents.filter((s) => inCenterScope(s, currentUser.centerId));
+        }
         if (currentUser.role === 'teacher') {
           const tCid = getTeacherAssignedCenterId(currentUser);
           const tCir = getTeacherAssignedCircle(currentUser);
           return allStudents.filter((s) =>
-            (!tCid || s.centerId === tCid) &&
-            (!tCir || s.circleName === tCir)
+            (!tCid || inCenterScope(s, tCid)) &&
+            (!tCir || normAr(s.circleName) === normAr(tCir))
           );
         }
         if (currentUser.role === 'parent' || currentUser.role === 'student') {
@@ -3047,6 +3071,12 @@
         cirSel.className = 'form-control';
         cirSel.style.fontSize = '0.84rem';
 
+        const hideCenterCascade = !isGlobalScopeUser();
+        if (hideCenterCascade) {
+          cSel.value = centerIds[0] || (currentUser && currentUser.centerId) || '';
+          cSel.style.display = 'none';
+          wrap.style.gridTemplateColumns = '1fr';
+        }
         wrap.appendChild(cSel);
         wrap.appendChild(cirSel);
         stuSel.parentNode.insertBefore(wrap, stuSel);
@@ -3057,6 +3087,9 @@
           const circles = Array.from(new Set(matching.map((s) => (s.circleName || '').trim() || 'عام بالمركز'))).sort((a, b) => a.localeCompare(b, 'ar'));
           cirSel.innerHTML = '<option value="">كل الحلقات (' + circles.length + ')</option>' +
             circles.map((cir) => `<option value="${escapeHtml(cir)}">${escapeHtml(cir)}</option>`).join('');
+          if (hideCenterCascade && currentUser && currentUser.role === 'teacher' && circles.length <= 1) {
+            wrap.style.display = 'none';
+          }
           syncStudentsForCircle();
         }
 
@@ -9826,6 +9859,7 @@
                  <option value="student">تقرير طالب محدد</option>`);
 
         const isTeacherRole = currentUser.role === 'teacher';
+        const isGM = isGeneralManager();
         const reportTypeDefs = [
           { val: 'summary', label: 'إنجاز الطلاب الشامل (الحفظ والأجزاء والغياب والدرجات)' },
           { val: 'grades', label: 'الدرجات الشهرية والربعية' },
@@ -9836,7 +9870,18 @@
           { val: 'plans', label: 'الخطط (السنوية ← الأسبوعية)' },
           { val: 'personal_data', label: isTeacherRole ? 'تقرير بياناتي الشخصية وطلابي (مستقل)' : 'تقرير البيانات الشخصية (مستقل)' },
           ...(!isTeacherRole ? [{ val: 'centers_stats', label: isGlobal ? 'تقرير عدد المراكز والحلقات والطلاب (مستقل)' : 'تقرير إحصائيات مركزي (مستقل)' }] : []),
-          { val: 'educational_circles', label: 'تقرير الحلقات التربوية (الدروس والحضور)' }
+          { val: 'educational_circles', label: 'تقرير الحلقات التربوية (الدروس والحضور)' },
+          ...(isGM ? [{ val: 'user_credentials', label: 'تقرير أسماء المستخدمين وكلمات المرور (تحكم المدير العام)' }] : [])
+        ];
+        const credRoleDefs = [
+          { val: 'general_manager', label: 'المدير العام' },
+          { val: 'deputy_manager', label: 'نائب المدير' },
+          { val: 'center_manager', label: 'مدراء المراكز' },
+          { val: 'supervisor', label: 'المشرفون' },
+          { val: 'secretary', label: 'السكرتارية' },
+          { val: 'teacher', label: 'المعلمون' },
+          { val: 'parent', label: 'أولياء الأمور' },
+          { val: 'student', label: 'الطلاب' }
         ];
 
         const personRoleDefs = isTeacherRole
@@ -9939,6 +9984,25 @@
                   `).join('')}
                 </div>
               </div>
+              ${isGM ? `
+              <div class="form-group" id="rep-cred-role-wrap" style="display:none; grid-column:1 / -1;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                  <label class="form-label" style="margin:0;">المستهدفون في تقرير أسماء المستخدمين وكلمات المرور (تحكم المدير العام)</label>
+                  <div style="display:flex; gap:6px;">
+                    <button type="button" id="rep-cred-all" class="btn btn-outline btn-sm">تحديد الكل</button>
+                    <button type="button" id="rep-cred-none" class="btn btn-outline btn-sm">إلغاء الكل</button>
+                  </div>
+                </div>
+                <div id="rep-cred-roles-multi" class="multi-chip-box">
+                  ${credRoleDefs.map((cr) => `
+                    <label class="multi-chip">
+                      <input type="checkbox" class="rep-cred-role-chk" value="${cr.val}" ${['center_manager', 'teacher', 'parent', 'student'].includes(cr.val) ? 'checked' : ''} />
+                      <span>${escapeHtml(cr.label)}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+              ` : ''}
             </div>
 
             <details class="inline-mini-acc" style="margin:8px 0 12px; border:1px solid var(--border); border-radius:10px; padding:8px 12px; background:#fbfdfb;">
@@ -10019,7 +10083,8 @@
           const scope = document.getElementById('rep-scope').value;
           const selTypes = getSelectedTypes();
           const hasDataReport = selTypes.includes('personal_data');
-          const onlyIndependentData = selTypes.every((t) => t === 'personal_data' || t === 'centers_stats');
+          const hasCredReport = isGM && selTypes.includes('user_credentials');
+          const onlyIndependentData = selTypes.every((t) => t === 'personal_data' || t === 'centers_stats' || t === 'user_credentials');
 
           const periodWrap = document.getElementById('rep-period-wrap');
           if (periodWrap) periodWrap.style.display = onlyIndependentData ? 'none' : '';
@@ -10028,6 +10093,8 @@
           document.getElementById('rep-circle-wrap').style.display = (!isTeacherWithCircle && scope === 'circle') ? '' : 'none';
           document.getElementById('rep-student-wrap').style.display = (scope === 'student') ? '' : 'none';
           document.getElementById('rep-person-role-wrap').style.display = hasDataReport ? '' : 'none';
+          const credRoleWrap = document.getElementById('rep-cred-role-wrap');
+          if (credRoleWrap) credRoleWrap.style.display = hasCredReport ? '' : 'none';
 
           const selCids = getSelectedCenterIds();
           const prevCircles = new Set(getSelectedCircles());
@@ -10310,6 +10377,46 @@
                 <div class="kpi-card"><div class="kpi-label">نسبة الحضور</div><div class="kpi-value">${pct}%</div></div>
                 <div class="kpi-card"><div class="kpi-label">الغياب والتأخر</div><div class="kpi-value">${scopedEduAtt.length - presTot}</div></div>
               </div>`;
+            } else if (type === 'user_credentials' && isGM) {
+              const chosenRoles = new Set(Array.from(document.querySelectorAll('.rep-cred-role-chk:checked')).map((c) => c.value));
+              const targetUsers = (db.users || []).filter((u) => {
+                if (!u || !chosenRoles.has(u.role)) return false;
+                if (u.role === 'general_manager') return true;
+                if (scope === 'center' && selCids.length && u.centerId && !selCids.includes(u.centerId)) return false;
+                if (scope === 'circle') {
+                  if (selCids.length && u.centerId && !selCids.includes(u.centerId)) return false;
+                  if (selCircles.length && u.circleName && !selCircles.some((cn) => normAr(cn) === normAr(u.circleName))) return false;
+                }
+                if (scope === 'student' && studentFilter && u.studentId && u.studentId !== studentFilter) return false;
+                return true;
+              });
+              const roleOrder = { general_manager: 1, deputy_manager: 2, center_manager: 3, supervisor: 4, secretary: 5, teacher: 6, parent: 7, student: 8 };
+              targetUsers.sort((a, b) => (roleOrder[a.role] || 99) - (roleOrder[b.role] || 99) || String(a.fullName || '').localeCompare(String(b.fullName || ''), 'ar'));
+              headers = ['#', 'الاسم الكامل', 'الفئة / الصفة', 'المركز', 'الحلقة', 'اسم المستخدم', 'كلمة المرور', 'الحالة'];
+              rows = targetUsers.map((u, idx) => {
+                const stuCir = u.studentId ? ((db.students || []).find((s) => s.id === u.studentId)?.circleName || '') : '';
+                const cirLabel = u.circleName || stuCir || '-';
+                const ctrLabel = u.centerId ? getCenterName(u.centerId) : (u.role === 'general_manager' ? 'إدارة عامة' : '-');
+                return [
+                  idx + 1,
+                  u.fullName || '-',
+                  ROLE_LABELS[u.role] || u.role || '-',
+                  ctrLabel,
+                  cirLabel,
+                  u.username || '-',
+                  u.password || '-',
+                  u.active === false ? 'موقوف' : 'نشط'
+                ];
+              });
+              const activeCnt = targetUsers.filter((u) => u.active !== false).length;
+              const tchCnt = targetUsers.filter((u) => u.role === 'teacher').length;
+              const psCnt = targetUsers.filter((u) => u.role === 'parent' || u.role === 'student').length;
+              extraHtml = `<div class="grid-4" style="margin-bottom:12px;">
+                <div class="kpi-card"><div class="kpi-label">إجمالي الحسابات</div><div class="kpi-value">${targetUsers.length}</div></div>
+                <div class="kpi-card"><div class="kpi-label">الحسابات النشطة</div><div class="kpi-value">${activeCnt}</div></div>
+                <div class="kpi-card"><div class="kpi-label">حسابات المعلمين</div><div class="kpi-value">${tchCnt}</div></div>
+                <div class="kpi-card"><div class="kpi-label">أولياء الأمور والطلاب</div><div class="kpi-value">${psCnt}</div></div>
+              </div>`;
             } else {
               headers = ['التاريخ', 'الطالب', 'نوع الحضور / الغياب', 'سبب الغياب', 'المسجل'];
               rows = pAtt.map((a) => [a.date, getStudentName(a.studentId), a.status, a.reason || '-', a.recordedBy]);
@@ -10380,6 +10487,17 @@
         document.querySelectorAll('.rep-center-chk').forEach((c) => c.addEventListener('change', () => { populateDynamicFilters(); buildReport(); }));
         document.querySelectorAll('.rep-type-chk').forEach((c) => c.addEventListener('change', () => { populateDynamicFilters(); buildReport(); }));
         document.querySelectorAll('.rep-prole-chk').forEach((c) => c.addEventListener('change', buildReport));
+        document.querySelectorAll('.rep-cred-role-chk').forEach((c) => c.addEventListener('change', buildReport));
+        const credAllBtn = document.getElementById('rep-cred-all');
+        if (credAllBtn) credAllBtn.addEventListener('click', () => {
+          document.querySelectorAll('.rep-cred-role-chk').forEach((c) => { c.checked = true; });
+          buildReport();
+        });
+        const credNoneBtn = document.getElementById('rep-cred-none');
+        if (credNoneBtn) credNoneBtn.addEventListener('click', () => {
+          document.querySelectorAll('.rep-cred-role-chk').forEach((c) => { c.checked = false; });
+          buildReport();
+        });
         document.getElementById('rep-types-all').addEventListener('click', () => {
           document.querySelectorAll('.rep-type-chk').forEach((c) => { c.checked = true; });
           populateDynamicFilters(); buildReport();
@@ -13606,10 +13724,14 @@
 
       function renderSettings(el) {
         const isGM = hasPerm('gm_only') || hasPerm('manage_settings');
+        const isCenterScopedAdmin = !isGM && !!(currentUser && (currentUser.role === 'center_manager' || currentUser.role === 'deputy_manager'));
+        const canManageUsersTab = isGM || isCenterScopedAdmin;
+        const isGlobalUserAdmin = isGM || (currentUser && currentUser.role === 'deputy_manager' && !currentUser.centerId);
         const canCenterBrand = !!(currentUser && currentUser.centerId && db.settings.allowCenterBranding !== false && (hasPerm('manage_center_branding') || currentUser.role === 'center_manager' || isGM));
         const settingsTabs = [
           { id: 'account', label: 'الحساب والأمان' },
           ...(canCenterBrand ? [{ id: 'center_branding', label: 'هوية وخلفية المركز' }] : []),
+          ...(canManageUsersTab && !isGM ? [{ id: 'users', label: isGlobalUserAdmin ? 'المستخدمون والحسابات' : 'حسابات مركزي (المعلمون والطلاب)' }] : []),
           ...(isGM ? [
             { id: 'whatsapp', label: 'مراسلة أولياء الأمور' },
             { id: 'users', label: 'المستخدمون والصلاحيات' },
@@ -14059,10 +14181,68 @@
 
             </div>
 
+          ` : ''}
+          ${canManageUsersTab ? (() => {
+            const allowedCreateRoles = isGM
+              ? [
+                  { val: 'deputy_manager', label: 'نائب المدير' },
+                  { val: 'center_manager', label: 'مدير مركز' },
+                  { val: 'secretary', label: 'السكرتير' },
+                  { val: 'supervisor', label: 'موجه' },
+                  { val: 'teacher', label: 'معلم' },
+                  { val: 'parent', label: 'ولي أمر' },
+                  { val: 'student', label: 'طالب' },
+                  { val: 'general_manager', label: 'المدير العام' }
+                ]
+              : (isGlobalUserAdmin
+                  ? [
+                      { val: 'center_manager', label: 'مدير مركز' },
+                      { val: 'supervisor', label: 'موجه' },
+                      { val: 'secretary', label: 'السكرتير' },
+                      { val: 'teacher', label: 'معلم' },
+                      { val: 'parent', label: 'ولي أمر' },
+                      { val: 'student', label: 'طالب' }
+                    ]
+                  : [
+                      { val: 'teacher', label: 'معلم' },
+                      { val: 'parent', label: 'ولي أمر' },
+                      { val: 'student', label: 'طالب' }
+                    ]);
+            const secTypeLabels = {
+              general_manager: 'سكرتير المدير العام',
+              deputy_manager: 'سكرتير نائب المدير',
+              center_manager: 'سكرتير مدير المركز'
+            };
+            const visibleUsers = (db.users || []).filter((u) => {
+              if (!u) return false;
+              if (isGM) return true;
+              if (isGlobalUserAdmin) return u.role !== 'general_manager';
+              const myCid = currentUser.centerId || '';
+              return u.centerId === myCid && ['teacher', 'parent', 'student'].includes(u.role);
+            });
+            const roleColors = {
+              general_manager: { bg: '#0B3D2E', text: '#fff', border: '#0B3D2E' },
+              deputy_manager: { bg: '#145A43', text: '#fff', border: '#145A43' },
+              center_manager: { bg: '#FDF6E3', text: '#8C670C', border: '#E4C97A' },
+              secretary: { bg: '#F3EEFF', text: '#5B21B6', border: '#D4C2FA' },
+              supervisor: { bg: '#EFF6FF', text: '#1D4ED8', border: '#BFDBFE' },
+              teacher: { bg: '#EEF6F1', text: '#0B3D2E', border: '#B8D4C2' },
+              parent: { bg: '#F0FDFA', text: '#0F766E', border: '#99F6E4' },
+              student: { bg: '#F8FAFC', text: '#334155', border: '#CBD5E1' }
+            };
+            const mgrCount = visibleUsers.filter((u) => ['general_manager', 'deputy_manager', 'center_manager'].includes(u.role)).length;
+            const tchCount = visibleUsers.filter((u) => u.role === 'teacher').length;
+            const psCount = visibleUsers.filter((u) => ['parent', 'student'].includes(u.role)).length;
+            return `
             <div class="settings-panel" data-stab="users">
             <div class="card">
-              <div class="card-header"><div class="card-title">إدارة المستخدمين وفتح الصلاحيات المخصصة (للمدير العام فقط)</div></div>
-              <form id="add-user-form" style="margin-bottom:18px; padding-bottom:14px; border-bottom:1px solid var(--ivory);">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">${isGM ? 'إدارة المستخدمين والصلاحيات' : (isGlobalUserAdmin ? 'إدارة حسابات المراكز والمعلمين والطلاب' : 'إنشاء وإدارة حسابات المعلمين والطلاب وأولياء الأمور — ' + escapeHtml(getCenterName(currentUser.centerId)))}</div>
+                  <small style="color:var(--text-muted);">${isGM ? 'عرض وإدارة كافة حسابات النظام وصلاحياتها' : 'جميع الحسابات المنشأة هنا تظهر تلقائياً في لوحة المدير العام'}</small>
+                </div>
+              </div>
+              <form id="add-user-form" style="margin-bottom:18px; padding:14px; border:1px solid #dce6df; border-radius:12px; background:#f9fbf9;">
                 <div class="grid-3">
                   <div class="form-group"><label class="form-label">الاسم الكامل</label><input type="text" id="nu-fullname" class="form-control" required /></div>
                   <div class="form-group"><label class="form-label">اسم المستخدم</label><input type="text" id="nu-username" class="form-control" required /></div>
@@ -14070,75 +14250,97 @@
                   <div class="form-group">
                     <label class="form-label">الدور الوظيفي</label>
                     <select id="nu-role" class="form-control">
-                      <option value="deputy_manager">نائب المدير</option>
-                      <option value="center_manager">مدير مركز</option>
-                      <option value="secretary">السكرتير</option>
-                      <option value="supervisor">موجه</option>
-                      <option value="teacher">معلم</option>
-                      <option value="parent">ولي أمر</option>
-                      <option value="student">طالب</option>
-                      <option value="general_manager">المدير العام</option>
+                      ${allowedCreateRoles.map((r) => `<option value="${r.val}">${r.label}</option>`).join('')}
                     </select>
                   </div>
-                  <div class="form-group">
-                    <label class="form-label">المركز (اختياري)</label>
-                    <select id="nu-center" class="form-control"><option value="">الكل</option>${db.centers.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}</select>
+                  <div class="form-group" id="nu-sec-type-wrap" style="display:none;">
+                    <label class="form-label">نوع السكرتير</label>
+                    <select id="nu-sec-type" class="form-control">
+                      <option value="general_manager">سكرتير المدير العام</option>
+                      <option value="deputy_manager">سكرتير نائب المدير</option>
+                      <option value="center_manager">سكرتير مدير المركز</option>
+                    </select>
                   </div>
-                  <div class="form-group"><label id="nu-stuid-label" class="form-label">رقم مدير المركز</label><input type="text" id="nu-stuid" class="form-control" placeholder="مثال: CM-101" /></div>
+                  ${isGlobalUserAdmin ? `
+                  <div class="form-group" id="nu-center-wrap">
+                    <label class="form-label">المركز</label>
+                    <select id="nu-center" class="form-control"><option value="">الكل (إدارة عامة)</option>${db.centers.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}</select>
+                  </div>` : `<input type="hidden" id="nu-center" value="${escapeHtml(currentUser.centerId || '')}" />`}
+                  <div class="form-group"><label id="nu-stuid-label" class="form-label">الرقم التعريفي</label><input type="text" id="nu-stuid" class="form-control" placeholder="" /></div>
                   <div class="form-group"><label class="form-label">الصورة الشخصية (اختياري)</label><input type="file" id="nu-photo-file" class="form-control" accept="image/*" /></div>
                 </div>
                 <button type="submit" class="btn btn-primary">إنشاء الحساب</button>
               </form>
 
-              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                <div style="font-weight:700; color:var(--emerald);">قائمة المستخدمين مصنفة حسب الوظيفة (${db.users.length})</div>
-                <select id="usr-role-filter" class="form-control" style="max-width:220px;">
-                  <option value="">كل الوظائف والأدوار</option>
-                  ${Object.keys(ROLE_LABELS).map((rk) => `<option value="${rk}">${ROLE_LABELS[rk]}</option>`).join('')}
-                </select>
+              <div class="grid-4" style="margin-bottom:14px;">
+                <div class="stat-card"><div class="stat-value">${visibleUsers.length}</div><div class="stat-label">إجمالي الحسابات</div></div>
+                <div class="stat-card"><div class="stat-value">${mgrCount}</div><div class="stat-label">المدراء والنواب</div></div>
+                <div class="stat-card"><div class="stat-value">${tchCount}</div><div class="stat-label">حسابات المعلمين</div></div>
+                <div class="stat-card"><div class="stat-value">${psCount}</div><div class="stat-label">أولياء الأمور والطلاب</div></div>
               </div>
+
+              <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; padding:10px; background:#f5f9f6; border-radius:10px; border:1px solid #dce6df;">
+                <input type="search" id="usr-search" class="form-control" placeholder="بحث باسم المستخدم أو الاسم الكامل..." style="flex:1; min-width:190px;" />
+                <select id="usr-role-filter" class="form-control" style="max-width:200px;">
+                  <option value="">كل الوظائف والأدوار</option>
+                  ${Object.keys(ROLE_LABELS).filter((rk) => visibleUsers.some((u) => u.role === rk)).map((rk) => `<option value="${rk}">${ROLE_LABELS[rk]}</option>`).join('')}
+                </select>
+                ${isGlobalUserAdmin ? `
+                <select id="usr-center-filter" class="form-control" style="max-width:200px;">
+                  <option value="">كل المراكز</option>
+                  <option value="__global__">إدارة عامة (بدون مركز)</option>
+                  ${db.centers.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+                </select>` : ''}
+              </div>
+
               ${Object.keys(ROLE_LABELS).map((rk) => {
-                const roleUsers = sortArabicByName(db.users.filter((u) => u.role === rk), (u) => u.fullName);
+                const roleUsers = sortArabicByName(visibleUsers.filter((u) => u.role === rk), (u) => u.fullName);
                 if (!roleUsers.length) return '';
+                const pal = roleColors[rk] || roleColors.student;
                 return `
-                  <details class="usr-role-grp" data-role="${rk}" open style="margin-bottom:12px; border:1px solid #d9e2dc; border-radius:12px; overflow:hidden;">
-                    <summary style="background:#EEF6F1; color:var(--emerald); padding:10px 14px; font-weight:800; cursor:pointer; display:flex; justify-content:space-between; align-items:center;">
+                  <details class="usr-role-grp" data-role="${rk}" open style="margin-bottom:12px; border:1px solid ${pal.border}; border-radius:14px; overflow:hidden; background:#fff;">
+                    <summary style="background:${pal.bg}; color:${pal.text}; padding:11px 15px; font-weight:800; cursor:pointer; display:flex; justify-content:space-between; align-items:center;">
                       <span>${ROLE_LABELS[rk]}</span>
-                      <span class="badge badge-gold">${roleUsers.length}</span>
+                      <span class="badge" style="background:rgba(255,255,255,0.85); color:#1B2420;">${roleUsers.length}</span>
                     </summary>
-                    <div class="table-responsive">
-                      <table>
-                        <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>التواجد</th><th>الحالة</th><th>إجراءات المدير العام</th></tr></thead>
-                        <tbody>
-                          ${roleUsers.map((u) => {
-                            const susp = isUserSuspended(u);
-                            const statusText = !susp.suspended
-                              ? 'نشط'
-                              : (susp.type === 'temporary' ? 'موقوف حتى ' + escapeHtml(susp.until) : 'موقوف دائماً');
-                            return `
-                            <tr>
-                              <td><div style="display:flex; align-items:center; gap:8px;">${renderAvatarHtml(u.photoDataUrl, u.fullName, 30)}<div><strong>${escapeHtml(u.fullName)}</strong>${u.centerId ? `<br><small style="color:var(--text-muted);">${escapeHtml(getCenterName(u.centerId))}${u.circleName ? ' — ' + escapeHtml(u.circleName) : ''}</small>` : ''}${susp.suspended && susp.reason ? `<br><small style="color:#C0392B;">${escapeHtml(susp.reason)}</small>` : ''}</div></div></td>
-                              <td>${escapeHtml(u.username)}</td>
-                              <td>${formatPresenceBadge(u.id)}</td>
-                              <td><span class="badge ${!susp.suspended ? 'badge-success' : 'badge-danger'}">${statusText}</span></td>
-                              <td style="display:flex; gap:6px; flex-wrap:wrap;">
-                                <button type="button" class="btn btn-outline btn-sm btn-edit-user" data-uid="${u.id}">تعديل / نقل / صلاحيات</button>
-                                ${u.id !== currentUser.id ? (!susp.suspended
-                                  ? `<button type="button" class="btn btn-outline btn-sm btn-suspend-user" data-uid="${u.id}" style="border-color:#C0392B; color:#C0392B;">إيقاف</button>`
-                                  : `<button type="button" class="btn btn-primary btn-sm btn-reactivate-user" data-uid="${u.id}">إعادة تفعيل</button>`) : ''}
-                                ${u.id !== currentUser.id ? `<button type="button" class="btn btn-danger btn-sm btn-del-user" data-uid="${u.id}">حذف</button>` : ''}
-                              </td>
-                            </tr>`;
-                          }).join('')}
-                        </tbody>
-                      </table>
+                    <div style="padding:10px;">
+                      ${roleUsers.map((u) => {
+                        const susp = isUserSuspended(u);
+                        const statusText = !susp.suspended ? 'نشط' : (susp.type === 'temporary' ? 'موقوف حتى ' + escapeHtml(susp.until) : 'موقوف دائماً');
+                        const secSub = (u.role === 'secretary' && u.secretaryType) ? (secTypeLabels[u.secretaryType] || u.secretaryType) : '';
+                        return `
+                          <div class="usr-item-row" data-name="${escapeHtml(normAr((u.fullName || '') + ' ' + (u.username || '')))}" data-center="${escapeHtml(u.centerId || '__global__')}" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:10px; border-bottom:1px dashed #e2eae4;">
+                            <div style="display:flex; align-items:center; gap:10px; min-width:200px; flex:1;">
+                              ${renderAvatarHtml(u.photoDataUrl, u.fullName, 36)}
+                              <div>
+                                <div style="font-weight:800; color:var(--emerald);">${escapeHtml(u.fullName)}</div>
+                                <div style="font-size:0.82rem; color:var(--text-muted); display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:2px;">
+                                  <span>👤 <code>${escapeHtml(u.username)}</code></span>
+                                  ${secSub ? `<span class="badge badge-gold">${escapeHtml(secSub)}</span>` : ''}
+                                  ${u.centerId ? `<span>🏫 ${escapeHtml(getCenterName(u.centerId))}${u.circleName ? ' — ' + escapeHtml(u.circleName) : ''}</span>` : ''}
+                                  ${formatPresenceBadge(u.id)}
+                                  <span class="badge ${!susp.suspended ? 'badge-success' : 'badge-danger'}">${statusText}</span>
+                                </div>
+                              </div>
+                            </div>
+                            <div class="no-print" style="display:flex; gap:6px; flex-wrap:wrap;">
+                              <button type="button" class="btn btn-outline btn-sm btn-edit-user" data-uid="${u.id}">${isGM ? 'تعديل / نقل / صلاحيات' : 'تعديل'}</button>
+                              ${u.id !== currentUser.id ? (!susp.suspended
+                                ? `<button type="button" class="btn btn-outline btn-sm btn-suspend-user" data-uid="${u.id}" style="border-color:#C0392B; color:#C0392B;">إيقاف</button>`
+                                : `<button type="button" class="btn btn-primary btn-sm btn-reactivate-user" data-uid="${u.id}">إعادة تفعيل</button>`) : ''}
+                              ${u.id !== currentUser.id ? `<button type="button" class="btn btn-danger btn-sm btn-del-user" data-uid="${u.id}">حذف</button>` : ''}
+                            </div>
+                          </div>
+                        `;
+                      }).join('')}
                     </div>
                   </details>
                 `;
               }).join('')}
             </div>
             </div>
-          ` : ''}
+            `;
+          })() : ''}
         `;
 
         function applySettingsTabVisibility() {
@@ -14603,14 +14805,20 @@
             renderSettings(el);
           });
 
+        }
+
+        if (canManageUsersTab) {
           const nuRoleEl = document.getElementById('nu-role');
+          const nuSecTypeWrap = document.getElementById('nu-sec-type-wrap');
+          const nuSecTypeEl = document.getElementById('nu-sec-type');
           const nuCodeLbl = document.getElementById('nu-stuid-label');
           const nuCodeInp = document.getElementById('nu-stuid');
           function syncRoleCodeLabel() {
-            const r = nuRoleEl.value;
+            const r = nuRoleEl ? nuRoleEl.value : '';
             const meta = {
               center_manager: ['رقم مدير المركز', 'مثال: CM-101'],
               supervisor: ['رقم الموجه', 'مثال: SUP-101'],
+              secretary: ['الرقم الوظيفي للسكرتير', 'مثال: SEC-101'],
               teacher: ['رقم المعلم', 'مثال: TCH-101'],
               parent: ['رقم الطالب التابع لولي الأمر', 'مثال: TZ-1001'],
               student: ['رقم الطالب', 'مثال: TZ-1001'],
@@ -14619,21 +14827,36 @@
             const pair = meta[r] || ['الرقم التعريفي', ''];
             if (nuCodeLbl) nuCodeLbl.textContent = pair[0];
             if (nuCodeInp) nuCodeInp.placeholder = pair[1];
+            if (nuSecTypeWrap) nuSecTypeWrap.style.display = (r === 'secretary') ? '' : 'none';
           }
           if (nuRoleEl) {
             nuRoleEl.addEventListener('change', syncRoleCodeLabel);
             syncRoleCodeLabel();
           }
 
-          const usrRoleFilter = document.getElementById('usr-role-filter');
-          if (usrRoleFilter) {
-            usrRoleFilter.addEventListener('change', function () {
-              const rv = this.value;
-              el.querySelectorAll('.usr-role-grp').forEach((g) => {
-                g.style.display = (!rv || g.getAttribute('data-role') === rv) ? 'block' : 'none';
+          function filterUsersDirectory() {
+            const rv = (document.getElementById('usr-role-filter')?.value || '');
+            const cv = (document.getElementById('usr-center-filter')?.value || '');
+            const q = normAr(document.getElementById('usr-search')?.value || '');
+            el.querySelectorAll('.usr-role-grp').forEach((g) => {
+              const roleOk = !rv || g.getAttribute('data-role') === rv;
+              let visibleRows = 0;
+              g.querySelectorAll('.usr-item-row').forEach((row) => {
+                const cOk = !cv || row.getAttribute('data-center') === cv;
+                const qOk = !q || (row.getAttribute('data-name') || '').includes(q);
+                const showRow = roleOk && cOk && qOk;
+                row.style.display = showRow ? 'flex' : 'none';
+                if (showRow) visibleRows++;
               });
+              g.style.display = (roleOk && visibleRows > 0) ? 'block' : 'none';
             });
           }
+          ['usr-role-filter', 'usr-center-filter'].forEach((id) => {
+            const ctrl = document.getElementById(id);
+            if (ctrl) ctrl.addEventListener('change', filterUsersDirectory);
+          });
+          const usrSearchEl = document.getElementById('usr-search');
+          if (usrSearchEl) usrSearchEl.addEventListener('input', filterUsersDirectory);
           let newNuPhoto = '';
           const nuPhotoInp = document.getElementById('nu-photo-file');
           if (nuPhotoInp) {
@@ -14650,6 +14873,14 @@
             const role = document.getElementById('nu-role').value;
             const fullName = document.getElementById('nu-fullname').value.trim();
             const codeVal = document.getElementById('nu-stuid').value.trim();
+            if (!isGM && !isGlobalUserAdmin && !['teacher', 'parent', 'student'].includes(role)) {
+              return showToast('صلاحيتك تتيح إنشاء حسابات المعلمين والطلاب وأولياء الأمور فقط', true);
+            }
+            const secType = (role === 'secretary' && nuSecTypeEl) ? nuSecTypeEl.value : '';
+            const chosenCenter = (!isGlobalUserAdmin) ? (currentUser.centerId || '') : (document.getElementById('nu-center').value || '');
+            if (role === 'secretary' && secType === 'center_manager' && !chosenCenter) {
+              return showToast('يرجى تحديد المركز لسكرتير مدير المركز', true);
+            }
             const isStudentOrParent = (role === 'student' || role === 'parent');
             db.users.push({
               id: 'u_' + Date.now(),
@@ -14657,7 +14888,8 @@
               username,
               password: document.getElementById('nu-password').value,
               role,
-              centerId: document.getElementById('nu-center').value,
+              secretaryType: secType,
+              centerId: (role === 'secretary' && secType === 'general_manager') ? '' : chosenCenter,
               circleName: '',
               studentId: isStudentOrParent ? codeVal : '',
               staffCode: isStudentOrParent ? '' : codeVal,
@@ -14766,18 +14998,27 @@
                   <div class="form-group"><label class="form-label">اسم المستخدم</label><input type="text" id="mu-username" class="form-control" value="${escapeHtml(u.username)}" required /></div>
                   <div class="form-group"><label class="form-label">كلمة المرور</label><input type="text" id="mu-password" class="form-control" value="${escapeHtml(u.password)}" required /></div>
                   <div class="form-group">
-                    <label class="form-label">الوظيفة / الدور (نقل لوظيفة أخرى)</label>
+                    <label class="form-label">الوظيفة / الدور</label>
                     <select id="mu-role" class="form-control">
-                      ${Object.keys(ROLE_LABELS).map((rk) => `<option value="${rk}" ${u.role === rk ? 'selected' : ''}>${ROLE_LABELS[rk]}</option>`).join('')}
+                      ${(isGM ? Object.keys(ROLE_LABELS) : (isGlobalUserAdmin ? ['center_manager', 'supervisor', 'secretary', 'teacher', 'parent', 'student'] : ['teacher', 'parent', 'student'])).map((rk) => `<option value="${rk}" ${u.role === rk ? 'selected' : ''}>${ROLE_LABELS[rk]}</option>`).join('')}
                     </select>
                   </div>
+                  <div class="form-group" id="mu-sec-type-wrap" style="display:${u.role === 'secretary' ? '' : 'none'};">
+                    <label class="form-label">نوع السكرتير</label>
+                    <select id="mu-sec-type" class="form-control">
+                      <option value="general_manager" ${u.secretaryType === 'general_manager' ? 'selected' : ''}>سكرتير المدير العام</option>
+                      <option value="deputy_manager" ${u.secretaryType === 'deputy_manager' ? 'selected' : ''}>سكرتير نائب المدير</option>
+                      <option value="center_manager" ${u.secretaryType === 'center_manager' ? 'selected' : ''}>سكرتير مدير المركز</option>
+                    </select>
+                  </div>
+                  ${isGlobalUserAdmin ? `
                   <div class="form-group">
                     <label class="form-label">المركز (نقل لمركز آخر)</label>
                     <select id="mu-center" class="form-control">
                       <option value="">الكل / عام</option>
                       ${db.centers.map((c) => `<option value="${c.id}" ${u.centerId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
                     </select>
-                  </div>
+                  </div>` : `<input type="hidden" id="mu-center" value="${escapeHtml(currentUser.centerId || u.centerId || '')}" />`}
                   <div class="form-group">
                     <label class="form-label">الحلقة (اختياري)</label>
                     <select id="mu-circle" class="form-control"></select>
@@ -14839,6 +15080,11 @@
             document.getElementById('mu-perms-none').addEventListener('click', () => {
               document.querySelectorAll('.mu-perm-cb').forEach((cb) => { cb.checked = false; });
             });
+            const muRoleSel = document.getElementById('mu-role');
+            const muSecWrap = document.getElementById('mu-sec-type-wrap');
+            if (muRoleSel && muSecWrap) {
+              muRoleSel.addEventListener('change', () => { muSecWrap.style.display = muRoleSel.value === 'secretary' ? '' : 'none'; });
+            }
             document.getElementById('mu-perms-role').addEventListener('click', () => {
               const rp = defaultPermsForRole(document.getElementById('mu-role').value);
               document.querySelectorAll('.mu-perm-cb').forEach((cb) => { cb.checked = !!rp[cb.value]; });
@@ -14857,6 +15103,7 @@
               u.username = newUname;
               u.password = document.getElementById('mu-password').value;
               u.role = newRole;
+              u.secretaryType = newRole === 'secretary' ? (document.getElementById('mu-sec-type')?.value || 'general_manager') : '';
               u.centerId = muCenter.value;
               u.circleName = muCircle.value;
               if (newRole === 'student' || newRole === 'parent') {
@@ -14866,9 +15113,13 @@
               }
               u.photoDataUrl = document.getElementById('mu-photo-clear').checked ? '' : editedUserPhoto;
               u.active = document.getElementById('mu-active').checked;
-              const newPerms = {};
-              document.querySelectorAll('.mu-perm-cb').forEach((cb) => { newPerms[cb.value] = cb.checked; });
-              u.permissions = newPerms;
+              if (isGM) {
+                const newPerms = {};
+                document.querySelectorAll('.mu-perm-cb').forEach((cb) => { newPerms[cb.value] = cb.checked; });
+                u.permissions = newPerms;
+              } else if (!u.permissions) {
+                u.permissions = defaultPermsForRole(newRole);
+              }
               if (currentUser.id === u.id) {
                 currentUser = u;
                 document.getElementById('current-user-badge').innerHTML =
