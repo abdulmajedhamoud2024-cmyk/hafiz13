@@ -1048,7 +1048,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.93';
+      const APP_VERSION = '4.94';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2720,6 +2720,28 @@
             cd.teacherName = 'غير محدد';
           }
         });
+      }
+
+      function findOrCreateCircleInCenter(centerId, rawCircleName) {
+        const cleanName = String(rawCircleName || '').trim().replace(/\s+/g, ' ');
+        if (!centerId || !cleanName) return null;
+        const nName = normAr(cleanName);
+        if (!Array.isArray(db.circleDetails)) db.circleDetails = [];
+        let cir = db.circleDetails.find((cd) => cd.centerId === centerId && normAr(cd.name) === nName);
+        if (cir) return cir;
+        if (db.deletedCircles) delete db.deletedCircles[centerId + '::' + cleanName];
+        cir = {
+          id: 'cir_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+          centerId,
+          name: cleanName,
+          period: 'العصر',
+          capacity: 20,
+          teacherId: '',
+          teacherName: 'غير محدد',
+          notes: ''
+        };
+        db.circleDetails.push(cir);
+        return cir;
       }
 
       function getTeacherAssignedCircle(user) {
@@ -5599,7 +5621,12 @@
         const inp = document.getElementById(id);
         if (!pick || !inp) return;
         pick.addEventListener('change', function () {
-          if (this.value) {
+          if (this.value === '__CLEAR__') {
+            inp.value = '';
+            this.value = '';
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+            if (typeof onValChange === 'function') onValChange('');
+          } else if (this.value) {
             inp.value = this.value;
             inp.dispatchEvent(new Event('input', { bubbles: true }));
             if (typeof onValChange === 'function') onValChange(inp.value);
@@ -5733,8 +5760,8 @@
                     </select>
                   </div>` : `<input type="hidden" id="ct-tch-center" value="${escapeHtml(defaultCenterId)}" />`}
                   <div class="form-group">
-                    <label class="form-label">الحلقة القرآنية المسندة (اختياري)</label>
-                    <select id="ct-tch-circle" class="form-control"></select>
+                    <label class="form-label">الحلقة القرآنية المسندة (اختر من القائمة أو اكتب اسم الحلقة)</label>
+                    ${buildComboInputHtml({ id: 'ct-tch-circle', value: '', options: [], pickLabel: '— بدون حلقة محددة / اختر حلقة —', placeholder: 'اختر حلقة من القائمة أو اكتب اسم حلقة جديدة...' })}
                   </div>
                   <div class="grid-2">
                     <div class="form-group"><label class="form-label">اسم المعلم الكامل</label><input type="text" id="ct-tch-name" class="form-control" placeholder="الاسم الرباعي للمعلم" required /></div>
@@ -5837,16 +5864,17 @@
             avail.map((t) => `<option value="${t.id}">${escapeHtml(t.fullName)}${t.circleName ? ' (مسند لـ: ' + escapeHtml(t.circleName) + ')' : ''}</option>`).join('');
         }
 
-        // Populate circle dropdown in Add Teacher form
+        // Populate circle combo dropdown in Add Teacher form
         function refreshTeacherCircleDropdown() {
           const cSel = document.getElementById('ct-tch-center');
-          const cirSel = document.getElementById('ct-tch-circle');
-          if (!cSel || !cirSel) return;
+          const pickSel = document.getElementById('ct-tch-circle-pick');
+          if (!cSel || !pickSel) return;
           const cid = cSel.value;
           const cCircles = (db.circleDetails || []).filter((cd) => cd.centerId === cid);
-          cirSel.innerHTML = '<option value="">-- بدون حلقة محددة (معلم عام) --</option>' +
-            cCircles.map((cd) => `<option value="${cd.id}">${escapeHtml(cd.name)} (${escapeHtml(cd.period || 'العصر')})</option>`).join('');
+          pickSel.innerHTML = '<option value="__CLEAR__">-- بدون حلقة محددة (معلم عام) --</option>' +
+            cCircles.map((cd) => `<option value="${escapeHtml(cd.name)}">${escapeHtml(cd.name)} (${escapeHtml(cd.period || 'العصر')})</option>`).join('');
         }
+        wireComboInput('ct-tch-circle');
 
         if (document.getElementById('ct-cir-center')) {
           document.getElementById('ct-cir-center').addEventListener('change', refreshCircleTeacherDropdown);
@@ -5948,7 +5976,7 @@
             const fullName = (document.getElementById('ct-tch-name').value || '').trim().replace(/\s+/g, ' ');
             const phone = (document.getElementById('ct-tch-phone').value || '').trim();
             const idNumber = (document.getElementById('ct-tch-id-num')?.value || '').trim();
-            const circleId = (document.getElementById('ct-tch-circle').value || '').trim();
+            const circleInputName = (document.getElementById('ct-tch-circle').value || '').trim().replace(/\s+/g, ' ');
 
             if (!centerId || !fullName) return showToast('يرجى إدخال اسم المعلم الكامل');
 
@@ -5972,10 +6000,12 @@
             }
 
             const newTchId = 'tch_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+            let circleId = '';
             let circleName = '';
-            if (circleId) {
-              const cirObj = (db.circleDetails || []).find((cd) => cd.id === circleId && cd.centerId === centerId);
+            if (circleInputName) {
+              const cirObj = findOrCreateCircleInCenter(centerId, circleInputName);
               if (cirObj) {
+                circleId = cirObj.id;
                 circleName = cirObj.name;
                 cirObj.teacherId = newTchId;
                 cirObj.teacherName = fullName;
@@ -6314,6 +6344,16 @@
             openModal('تعديل بيانات المعلم: ' + t.fullName, `
               <form id="ct-modal-edit-tch">
                 <div class="grid-2">
+                  <div class="form-group"><label class="form-label">المركز القرآني</label>
+                    <select id="ct-et-center" class="form-control" ${allCenters.length <= 1 ? 'disabled' : ''}>
+                      ${allCenters.map((c) => `<option value="${c.id}" ${c.id === t.centerId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="form-group"><label class="form-label">الحلقة القرآنية (اختر أو اكتب)</label>
+                    ${buildComboInputHtml({ id: 'ct-et-circle', value: t.circleName || '', options: (db.circleDetails || []).filter((cd) => cd.centerId === t.centerId).map((cd) => cd.name), pickLabel: '— بدون حلقة محددة —', placeholder: 'اختر حلقة أو اكتب اسمها...' })}
+                  </div>
+                </div>
+                <div class="grid-2">
                   <div class="form-group"><label class="form-label">اسم المعلم الكامل</label><input type="text" id="ct-et-name" class="form-control" value="${escapeHtml(t.fullName)}" required /></div>
                   <div class="form-group"><label class="form-label">رقم الهاتف</label><input type="tel" id="ct-et-phone" class="form-control" value="${escapeHtml(t.phone || '')}" /></div>
                 </div>
@@ -6347,7 +6387,19 @@
                 <button type="submit" class="btn btn-primary" style="width:100%;">حفظ التعديلات</button>
               </form>
             `);
-            ['ct-et-qual', 'ct-et-spec', 'ct-et-idtype', 'ct-et-gov', 'ct-et-dir'].forEach((cid) => wireComboInput(cid));
+            ['ct-et-circle', 'ct-et-qual', 'ct-et-spec', 'ct-et-idtype', 'ct-et-gov', 'ct-et-dir'].forEach((cid) => wireComboInput(cid));
+            const etCenterSel = document.getElementById('ct-et-center');
+            const etCirPick = document.getElementById('ct-et-circle-pick');
+            function refreshEtCircles() {
+              if (!etCenterSel || !etCirPick) return;
+              const cid = etCenterSel.value;
+              const cCirs = (db.circleDetails || []).filter((cd) => cd.centerId === cid);
+              const curVal = (document.getElementById('ct-et-circle').value || '').trim();
+              etCirPick.innerHTML = '<option value="__CLEAR__">-- بدون حلقة محددة --</option>' +
+                cCirs.map((cd) => `<option value="${escapeHtml(cd.name)}" ${normAr(cd.name) === normAr(curVal) ? 'selected' : ''}>${escapeHtml(cd.name)}</option>`).join('');
+            }
+            if (etCenterSel) etCenterSel.addEventListener('change', refreshEtCircles);
+            refreshEtCircles();
             document.getElementById('ct-et-photo').addEventListener('change', async (ev) => {
               const f = ev.target.files[0];
               if (f) editPhoto = await compressImageFile(f, 260, 0.72);
@@ -6359,7 +6411,9 @@
               const newIdNum = (document.getElementById('ct-et-idnum').value || '').trim();
               if (!newName) return;
 
-              const dupName = db.teachers.find((x) => x.id !== t.id && x.centerId === t.centerId && normAr(x.fullName) === normAr(newName));
+              const newCenterId = etCenterSel ? etCenterSel.value : t.centerId;
+              const newCircleInput = (document.getElementById('ct-et-circle').value || '').trim().replace(/\s+/g, ' ');
+              const dupName = db.teachers.find((x) => x.id !== t.id && x.centerId === newCenterId && normAr(x.fullName) === normAr(newName));
               if (dupName) return showToast('يوجد معلم آخر بنفس الاسم في هذا المركز: ' + dupName.fullName);
               if (newPhone) {
                 const dupPh = db.teachers.find((x) => x.id !== t.id && (x.phone || '').trim() === newPhone);
@@ -6385,10 +6439,30 @@
               t.address = (document.getElementById('ct-et-addr').value || '').trim();
               t.photoDataUrl = editPhoto;
 
+              // Update circle assignment
+              (db.circleDetails || []).forEach((cd) => {
+                if (cd.teacherId === t.id) { cd.teacherId = ''; cd.teacherName = 'غير محدد'; }
+              });
+              t.centerId = newCenterId;
+              if (newCircleInput) {
+                const targetCir = findOrCreateCircleInCenter(newCenterId, newCircleInput);
+                t.circleId = targetCir ? targetCir.id : '';
+                t.circleName = targetCir ? targetCir.name : newCircleInput;
+                if (targetCir) {
+                  targetCir.teacherId = t.id;
+                  targetCir.teacherName = newName;
+                }
+              } else {
+                t.circleId = '';
+                t.circleName = '';
+              }
+
               // Sync linked user & circle
               (db.users || []).forEach((u) => {
-                if (u.teacherId === t.id || (u.role === 'teacher' && normAr(u.fullName) === normAr(oldName) && u.centerId === t.centerId)) {
+                if (u.teacherId === t.id || (u.role === 'teacher' && normAr(u.fullName) === normAr(oldName))) {
                   u.fullName = newName;
+                  u.centerId = newCenterId;
+                  u.circleName = t.circleName || '';
                   if (newPhone) u.phone = newPhone;
                   u.teacherId = t.id;
                 }
@@ -6416,19 +6490,22 @@
                   </select>
                 </div>
                 <div class="form-group">
-                  <label class="form-label">الحلقة القرآنية</label>
-                  <select id="ct-mt-circle" class="form-control"></select>
+                  <label class="form-label">الحلقة القرآنية (اختر من القائمة أو اكتب اسم حلقة جديدة)</label>
+                  ${buildComboInputHtml({ id: 'ct-mt-circle', value: t.circleName || '', options: (db.circleDetails || []).filter((cd) => cd.centerId === t.centerId).map((cd) => cd.name), pickLabel: '— بدون حلقة محددة / اختر حلقة —', placeholder: 'اختر حلقة أو اكتب اسم حلقة جديدة...' })}
                 </div>
                 <button type="submit" class="btn btn-primary" style="width:100%;">حفظ النقل والإسناد</button>
               </form>
             `);
+            wireComboInput('ct-mt-circle');
             const mCenterSel = document.getElementById('ct-mt-center');
-            const mCirSel = document.getElementById('ct-mt-circle');
+            const mCirPick = document.getElementById('ct-mt-circle-pick');
+            const mCirInp = document.getElementById('ct-mt-circle');
             function fillMoveCircles() {
               const cid = mCenterSel.value;
               const cCirs = (db.circleDetails || []).filter((cd) => cd.centerId === cid);
-              mCirSel.innerHTML = '<option value="">-- بدون حلقة محددة --</option>' +
-                cCirs.map((cd) => `<option value="${cd.id}" ${t.circleId === cd.id ? 'selected' : ''}>${escapeHtml(cd.name)}</option>`).join('');
+              const curVal = (mCirInp.value || '').trim();
+              mCirPick.innerHTML = '<option value="__CLEAR__">-- بدون حلقة محددة --</option>' +
+                cCirs.map((cd) => `<option value="${escapeHtml(cd.name)}" ${normAr(cd.name) === normAr(curVal) ? 'selected' : ''}>${escapeHtml(cd.name)}</option>`).join('');
             }
             mCenterSel.addEventListener('change', fillMoveCircles);
             fillMoveCircles();
@@ -6436,7 +6513,7 @@
             document.getElementById('ct-modal-move-tch').addEventListener('submit', function (ev) {
               ev.preventDefault();
               const newCid = mCenterSel.value;
-              const newCirId = mCirSel.value;
+              const newCirName = (mCirInp.value || '').trim().replace(/\s+/g, ' ');
               const dupInTarget = db.teachers.find((x) => x.id !== t.id && x.centerId === newCid && normAr(x.fullName) === normAr(t.fullName));
               if (dupInTarget) return showToast('يوجد معلم بنفس الاسم في المركز الهدف: ' + dupInTarget.fullName);
 
@@ -6446,15 +6523,16 @@
               });
 
               t.centerId = newCid;
-              t.circleId = newCirId || '';
-              if (newCirId) {
-                const targetCir = db.circleDetails.find((cd) => cd.id === newCirId);
-                t.circleName = targetCir ? targetCir.name : '';
+              if (newCirName) {
+                const targetCir = findOrCreateCircleInCenter(newCid, newCirName);
+                t.circleId = targetCir ? targetCir.id : '';
+                t.circleName = targetCir ? targetCir.name : newCirName;
                 if (targetCir) {
                   targetCir.teacherId = t.id;
                   targetCir.teacherName = t.fullName;
                 }
               } else {
+                t.circleId = '';
                 t.circleName = '';
               }
 
