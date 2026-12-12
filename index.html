@@ -1048,7 +1048,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.91';
+      const APP_VERSION = '4.92';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -5479,7 +5479,7 @@
         const data = map[formEl.id];
         if (!data || typeof data !== 'object') return;
         // First pass: restore selects that may control dependent fields
-        ['tc-center', 'tc-cir-mode', 'stu-center', 'ec-center', 'es-view-center', 'es-view-circle'].forEach((sid) => {
+        ['ct-cir-center', 'ct-tch-center', 'tc-center', 'tc-cir-mode', 'stu-center', 'ec-center', 'es-view-center', 'es-view-circle'].forEach((sid) => {
           const el = document.getElementById(sid);
           if (el && data[sid] !== undefined && data[sid] !== '') {
             el.value = data[sid];
@@ -5507,8 +5507,9 @@
           if (f.id && DRAFT_TRACKED_FORMS.includes(f.id)) {
             const inputs = f.querySelectorAll('input[type="text"], input[type="tel"], input[type="number"], textarea');
             for (const inp of inputs) {
-              if (inp.id === 'tc-tch-gov' && inp.value.trim() === 'تعز') continue;
-              if (inp.id === 'tc-cir-cap' && inp.value.trim() === '20') continue;
+              if ((inp.id === 'tc-tch-gov' || inp.id === 'ct-tch-gov') && inp.value.trim() === 'تعز') continue;
+              if ((inp.id === 'tc-cir-cap' || inp.id === 'ct-cir-cap') && inp.value.trim() === '20') continue;
+              if (inp.id === 'ct-tch-id-type' && inp.value.trim() === 'بطاقة شخصية') continue;
               if (inp.value && inp.value.trim() !== '') return true;
             }
           }
@@ -5563,6 +5564,11 @@
         vc.addEventListener('input', handler);
         vc.addEventListener('change', handler);
       })();
+      function wireFormDraftAutoSave(formElOrId, maybeForm) {
+        const f = (maybeForm && typeof maybeForm === 'object') ? maybeForm : (typeof formElOrId === 'string' ? document.getElementById(formElOrId) : formElOrId);
+        if (!f || f._draftAutoWired) return;
+        f._draftAutoWired = true;
+      }
 
       function buildComboInputHtml(opts) {
         const id = opts.id;
@@ -5845,10 +5851,7 @@
         // Draft protection
         ['ct-add-circle-form', 'ct-add-teacher-form'].forEach((fid) => {
           const f = document.getElementById(fid);
-          if (f) {
-            restoreFormDraft(fid, f);
-            wireFormDraftAutoSave(fid, f);
-          }
+          if (f) restoreFormDraft(f);
         });
 
         const clearTchBtn = document.getElementById('ct-clear-tch-btn');
@@ -5866,7 +5869,7 @@
         if (photoInp) {
           photoInp.addEventListener('change', async (e) => {
             const file = e.target.files[0];
-            newTchPhoto = file ? await compressImageToDataUrl(file, 260, 0.72) : '';
+            newTchPhoto = file ? await compressImageFile(file, 260, 0.72) : '';
           });
         }
 
@@ -6338,7 +6341,7 @@
             ['ct-et-qual', 'ct-et-spec', 'ct-et-idtype', 'ct-et-gov', 'ct-et-dir'].forEach((cid) => wireComboInput(cid));
             document.getElementById('ct-et-photo').addEventListener('change', async (ev) => {
               const f = ev.target.files[0];
-              if (f) editPhoto = await compressImageToDataUrl(f, 260, 0.72);
+              if (f) editPhoto = await compressImageFile(f, 260, 0.72);
             });
             document.getElementById('ct-modal-edit-tch').addEventListener('submit', function (ev) {
               ev.preventDefault();
@@ -9457,6 +9460,36 @@
           });
           return { headers, dataRows };
         }
+        function exportTableToCSV(filename, headers, rows) {
+          const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+          const lines = [headers.map(esc).join(',')].concat((rows || []).map((r) => r.map(esc).join(',')));
+          const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = filename + '.csv';
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+        }
+        function exportTableToExcel(filename, headers, rows) {
+          if (typeof XLSX !== 'undefined' && XLSX.utils) {
+            const ws = XLSX.utils.aoa_to_sheet([headers].concat(rows || []));
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'السجل');
+            XLSX.writeFile(wb, filename + '.xlsx');
+            return;
+          }
+          const ths = headers.map((h) => '<th>' + escapeHtml(String(h || '')) + '</th>').join('');
+          const trs = (rows || []).map((r) => '<tr>' + r.map((c) => '<td>' + escapeHtml(String(c == null ? '' : c)) + '</td>').join('') + '</tr>').join('');
+          const doc = '<html dir="rtl"><head><meta charset="utf-8"></head><body><table border="1"><thead><tr>' + ths + '</tr></thead><tbody>' + trs + '</tbody></table></body></html>';
+          const blob = new Blob(['\uFEFF' + doc], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = filename + '.xls';
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+        }
         document.getElementById('ma-xls-btn').addEventListener('click', () => {
           const { headers, dataRows } = getArchiveExportData();
           exportTableToExcel('سجل_الحفظ_والمراجعة_' + todayStr, headers, dataRows);
@@ -10387,6 +10420,7 @@
         return u ? (u.fullName + ' (' + (ROLE_LABELS[u.role] || u.role) + ')') : '';
       }
 
+      function compressImageToDataUrl(file, maxW, quality) { return compressImageFile(file, maxW || 300, quality || 0.75); }
       function compressImageFile(file, maxW, quality) {
         return new Promise((resolve, reject) => {
           const reader = new FileReader();
@@ -13922,6 +13956,20 @@
                 db.settings.whatsappWebhookUrl = hookVal;
                 db.settings.telegramBotToken = tgTokVal;
                 let testRes = null;
+                async function sendViaTelegramDirect(chatId, text, botToken) {
+                  try {
+                    const res = await fetch('https://api.telegram.org/bot' + encodeURIComponent(botToken) + '/sendMessage', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ chat_id: chatId, text: text })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok && data.ok) return { ok: true };
+                    return { ok: false, error: (data && data.description) || ('HTTP ' + res.status) };
+                  } catch (err) {
+                    return { ok: false, error: err && err.message ? err.message : 'Network error' };
+                  }
+                }
                 if (chVal === 'telegram' && tgTokVal) {
                   testRes = await sendViaTelegramDirect(targetVal.trim(), 'رسالة اختبار من تطبيق رفيق الحافظ V4 ✓', tgTokVal);
                   if (!testRes.ok && hookVal) {
