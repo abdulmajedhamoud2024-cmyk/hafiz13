@@ -1048,7 +1048,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.98';
+      const APP_VERSION = '4.99';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2604,6 +2604,9 @@
       function canEditAnyData() {
         return hasPerm('edit_any_data') || hasPerm('gm_only');
       }
+      function isGeneralManager() {
+        return !!(currentUser && currentUser.role === 'general_manager');
+      }
       function isGlobalScopeUser() {
         if (!currentUser) return false;
         if (currentUser.role === 'general_manager') return true;
@@ -3771,6 +3774,7 @@
         }));
       }
 
+      window.renderActiveView = renderActiveView;
       function renderActiveView() {
         const titles = {
           dashboard: 'لوحة التحكم المؤسسية',
@@ -3864,7 +3868,7 @@
           console.error('Render error in tab', activeTab, err);
           db = normalizeDB(db);
           logSecurityEvent('warning', 'استرداد خطأ عرض في القسم: ' + activeTab, err && err.message ? err.message : '');
-          el.innerHTML = `<div class="card"><p style="color:#C0392B; font-weight:700; margin-bottom:10px;">تعذر عرض هذا القسم: ${escapeHtml(err && err.message ? err.message : 'خطأ غير متوقع')}</p><button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('btn-sync-cloud') && renderActiveView()">إصلاح تلقائي وإعادة المحاولة</button></div>`;
+          el.innerHTML = `<div class="card"><p style="color:#C0392B; font-weight:700; margin-bottom:10px;">تعذر عرض هذا القسم: ${escapeHtml(err && err.message ? err.message : 'خطأ غير متوقع')}</p><button type="button" class="btn btn-primary btn-sm" onclick="window.renderActiveView && window.renderActiveView()">إصلاح تلقائي وإعادة المحاولة</button></div>`;
         }
       }
 
