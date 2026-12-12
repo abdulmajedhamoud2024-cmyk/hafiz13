@@ -1048,7 +1048,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.92';
+      const APP_VERSION = '4.93';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2899,9 +2899,18 @@
         setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, 3500);
       }
 
-      function openModal(html) {
+      function openModal(htmlOrTitle, maybeBody) {
         const root = document.getElementById('modal-root');
-        root.innerHTML = '<div class="modal-box">' + html + '</div>';
+        let contentHtml = htmlOrTitle || '';
+        if (maybeBody !== undefined) {
+          contentHtml =
+            '<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; padding-bottom:8px; border-bottom:1px solid #e4ece6;">' +
+              '<h3 style="color:var(--emerald); margin:0; font-size:1.05rem;">' + escapeHtml(String(htmlOrTitle || '')) + '</h3>' +
+              '<button type="button" onclick="closeModal()" class="btn btn-outline btn-sm" style="padding:4px 10px; line-height:1;">✕</button>' +
+            '</div>' +
+            String(maybeBody || '');
+        }
+        root.innerHTML = '<div class="modal-box">' + contentHtml + '</div>';
         root.classList.remove('hidden');
       }
 
