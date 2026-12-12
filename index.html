@@ -1048,7 +1048,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.94';
+      const APP_VERSION = '4.95';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2928,13 +2928,23 @@
           contentHtml =
             '<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; padding-bottom:8px; border-bottom:1px solid #e4ece6;">' +
               '<h3 style="color:var(--emerald); margin:0; font-size:1.05rem;">' + escapeHtml(String(htmlOrTitle || '')) + '</h3>' +
-              '<button type="button" onclick="closeModal()" class="btn btn-outline btn-sm" style="padding:4px 10px; line-height:1;">✕</button>' +
+              '<button type="button" id="modal-auto-close-btn" class="btn btn-outline btn-sm" aria-label="إغلاق" style="padding:5px 11px; line-height:1; font-weight:800;">✕</button>' +
             '</div>' +
             String(maybeBody || '');
         }
         root.innerHTML = '<div class="modal-box">' + contentHtml + '</div>';
         root.classList.remove('hidden');
+        const autoCloseBtn = document.getElementById('modal-auto-close-btn');
+        if (autoCloseBtn) autoCloseBtn.addEventListener('click', closeModal);
+        if (!root._backdropWired) {
+          root._backdropWired = true;
+          root.addEventListener('click', function (ev) {
+            if (ev.target === root) closeModal();
+          });
+        }
       }
+      window.openModal = openModal;
+      window.closeModal = closeModal;
 
       function closeModal() {
         const root = document.getElementById('modal-root');
@@ -5353,29 +5363,34 @@
 
           <div class="card">
             <div class="card-header"><div class="card-title">قائمة المراكز القرآنية (${db.centers.length})</div></div>
-            <div class="table-responsive">
-              <table>
-                <thead><tr><th>اسم المركز</th><th>عدد الحلقات</th><th>عدد الطلاب</th><th>الحلقات</th><th class="no-print">إجراءات</th></tr></thead>
-                <tbody>
-                  ${db.centers.length ? db.centers.map((c) => {
-                    const stuCount = db.students.filter((s) => s.centerId === c.id).length;
-                    return `
-                      <tr>
-                        <td><strong>${escapeHtml(c.name)}</strong></td>
-                        <td><span class="badge badge-gold">${c.circles.length} حلقات</span></td>
-                        <td><span class="badge badge-emerald">${stuCount} طالب</span></td>
-                        <td>${c.circles.map((cir) => escapeHtml(cir)).join('، ') || '-'}</td>
-                        <td class="no-print" style="display:flex; gap:6px; flex-wrap:wrap;">
-                          <button type="button" class="btn btn-gold btn-sm btn-copy-ctr-reg" data-cid="${c.id}">نسخ رابط التسجيل</button>
-                          <button type="button" class="btn btn-outline btn-sm btn-edit-ctr" data-cid="${c.id}">تعديل</button>
-                          <button type="button" class="btn btn-danger btn-sm btn-del-ctr" data-cid="${c.id}">حذف</button>
-                        </td>
-                      </tr>
-                    `;
-                  }).join('') : '<tr><td colspan="5" style="text-align:center;">لا توجد مراكز مسجلة</td></tr>'}
-                </tbody>
-              </table>
-            </div>
+            ${db.centers.length ? db.centers.map((c) => {
+              const activeCircles = getActiveCirclesForCenter(c.id);
+              const stuCount = db.students.filter((s) => s.centerId === c.id).length;
+              return `
+                <div style="border:1px solid #d9e2dc; border-radius:14px; padding:14px; margin-bottom:12px; background:#fcfdfb;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <div style="font-weight:900; color:var(--emerald); font-size:1.05rem;">${escapeHtml(c.name)}</div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <span class="badge badge-gold">${activeCircles.length} حلقة</span>
+                      <span class="badge badge-success">${stuCount} طالب</span>
+                    </div>
+                  </div>
+                  <div style="background:#f5f9f6; border:1px solid #e1ebe4; border-radius:10px; padding:10px 12px; margin-bottom:10px;">
+                    <div style="font-size:0.82rem; font-weight:800; color:var(--text-muted); margin-bottom:7px;">الحلقات القرآنية المسجلة:</div>
+                    ${activeCircles.length ? `
+                      <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                        ${activeCircles.map((cir) => `<span style="background:#fff; border:1px solid #c9d8ce; color:var(--emerald); padding:4px 11px; border-radius:999px; font-size:0.84rem; font-weight:700;">${escapeHtml(cir)}</span>`).join('')}
+                      </div>
+                    ` : '<span style="color:var(--text-muted); font-size:0.86rem;">لا توجد حلقات مسجلة بعد</span>'}
+                  </div>
+                  <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-gold btn-sm btn-copy-ctr-reg" data-cid="${c.id}">نسخ رابط التسجيل</button>
+                    <button type="button" class="btn btn-outline btn-sm btn-edit-ctr" data-cid="${c.id}">تعديل</button>
+                    <button type="button" class="btn btn-danger btn-sm btn-del-ctr" data-cid="${c.id}">حذف</button>
+                  </div>
+                </div>
+              `;
+            }).join('') : '<p style="text-align:center; color:var(--text-muted); padding:16px;">لا توجد مراكز مسجلة</p>'}
           </div>
         `;
 
