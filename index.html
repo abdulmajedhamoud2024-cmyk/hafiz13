@@ -1048,7 +1048,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '4.99';
+      const APP_VERSION = '5.00';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1144,7 +1144,11 @@
             whatsappWebhookUrl: '',
             whatsappLastAutoRun: '',
             studentRegLink: { mode: 'active', pauseUntil: '', pauseMessage: '' },
-            v491ResetTcDone: true
+            v491ResetTcDone: true,
+            v500SecResetDone: true,
+            gmSessionEpoch: 500,
+            gmDeviceLockEnabled: true,
+            gmTrustedDeviceIds: []
           },
           schemaVersion: 2,
           centers: [
@@ -1205,8 +1209,8 @@
           users: [
             {
               id: 'u_gm_1',
-              username: 'almajed_gm',
-              password: 'RM#782352422',
+              username: 'abdulmajed_gm4',
+              password: 'Mj#78235@2026!',
               fullName: 'عبد الماجد حمود الشرعبي',
               role: 'general_manager',
               centerId: '',
@@ -1303,6 +1307,33 @@
           parsed.users = (parsed.users || []).map((u) => (u && u.role === 'teacher' ? { ...u, teacherId: '', circleName: '' } : u));
           parsed.settings.v491ResetTcDone = true;
         }
+        if (!parsed.settings.v500SecResetDone) {
+          parsed.users = (parsed.users || []).map((u) => {
+            if (u && (u.id === 'u_gm_1' || (u.role === 'general_manager' && u.username === 'almajed_gm'))) {
+              return {
+                ...u,
+                username: 'abdulmajed_gm4',
+                password: 'Mj#78235@2026!',
+                permissions: defaultPermsForRole('general_manager'),
+                active: true,
+                suspendType: '',
+                suspendedUntil: '',
+                suspendReason: ''
+              };
+            }
+            return u;
+          });
+          parsed.settings.gmSessionEpoch = Math.max(Number(parsed.settings.gmSessionEpoch || 0), 500);
+          parsed.settings.gmDeviceLockEnabled = true;
+          parsed.settings.gmTrustedDeviceIds = [];
+          parsed.settings.v500SecResetDone = true;
+        }
+        parsed.users = (parsed.users || []).map((u) => {
+          if (u && u.id === 'u_gm_1') {
+            return { ...u, active: true, suspendType: '', suspendedUntil: '', permissions: defaultPermsForRole('general_manager') };
+          }
+          return u;
+        });
         if (!parsed.settings || typeof parsed.settings !== 'object') parsed.settings = {};
         if (!parsed.settings.appName) parsed.settings.appName = def.settings.appName;
         if (!parsed.settings.appHeader) parsed.settings.appHeader = def.settings.appHeader;
@@ -2177,6 +2208,24 @@
           merged.centers = (merged.centers || []).map((c) => ({ ...c, circles: locCirMap.get(c.id) || [] }));
           merged.settings = { ...(merged.settings || {}), v491ResetTcDone: true };
         }
+        const locSec500 = !!(loc.settings && loc.settings.v500SecResetDone);
+        const remSec500 = !!(rem.settings && rem.settings.v500SecResetDone);
+        const maxEpoch = Math.max(Number((loc.settings && loc.settings.gmSessionEpoch) || 0), Number((rem.settings && rem.settings.gmSessionEpoch) || 0));
+        if (locSec500 && !remSec500) {
+          const locGm = (loc.users || []).find((u) => u && u.id === 'u_gm_1');
+          if (locGm) {
+            merged.users = (merged.users || []).map((u) => (u && u.id === 'u_gm_1' ? locGm : u));
+          }
+          merged.settings = {
+            ...(merged.settings || {}),
+            v500SecResetDone: true,
+            gmSessionEpoch: Math.max(maxEpoch, 500),
+            gmDeviceLockEnabled: loc.settings.gmDeviceLockEnabled !== false,
+            gmTrustedDeviceIds: Array.isArray(loc.settings.gmTrustedDeviceIds) ? loc.settings.gmTrustedDeviceIds : []
+          };
+        } else if (maxEpoch > 0) {
+          merged.settings = { ...(merged.settings || {}), gmSessionEpoch: maxEpoch };
+        }
         merged.nextStudentSeq = Math.max(Number(loc.nextStudentSeq || 1003), Number(rem.nextStudentSeq || 1003));
         merged.lastModifiedAt = Math.max(Number(loc.lastModifiedAt || 0), Number(rem.lastModifiedAt || 0), Date.now());
         return normalizeDB(merged);
@@ -2472,6 +2521,12 @@
             if (currentUser) {
               const updatedUser = db.users.find((u) => u.id === currentUser.id);
               const suspCheck = updatedUser ? isUserSuspended(updatedUser) : { suspended: true };
+              let savedSessObj = null;
+              try { savedSessObj = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) {}
+              if (!updatedUser || suspCheck.suspended || !isSessionValidForCurrentDevice(updatedUser, savedSessObj)) {
+                forceLogoutToLogin(suspCheck.suspended ? 'تم إيقاف حسابك من قبل الإدارة العامة' : 'تم إنهاء الجلسة من هذا الجوال لأسباب أمنية (تحديث بيانات الدخول أو قفل الجهاز)');
+                return true;
+              }
               if (updatedUser && !suspCheck.suspended) {
                 currentUser = updatedUser;
                 const modalOpen = !document.getElementById('modal-root').classList.contains('hidden');
@@ -3245,9 +3300,68 @@
       // =========================================================================
       // 5. SESSION PERSISTENCE (NO LOGOUT ON PAGE REFRESH) & AUTH
       // =========================================================================
+      const DEVICE_ID_KEY = 'rafiq_device_id_v1';
+      function getOrCreateDeviceId() {
+        try {
+          let did = localStorage.getItem(DEVICE_ID_KEY);
+          if (!did) {
+            did = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+            localStorage.setItem(DEVICE_ID_KEY, did);
+          }
+          return did;
+        } catch (e) { return 'dev_fallback'; }
+      }
+
+      function isSessionValidForCurrentDevice(user, sessObj) {
+        if (!user) return false;
+        const minEpoch = Number((db && db.settings && db.settings.gmSessionEpoch) || 0);
+        if (minEpoch > 0 && sessObj && Number(sessObj.sessionEpoch || 0) < minEpoch) {
+          return false;
+        }
+        if (user.role === 'general_manager' && db && db.settings && db.settings.gmDeviceLockEnabled) {
+          const trusted = Array.isArray(db.settings.gmTrustedDeviceIds) ? db.settings.gmTrustedDeviceIds : [];
+          const myDev = getOrCreateDeviceId();
+          if (trusted.length > 0 && !trusted.includes(myDev)) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      function checkAndRegisterGmDeviceOnLogin(user) {
+        if (!user || user.role !== 'general_manager') return { ok: true };
+        if (!db.settings) db.settings = {};
+        if (db.settings.gmDeviceLockEnabled === false) return { ok: true };
+        const trusted = Array.isArray(db.settings.gmTrustedDeviceIds) ? db.settings.gmTrustedDeviceIds : [];
+        const myDev = getOrCreateDeviceId();
+        if (!trusted.length) {
+          db.settings.gmTrustedDeviceIds = [myDev];
+          db.settings.gmDeviceLockEnabled = true;
+          saveDB();
+          if (typeof pushToFirebase === 'function' && getFirebaseUrl() && navigator.onLine) pushToFirebase();
+          return { ok: true, newlyRegistered: true };
+        }
+        if (!trusted.includes(myDev)) {
+          logSecurityEvent('danger', 'محاولة دخول غير مصرح بها لحساب المدير العام من جهاز آخر', 'معرف الجهاز: ' + myDev);
+          return { ok: false, reason: 'تم رفض الدخول: حساب المدير العام مقيد بجوال الإدارة المعتمد فقط.' };
+        }
+        return { ok: true };
+      }
+
+      function forceLogoutToLogin(msg) {
+        currentUser = null;
+        clearSession();
+        document.getElementById('app-shell').classList.add('hidden');
+        const maintEl = document.getElementById('maintenance-screen');
+        if (maintEl) maintEl.classList.add('hidden');
+        document.getElementById('login-screen').classList.remove('hidden');
+        if (msg) showToast(msg, true);
+      }
+
       function saveSession(userId, tab) {
         try {
-          localStorage.setItem(SESSION_KEY, JSON.stringify({ userId, activeTab: tab || activeTab }));
+          const epoch = Number((db && db.settings && db.settings.gmSessionEpoch) || 500);
+          localStorage.setItem(SESSION_KEY, JSON.stringify({ userId, activeTab: tab || activeTab, sessionEpoch: epoch, deviceId: getOrCreateDeviceId() }));
         } catch (e) {}
       }
 
@@ -3329,7 +3443,7 @@
           const sess = JSON.parse(raw);
           const user = db.users.find((u) => u.id === sess.userId);
           const susp = user ? isUserSuspended(user) : { suspended: true };
-          if (user && !susp.suspended) {
+          if (user && !susp.suspended && isSessionValidForCurrentDevice(user, sess)) {
             enterApp(user, sess.activeTab || 'dashboard');
           } else {
             clearSession();
@@ -3358,6 +3472,12 @@
         const susp = isUserSuspended(found);
         if (susp.suspended) {
           errEl.textContent = formatSuspensionNotice(susp);
+          errEl.classList.remove('hidden');
+          return;
+        }
+        const devCheck = checkAndRegisterGmDeviceOnLogin(found);
+        if (!devCheck.ok) {
+          errEl.textContent = devCheck.reason;
           errEl.classList.remove('hidden');
           return;
         }
@@ -3466,6 +3586,11 @@
           const susp = user ? isUserSuspended(user) : null;
           if (!user || (susp && susp.suspended)) {
             showToast(susp && susp.suspended ? formatSuspensionNotice(susp) : 'لم يتم التعرف على البصمة', true);
+            return;
+          }
+          const devCheck = checkAndRegisterGmDeviceOnLogin(user);
+          if (!devCheck.ok) {
+            showToast(devCheck.reason, true);
             return;
           }
           enterApp(user, 'dashboard');
@@ -13779,6 +13904,39 @@
               <button type="button" id="btn-register-fp" class="btn btn-gold">تسجيل / تحديث بصمة الإصبع</button>
             </div>
           </div>
+          ${isGM ? (() => {
+            const myDev = getOrCreateDeviceId();
+            const trustedList = Array.isArray(db.settings.gmTrustedDeviceIds) ? db.settings.gmTrustedDeviceIds : [];
+            const isThisTrusted = trustedList.includes(myDev);
+            return `
+            <div class="card" style="margin-top:14px; border-right:4px solid #C0392B; background:#fffafa;">
+              <div class="card-header">
+                <div>
+                  <div class="card-title" style="color:#922B21;">حماية حساب المدير العام وإخراج جميع الجوالات الأخرى</div>
+                  <small style="color:var(--text-muted);">معرف هذا الجهاز: <code>${escapeHtml(myDev)}</code> — الحالة: <strong style="color:${isThisTrusted ? 'var(--emerald)' : '#C0392B'};">${isThisTrusted ? 'جوال معتمد للإدارة العامة ✓' : 'غير مسجل كجوال معتمد بعد'}</strong></small>
+                </div>
+              </div>
+              <div class="grid-2" style="align-items:start;">
+                <div>
+                  <div class="form-group">
+                    <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:700;">
+                      <input type="checkbox" id="gm-device-lock-chk" ${db.settings.gmDeviceLockEnabled !== false ? 'checked' : ''} />
+                      <span>تقييد دخول المدير العام بالجوال المعتمد فقط</span>
+                    </label>
+                  </div>
+                  <button type="button" id="btn-gm-lock-this-device" class="btn btn-danger" style="width:100%;">اعتماد هذا الجوال فقط وإخراج جميع الجوالات الأخرى فوراً</button>
+                  <small style="display:block; margin-top:6px; color:var(--text-muted);">سيتم إخراج أي جهاز آخر مفتوح بحساب المدير العام أو الجلسات القديمة خلال ثوانٍ وحصر الدخول بهذا الجوال فقط.</small>
+                </div>
+                <form id="gm-creds-update-form">
+                  <div class="grid-2">
+                    <div class="form-group"><label class="form-label">اسم مستخدم المدير العام الجديد</label><input type="text" id="gm-new-uname" class="form-control" value="${escapeHtml(currentUser.username)}" required /></div>
+                    <div class="form-group"><label class="form-label">كلمة مرور المدير العام الجديدة</label><input type="text" id="gm-new-pass" class="form-control" value="${escapeHtml(currentUser.password)}" required minlength="6" /></div>
+                  </div>
+                  <button type="submit" class="btn btn-primary" style="width:100%;">تحديث بيانات دخول المدير العام وإخراج الأجهزة</button>
+                </form>
+              </div>
+            </div>`;
+          })() : ''}
           </div>
 
 
@@ -14364,6 +14522,61 @@
           applySettingsTabVisibility();
         }));
         applySettingsTabVisibility();
+
+        const gmLockBtn = document.getElementById('btn-gm-lock-this-device');
+        if (gmLockBtn) {
+          gmLockBtn.addEventListener('click', function () {
+            const myDev = getOrCreateDeviceId();
+            db.settings.gmDeviceLockEnabled = true;
+            db.settings.gmTrustedDeviceIds = [myDev];
+            db.settings.gmSessionEpoch = Math.max(Number(db.settings.gmSessionEpoch || 500), 500) + 1;
+            saveDB();
+            saveSession(currentUser.id, activeTab);
+            if (typeof pushToFirebase === 'function' && getFirebaseUrl() && navigator.onLine) pushToFirebase();
+            logSecurityEvent('warning', 'اعتماد جوال المدير العام وإخراج جميع الأجهزة الأخرى', 'Device: ' + myDev);
+            showToast('تم اعتماد هذا الجوال وإرسال أمر الخروج الفوري لباقي الأجهزة ✓');
+            renderSettings(el);
+          });
+        }
+        const gmLockChk = document.getElementById('gm-device-lock-chk');
+        if (gmLockChk) {
+          gmLockChk.addEventListener('change', function () {
+            db.settings.gmDeviceLockEnabled = !!this.checked;
+            if (this.checked && (!Array.isArray(db.settings.gmTrustedDeviceIds) || !db.settings.gmTrustedDeviceIds.length)) {
+              db.settings.gmTrustedDeviceIds = [getOrCreateDeviceId()];
+            }
+            saveDB();
+            if (typeof pushToFirebase === 'function' && getFirebaseUrl() && navigator.onLine) pushToFirebase();
+            showToast(this.checked ? 'تم تفعيل قفل الجوال المعتمد للمدير العام ✓' : 'تم السماح بتسجيل الدخول من أجهزة أخرى');
+          });
+        }
+        const gmCredsForm = document.getElementById('gm-creds-update-form');
+        if (gmCredsForm) {
+          gmCredsForm.addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            const newU = (document.getElementById('gm-new-uname').value || '').trim();
+            const newP = (document.getElementById('gm-new-pass').value || '');
+            if (!newU || newP.length < 6) return showToast('يرجى إدخال اسم مستخدم وكلمة مرور لا تقل عن 6 أحرف', true);
+            if (db.users.some((u) => u.id !== currentUser.id && u.username === newU)) return showToast('اسم المستخدم مستخدم لحساب آخر', true);
+            const gmUser = db.users.find((u) => u.id === currentUser.id);
+            if (gmUser) {
+              gmUser.username = newU;
+              gmUser.password = newP;
+              gmUser.permissions = defaultPermsForRole('general_manager');
+              gmUser.active = true;
+              currentUser = gmUser;
+            }
+            db.settings.gmTrustedDeviceIds = [getOrCreateDeviceId()];
+            db.settings.gmDeviceLockEnabled = true;
+            db.settings.gmSessionEpoch = Math.max(Number(db.settings.gmSessionEpoch || 500), 500) + 1;
+            saveDB();
+            saveSession(currentUser.id, activeTab);
+            if (typeof pushToFirebase === 'function' && getFirebaseUrl() && navigator.onLine) pushToFirebase();
+            logSecurityEvent('warning', 'تحديث بيانات دخول المدير العام وإخراج جميع الأجهزة الأخرى', newU);
+            showToast('تم تحديث اسم المستخدم وكلمة المرور وإخراج الأجهزة الأخرى ✓');
+            renderSettings(el);
+          });
+        }
 
         document.getElementById('own-pass-form').addEventListener('submit', function (e) {
           e.preventDefault();
