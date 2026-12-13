@@ -1128,7 +1128,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.04';
+      const APP_VERSION = '5.05';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2602,13 +2602,13 @@
                 method: usePatch ? 'PATCH' : 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(usePatch ? patchObj : db)
-              }, 6000).then((r2) => {
+              }, 20000).then((r2) => {
                 if (!r2.ok && usePatch) {
                   return fetchWithTimeout(secUrl + '/rafiq_db.json', {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(db)
-                  }, 7000);
+                  }, 60000);
                 }
               }).catch(() => {});
             }
@@ -14867,17 +14867,37 @@
               saveDB();
               this.disabled = true;
               const oldTxt = this.textContent;
-              this.textContent = 'جاري النسخ...';
+              this.textContent = 'جاري فحص الاتصال...';
               try {
-                const res = await fetchWithTimeout(bUrl + '/rafiq_db.json', {
-                  method: 'PUT',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(db)
-                }, 12000);
-                if (res && res.ok) showToast('تم نسخ كامل قاعدة البيانات إلى القاعدة الاحتياطية بنجاح ✓');
-                else showToast('فشل النسخ؛ تأكد من رابط القاعدة الاحتياطية وقواعد الأمان (Rules)', true);
+                const ping = await fetchWithTimeout(bUrl + '/rafiq_db/lastModifiedAt.json', { cache: 'no-store' }, 15000);
+                if (!ping.ok) {
+                  const errMsg = ping.status === 401 || ping.status === 403
+                    ? 'تم رفض الوصول (' + ping.status + ') — افتح تبويب Rules في القاعدة الاحتياطية واجعل القراءة والكتابة true ثم اضغط Publish'
+                    : 'تعذر الوصول للقاعدة الاحتياطية (رمز ' + ping.status + ')';
+                  showToast(errMsg, true);
+                  return;
+                }
+                const keys = Object.keys(db || {}).filter((k) => db[k] !== undefined);
+                for (let i = 0; i < keys.length; i++) {
+                  const k = keys[i];
+                  this.textContent = 'جاري النسخ (' + (i + 1) + '/' + keys.length + ')...';
+                  const kr = await fetchWithTimeout(bUrl + '/rafiq_db/' + encodeURIComponent(k) + '.json', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(db[k])
+                  }, 60000);
+                  if (!kr || !kr.ok) {
+                    const st = kr ? kr.status : 'network';
+                    showToast('فشل نسخ القسم (' + k + ') — رمز: ' + st, true);
+                    return;
+                  }
+                }
+                showToast('تم نسخ كامل قاعدة البيانات إلى القاعدة الاحتياطية بنجاح ✓');
               } catch (err) {
-                showToast('تعذر الاتصال بالقاعدة الاحتياطية', true);
+                const detail = (err && err.name === 'AbortError')
+                  ? 'انتهت مهلة الاتصال بسبب بطء الإنترنت، أعد المحاولة'
+                  : ('تعذر الاتصال بالقاعدة الاحتياطية: ' + ((err && err.message) ? err.message : 'تحقق من الشبكة'));
+                showToast(detail, true);
               } finally {
                 this.disabled = false;
                 this.textContent = oldTxt;
