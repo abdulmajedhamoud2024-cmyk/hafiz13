@@ -1144,12 +1144,14 @@
       // =========================================================================
       const DEFAULT_FIREBASE_URL = 'https://hafiz4-cb215-default-rtdb.firebaseio.com';
       const DEFAULT_BACKUP_FIREBASE_URL = 'https://hafiz4backup-default-rtdb.firebaseio.com';
+      const DEFAULT_CLOUDFLARE_D1_URL = 'https://small-lake-e138rafiq-d-api.abdulmajedhamoud2024.workers.dev';
 
       const STORAGE_KEY = 'rafiq_al_hafiz_v4_inst_db';
       const FIREBASE_URL_KEY = 'rafiq_al_hafiz_v4_fb_url';
       const FIREBASE_BACKUP_URL_KEY = 'rafiq_al_hafiz_v4_fb_backup_url';
       const FIREBASE_ACTIVE_SLOT_KEY = 'rafiq_al_hafiz_v4_fb_active_slot';
       const FIREBASE_DUAL_SYNC_KEY = 'rafiq_al_hafiz_v4_fb_dual_sync';
+      const CLOUDFLARE_D1_URL_KEY = 'rafiq_al_hafiz_v4_cf_d1_url';
       const SESSION_KEY = 'rafiq_al_hafiz_v4_session';
       const WEBAUTHN_KEY = 'rafiq_al_hafiz_v4_webauthn';
 
@@ -1177,11 +1179,24 @@
         }
       }
 
+      function getCloudflareD1Url() {
+        try {
+          const saved = localStorage.getItem(CLOUDFLARE_D1_URL_KEY);
+          const fromDb = (typeof db !== 'undefined' && db && db.settings && db.settings.firebaseConfig) ? db.settings.firebaseConfig.cloudflareUrl : '';
+          return normFbUrl(saved || fromDb || DEFAULT_CLOUDFLARE_D1_URL || '');
+        } catch (e) {
+          return normFbUrl(DEFAULT_CLOUDFLARE_D1_URL || '');
+        }
+      }
+
       function getActiveFirebaseSlot() {
         try {
           const s = localStorage.getItem(FIREBASE_ACTIVE_SLOT_KEY);
+          if (s === 'cloudflare' && getCloudflareD1Url()) return 'cloudflare';
           if (s === 'backup' && getBackupFirebaseUrl()) return 'backup';
+          if (s === 'primary') return 'primary';
           const fromDb = (typeof db !== 'undefined' && db && db.settings && db.settings.firebaseConfig) ? db.settings.firebaseConfig.activeSlot : '';
+          if (fromDb === 'cloudflare' && getCloudflareD1Url()) return 'cloudflare';
           if (fromDb === 'backup' && getBackupFirebaseUrl()) return 'backup';
           return 'primary';
         } catch (e) {
@@ -1203,40 +1218,49 @@
         }
       }
 
-      function syncFirebaseConfigToLocalAndDb(primaryUrl, backupUrl, activeSlot, dualSync) {
+      function syncFirebaseConfigToLocalAndDb(primaryUrl, backupUrl, activeSlot, dualSync, cloudflareUrl) {
         const p = normFbUrl(primaryUrl);
         const b = normFbUrl(backupUrl);
-        const slot = (activeSlot === 'backup' && b) ? 'backup' : 'primary';
-        const dual = !!dualSync && !!b && b !== p;
+        const cf = normFbUrl(cloudflareUrl !== undefined ? cloudflareUrl : getCloudflareD1Url());
+        const slot = (activeSlot === 'cloudflare' && cf) ? 'cloudflare' : ((activeSlot === 'backup' && b) ? 'backup' : 'primary');
+        const dual = !!dualSync && ((!!b && b !== p) || (!!cf && cf !== p));
         try {
           if (p) localStorage.setItem(FIREBASE_URL_KEY, p);
           else localStorage.removeItem(FIREBASE_URL_KEY);
           if (b) localStorage.setItem(FIREBASE_BACKUP_URL_KEY, b);
           else localStorage.removeItem(FIREBASE_BACKUP_URL_KEY);
+          if (cf) localStorage.setItem(CLOUDFLARE_D1_URL_KEY, cf);
+          else localStorage.removeItem(CLOUDFLARE_D1_URL_KEY);
           localStorage.setItem(FIREBASE_ACTIVE_SLOT_KEY, slot);
           localStorage.setItem(FIREBASE_DUAL_SYNC_KEY, dual ? '1' : '0');
         } catch (e) {}
         if (typeof db !== 'undefined' && db) {
           if (!db.settings) db.settings = {};
-          db.settings.firebaseConfig = { primaryUrl: p, backupUrl: b, activeSlot: slot, dualSync: dual };
+          db.settings.firebaseConfig = { primaryUrl: p, backupUrl: b, cloudflareUrl: cf, activeSlot: slot, dualSync: dual };
         }
       }
 
       function getFirebaseUrl() {
         const slot = getActiveFirebaseSlot();
+        const cf = getCloudflareD1Url();
         const backup = getBackupFirebaseUrl();
         const primary = getPrimaryFirebaseUrl();
+        if (slot === 'cloudflare' && cf) return cf;
         if (slot === 'backup' && backup) return backup;
         return primary;
       }
 
-      function getSecondaryFirebaseUrl() {
-        if (!isDualFirebaseSyncEnabled()) return '';
+      function getSecondaryFirebaseUrls() {
+        if (!isDualFirebaseSyncEnabled()) return [];
         const active = getFirebaseUrl();
-        const slot = getActiveFirebaseSlot();
-        const candidate = (slot === 'backup') ? getPrimaryFirebaseUrl() : getBackupFirebaseUrl();
-        if (!candidate || candidate === active) return '';
-        return candidate;
+        const list = [getPrimaryFirebaseUrl(), getBackupFirebaseUrl(), getCloudflareD1Url()]
+          .filter((u) => u && u !== active);
+        return Array.from(new Set(list));
+      }
+
+      function getSecondaryFirebaseUrl() {
+        const list = getSecondaryFirebaseUrls();
+        return list.length ? list[0] : '';
       }
 
       const ROLE_LABELS = {
@@ -1250,7 +1274,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.07';
+      const APP_VERSION = '5.08';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2734,8 +2758,8 @@
           if (res.ok) {
             _lastSyncedSnapshots = curSnap;
             setPendingOfflineSync(false);
-            const secUrl = getSecondaryFirebaseUrl();
-            if (secUrl) {
+            const secUrls = getSecondaryFirebaseUrls();
+            secUrls.forEach((secUrl) => {
               fetchWithTimeout(secUrl + '/rafiq_db.json', {
                 method: usePatch ? 'PATCH' : 'PUT',
                 headers: { 'Content-Type': 'application/json' },
@@ -2749,7 +2773,7 @@
                   }, 60000);
                 }
               }).catch(() => {});
-            }
+            });
             return true;
           }
           setPendingOfflineSync(true);
@@ -14520,14 +14544,16 @@
             <div class="settings-panel" data-stab="maintenance">
             <div class="card">
               <div class="card-header">
-                <div class="card-title">الربط السحابي المشترك والمزدوج (Firebase Realtime Database)</div>
+                <div class="card-title">الربط السحابي المشترك (Firebase + Cloudflare D1)</div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                  <span class="badge ${getActiveFirebaseSlot() === 'backup' ? 'badge-warning' : 'badge-success'}">النشطة الآن: ${getActiveFirebaseSlot() === 'backup' ? 'الاحتياطية 🟠' : 'الرئيسية 🟢'}</span>
-                  ${isDualFirebaseSyncEnabled() ? '<span class="badge badge-emerald">مزامنة مزدوجة فعّالة ⇄</span>' : ''}
+                  <span class="badge ${getActiveFirebaseSlot() === 'cloudflare' ? 'badge-emerald' : (getActiveFirebaseSlot() === 'backup' ? 'badge-warning' : 'badge-success')}">
+                    النشطة الآن: ${getActiveFirebaseSlot() === 'cloudflare' ? 'Cloudflare D1 ☁️' : (getActiveFirebaseSlot() === 'backup' ? 'Firebase الاحتياطية 🟠' : 'Firebase الرئيسية 🟢')}
+                  </span>
+                  ${isDualFirebaseSyncEnabled() ? '<span class="badge badge-emerald">مزامنة متعددة فعّالة ⇄</span>' : ''}
                 </div>
               </div>
               <p style="font-size:0.88rem; color:var(--text-muted); margin-bottom:10px;">
-                اربط قاعدة رئيسية وقاعدة احتياطية ثانية في Firebase، مع إمكانية التبديل بينهما بضغطة زر والمزامنة المزدوجة التلقائية للقاعدتين معاً.
+                يمكنك التبديل بين <strong>Cloudflare D1</strong> (سعة 5 GB مجاناً وبلا سقف للتحميل الشهري) وقواعد <strong>Firebase</strong>، مع المزامنة التلقائية بينها.
               </p>
               <form id="firebase-config-form">
                 <div class="grid-2">
@@ -14540,18 +14566,26 @@
                     <input type="url" id="set-fb-backup-url" class="form-control" placeholder="https://your-backup-default-rtdb.firebaseio.com" value="${escapeHtml(getBackupFirebaseUrl())}" />
                   </div>
                 </div>
+                <div class="form-group">
+                  <label class="form-label">3. رابط قاعدة Cloudflare D1 (موصى به للتوسع في المراكز الـ 6)</label>
+                  <input type="url" id="set-cf-d1-url" class="form-control" placeholder="https://your-worker.workers.dev" value="${escapeHtml(getCloudflareD1Url())}" />
+                </div>
                 <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:8px 0 12px; padding:8px 10px; background:#f8fbf9; border:1px solid var(--border); border-radius:10px;">
                   <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:700; font-size:0.88rem; color:var(--emerald);">
                     <input type="checkbox" id="set-fb-dual-sync" ${isDualFirebaseSyncEnabled() ? 'checked' : ''} />
-                    <span>تفعيل المزامنة المزدوجة (الكتابة للقاعدتين معاً تلقائياً عند كل حفظ)</span>
+                    <span>تفعيل المزامنة المتعددة (الكتابة لجميع القواعد المربوطة معاً عند كل حفظ)</span>
                   </label>
                 </div>
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
                   <button type="submit" class="btn btn-primary">حفظ ومزامنة السحابة</button>
                   <button type="button" id="btn-fb-push" class="btn btn-gold">رفع بياناتي للقاعدة النشطة</button>
-                  <button type="button" id="btn-fb-mirror-now" class="btn btn-outline">نسخ البيانات للاحتياطية الآن ☁️</button>
+                  <button type="button" id="btn-cf-migrate-now" class="btn btn-primary" style="background:#f38020; border-color:#f38020;">ترحيل / نسخ البيانات إلى Cloudflare D1 الآن 🚀</button>
+                  <button type="button" id="btn-switch-to-cf" class="btn btn-outline" style="border-color:#f38020; color:#c2590a; font-weight:800;">
+                    ${getActiveFirebaseSlot() === 'cloudflare' ? 'العودة إلى Firebase الرئيسية ⇄' : 'اعتماد Cloudflare D1 كقاعدة نشطة ⇄'}
+                  </button>
+                  <button type="button" id="btn-fb-mirror-now" class="btn btn-outline">نسخ للاحتياطية (Firebase) ☁️</button>
                   <button type="button" id="btn-fb-switch-slot" class="btn btn-outline" style="border-color:var(--emerald); color:var(--emerald); font-weight:800;">
-                    ${getActiveFirebaseSlot() === 'backup' ? 'التبديل إلى القاعدة الرئيسية ⇄' : 'التبديل إلى القاعدة الاحتياطية ⇄'}
+                    ${getActiveFirebaseSlot() === 'backup' ? 'التبديل إلى Firebase الرئيسية ⇄' : 'التبديل إلى Firebase الاحتياطية ⇄'}
                   </button>
                 </div>
               </form>
@@ -15223,12 +15257,13 @@
             e.preventDefault();
             const pUrl = normFbUrl(document.getElementById('set-fb-url').value);
             const bUrl = normFbUrl(document.getElementById('set-fb-backup-url')?.value || '');
+            const cfUrl = normFbUrl(document.getElementById('set-cf-d1-url')?.value || '');
             const dual = !!document.getElementById('set-fb-dual-sync')?.checked;
-            syncFirebaseConfigToLocalAndDb(pUrl, bUrl, getActiveFirebaseSlot(), dual);
+            syncFirebaseConfigToLocalAndDb(pUrl, bUrl, getActiveFirebaseSlot(), dual, cfUrl);
             saveDB();
             if (getFirebaseUrl()) {
               await pullFromFirebase(false);
-              showToast('تم حفظ إعدادات القاعدتين والمزامنة ✓');
+              showToast('تم حفظ إعدادات القواعد والمزامنة ✓');
             } else {
               showToast('تم إيقاف الربط السحابي');
             }
@@ -15238,13 +15273,74 @@
           document.getElementById('btn-fb-push').addEventListener('click', async function () {
             const pUrl = normFbUrl(document.getElementById('set-fb-url').value);
             const bUrl = normFbUrl(document.getElementById('set-fb-backup-url')?.value || '');
+            const cfUrl = normFbUrl(document.getElementById('set-cf-d1-url')?.value || '');
             const dual = !!document.getElementById('set-fb-dual-sync')?.checked;
-            if (!pUrl && !bUrl) return showToast('أدخل رابط Firebase أولاً', true);
-            syncFirebaseConfigToLocalAndDb(pUrl, bUrl, getActiveFirebaseSlot(), dual);
+            if (!pUrl && !bUrl && !cfUrl) return showToast('أدخل رابط السحابة أولاً', true);
+            syncFirebaseConfigToLocalAndDb(pUrl, bUrl, getActiveFirebaseSlot(), dual, cfUrl);
             const ok = await pushToFirebase(true);
             if (ok) showToast('تم رفع كافة البيانات إلى القاعدة النشطة بنجاح ✓');
-            else showToast('فشل الرفع؛ تأكد من رابط Firebase وقواعد الأمان (Rules)', true);
+            else showToast('فشل الرفع؛ تأكد من الرابط وقواعد الأمان', true);
           });
+
+          const cfMigrateBtn = document.getElementById('btn-cf-migrate-now');
+          if (cfMigrateBtn) {
+            cfMigrateBtn.addEventListener('click', async function () {
+              const pUrl = normFbUrl(document.getElementById('set-fb-url').value);
+              const bUrl = normFbUrl(document.getElementById('set-fb-backup-url')?.value || '');
+              const cfUrl = normFbUrl(document.getElementById('set-cf-d1-url')?.value || '');
+              const dual = !!document.getElementById('set-fb-dual-sync')?.checked;
+              if (!cfUrl) return showToast('أدخل رابط Cloudflare D1 Worker أولاً', true);
+              syncFirebaseConfigToLocalAndDb(pUrl, bUrl, getActiveFirebaseSlot(), dual, cfUrl);
+              saveDB();
+              this.disabled = true;
+              const oldTxt = this.textContent;
+              this.textContent = 'جاري فحص Cloudflare D1...';
+              try {
+                const ping = await fetchWithTimeout(cfUrl + '/', { cache: 'no-store' }, 15000);
+                if (!ping.ok) {
+                  showToast('تعذر الوصول إلى Cloudflare D1 (رمز ' + ping.status + ')', true);
+                  return;
+                }
+                const keys = Object.keys(db || {}).filter((k) => db[k] !== undefined);
+                for (let i = 0; i < keys.length; i++) {
+                  const k = keys[i];
+                  this.textContent = 'جاري الترحيل (' + (i + 1) + '/' + keys.length + ')...';
+                  const kr = await fetchWithTimeout(cfUrl + '/rafiq_db/' + encodeURIComponent(k) + '.json', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(db[k])
+                  }, 60000);
+                  if (!kr || !kr.ok) {
+                    showToast('فشل ترحيل القسم (' + k + ') — رمز: ' + (kr ? kr.status : 'network'), true);
+                    return;
+                  }
+                }
+                showToast('تم ترحيل كامل البيانات إلى Cloudflare D1 بنجاح ✓');
+              } catch (err) {
+                showToast('تعذر الاتصال بـ Cloudflare D1: ' + ((err && err.message) ? err.message : 'تحقق من الشبكة'), true);
+              } finally {
+                this.disabled = false;
+                this.textContent = oldTxt;
+              }
+            });
+          }
+
+          const switchToCfBtn = document.getElementById('btn-switch-to-cf');
+          if (switchToCfBtn) {
+            switchToCfBtn.addEventListener('click', async function () {
+              const pUrl = normFbUrl(document.getElementById('set-fb-url').value);
+              const bUrl = normFbUrl(document.getElementById('set-fb-backup-url')?.value || '');
+              const cfUrl = normFbUrl(document.getElementById('set-cf-d1-url')?.value || '');
+              const dual = !!document.getElementById('set-fb-dual-sync')?.checked;
+              const nextSlot = getActiveFirebaseSlot() === 'cloudflare' ? 'primary' : 'cloudflare';
+              if (nextSlot === 'cloudflare' && !cfUrl) return showToast('أدخل رابط Cloudflare D1 أولاً', true);
+              syncFirebaseConfigToLocalAndDb(pUrl, bUrl, nextSlot, dual, cfUrl);
+              saveDB();
+              showToast(nextSlot === 'cloudflare' ? 'تم اعتماد Cloudflare D1 كقاعدة نشطة ☁️ ✓' : 'تمت العودة إلى Firebase الرئيسية 🟢 ✓');
+              await pullFromFirebase(false);
+              renderSettings(el);
+            });
+          }
 
           const mirrorBtn = document.getElementById('btn-fb-mirror-now');
           if (mirrorBtn) {
