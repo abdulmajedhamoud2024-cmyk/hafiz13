@@ -603,6 +603,127 @@
     html.has-saved-session #login-screen { display: none !important; }
     .avatar-circle { border-radius: 50%; object-fit: cover; border: 2px solid var(--gold); vertical-align: middle; flex-shrink: 0; background: #F0F5F2; }
     .avatar-initials { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--emerald); color: #E8CC8C; font-weight: 800; border: 2px solid var(--gold); vertical-align: middle; flex-shrink: 0; }
+
+      /* Multi-Window Floating Layers & Taskbar (v5.07) */
+      .rafiq-float-win {
+        position: fixed;
+        background: #fff;
+        border: 1.5px solid var(--emerald);
+        border-radius: 14px;
+        box-shadow: 0 18px 45px rgba(10, 40, 28, 0.24);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        min-width: 300px;
+        min-height: 240px;
+        max-width: 98vw;
+        max-height: calc(100vh - 90px);
+        resize: both;
+      }
+      .rafiq-float-win.is-minimized {
+        display: none !important;
+      }
+      .rafiq-float-win.is-maximized {
+        left: 8px !important;
+        top: 62px !important;
+        width: calc(100vw - 16px) !important;
+        height: calc(100vh - 128px) !important;
+        resize: none;
+      }
+      .rafiq-float-hdr {
+        background: linear-gradient(135deg, #114b37, #1b6b4e);
+        color: #fff;
+        padding: 8px 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        cursor: move;
+        user-select: none;
+        touch-action: none;
+      }
+      .rafiq-float-title {
+        font-weight: 800;
+        font-size: 0.9rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .rafiq-float-actions {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+      }
+      .rafiq-win-btn {
+        border: none;
+        background: rgba(255, 255, 255, 0.16);
+        color: #fff;
+        width: 26px;
+        height: 26px;
+        border-radius: 7px;
+        font-weight: 800;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.85rem;
+      }
+      .rafiq-win-btn:hover { background: rgba(255, 255, 255, 0.28); }
+      .rafiq-win-btn.close-btn:hover { background: #dc2626; }
+      .rafiq-float-body {
+        flex: 1;
+        overflow: auto;
+        padding: 12px;
+        background: var(--bg, #f4f7f5);
+      }
+      #rafiq-window-taskbar {
+        position: fixed;
+        bottom: 66px;
+        left: 12px;
+        right: 12px;
+        z-index: 950;
+        background: rgba(17, 75, 55, 0.95);
+        backdrop-filter: blur(8px);
+        color: #fff;
+        border-radius: 12px;
+        padding: 6px 10px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        overflow-x: auto;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+      }
+      #rafiq-window-taskbar.hidden { display: none !important; }
+      .rafiq-tb-item {
+        border: 1px solid rgba(255,255,255,0.28);
+        background: rgba(255,255,255,0.12);
+        color: #fff;
+        border-radius: 8px;
+        padding: 5px 10px;
+        font-size: 0.8rem;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .rafiq-tb-item.active {
+        background: #d4af37;
+        color: #113a2b;
+        border-color: #f4d775;
+      }
+      .rafiq-tb-item.minimized {
+        opacity: 0.78;
+      }
+      @media (min-width: 901px) {
+        #rafiq-window-taskbar { bottom: 12px; right: 272px; }
+        .rafiq-float-win.is-maximized { height: calc(100vh - 80px) !important; }
+      }
+      @media print {
+        #rafiq-window-taskbar, .rafiq-float-win { display: none !important; }
+      }
   </style>
   <script>
     (function () {
@@ -698,6 +819,7 @@
           <h2 id="page-title" style="font-size: 1.15rem; color: var(--emerald); font-weight: 800;">لوحة التحكم</h2>
           <button type="button" id="btn-back-prev" class="btn btn-outline btn-sm hidden">← رجوع</button>
           <button type="button" id="btn-back-home" class="btn btn-outline btn-sm hidden">الرئيسية</button>
+          <button type="button" id="btn-popout-window" class="btn btn-gold btn-sm hidden" title="فتح هذه الواجهة في نافذة مستقلة قابلة للسحب والتصغير">نافذة مستقلة ❐</button>
         </div>
 
         <div class="topbar-left">
@@ -1128,7 +1250,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.05';
+      const APP_VERSION = '5.07';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1386,6 +1508,23 @@
           parsed.trash = (parsed.trash || []).filter((x) => x && x.itemType !== 'teacher' && x.itemType !== 'circle');
           parsed.users = (parsed.users || []).map((u) => (u && u.role === 'teacher' ? { ...u, teacherId: '', circleName: '' } : u));
           parsed.settings.v491ResetTcDone = true;
+        }
+        if (!parsed.settings.v506CleanBloatDone) {
+          const clearPhoto = (arr) => Array.isArray(arr) ? arr.map((item) => item && typeof item === 'object' ? { ...item, photoDataUrl: '', studentPhoto: '' } : item) : arr;
+          parsed.students = clearPhoto(parsed.students);
+          parsed.teachers = clearPhoto(parsed.teachers);
+          parsed.users = clearPhoto(parsed.users);
+          parsed.studentRegistrations = clearPhoto(parsed.studentRegistrations);
+          parsed.certificates = clearPhoto(parsed.certificates);
+          if (Array.isArray(parsed.auditLogs) && parsed.auditLogs.length > 50) parsed.auditLogs = parsed.auditLogs.slice(-50);
+          if (Array.isArray(parsed.notifications) && parsed.notifications.length > 30) parsed.notifications = parsed.notifications.slice(-30);
+          parsed.settings.v506CleanBloatDone = true;
+          try {
+            localStorage.removeItem('rafiq_presence_cache');
+            if (navigator.onLine) {
+              fetch(DEFAULT_FIREBASE_URL + '/rafiq_presence.json', { method: 'DELETE' }).catch(() => {});
+            }
+          } catch (e) {}
         }
         if (!parsed.settings.v500SecResetDone) {
           parsed.users = (parsed.users || []).map((u) => {
@@ -2068,7 +2207,7 @@
       }
 
       async function updateMyPresence(isOnline, useKeepalive) {
-        if (!currentUser) return;
+        return;
         const payload = {
           online: !!isOnline,
           lastSeen: Date.now(),
@@ -2099,8 +2238,7 @@
       }
 
       async function fetchPresenceMap() {
-        const baseUrl = getFirebaseUrl();
-        if (!baseUrl || !navigator.onLine) return;
+        return;
         try {
           const res = await fetchWithTimeout(baseUrl + '/rafiq_presence.json', { cache: 'no-store' }, 3500);
           if (!res.ok) return;
@@ -2845,6 +2983,47 @@
           .replace(/\s+/g, ' ')
           .trim()
           .toLowerCase();
+      }
+
+      function cleanupBloatedStorageData(force) {
+        if (!db || typeof db !== 'object') return 0;
+        if (!db.settings) db.settings = {};
+        if (!force && db.settings.v506CleanBloatDone) return 0;
+        let freedCount = 0;
+        const clearPhotoOnList = (arr) => {
+          if (!Array.isArray(arr)) return;
+          arr.forEach((item) => {
+            if (!item || typeof item !== 'object') return;
+            if (item.photoDataUrl) { item.photoDataUrl = ''; freedCount++; }
+            if (item.studentPhoto) { item.studentPhoto = ''; freedCount++; }
+          });
+        };
+        clearPhotoOnList(db.students);
+        clearPhotoOnList(db.teachers);
+        clearPhotoOnList(db.users);
+        clearPhotoOnList(db.studentRegistrations);
+        clearPhotoOnList(db.certificates);
+        if (Array.isArray(db.auditLogs) && db.auditLogs.length > 50) {
+          freedCount += (db.auditLogs.length - 50);
+          db.auditLogs = db.auditLogs.slice(-50);
+        }
+        if (Array.isArray(db.notifications) && db.notifications.length > 30) {
+          freedCount += (db.notifications.length - 30);
+          db.notifications = db.notifications.slice(-30);
+        }
+        db.settings.v506CleanBloatDone = true;
+        try { localStorage.removeItem(PRESENCE_KEY); } catch (e) {}
+        try {
+          const baseUrl = getFirebaseUrl();
+          if (baseUrl && navigator.onLine) {
+            fetchWithTimeout(baseUrl + '/rafiq_presence.json', { method: 'DELETE' }, 8000).catch(() => {});
+          }
+          const secUrl = typeof getSecondaryFirebaseUrl === 'function' ? getSecondaryFirebaseUrl() : '';
+          if (secUrl && navigator.onLine) {
+            fetchWithTimeout(secUrl + '/rafiq_presence.json', { method: 'DELETE' }, 8000).catch(() => {});
+          }
+        } catch (e) {}
+        return freedCount;
       }
 
       function syncCirclesAndTeachersIntegrity() {
@@ -4060,42 +4239,251 @@
         }));
       }
 
+      const VIEW_TITLES_MAP = {
+        dashboard: 'لوحة التحكم المؤسسية',
+        parent_portal: 'بوابة ولي الأمر لمتابعة الطالب',
+        tasks: 'قائمة المهام والمتابعة',
+        plans: 'إدارة الخطط (سنوية / نصفية / ربعية / شهرية / أسبوعية)',
+        competitions: 'المسابقات القرآنية (التسجيل • النتائج • الشهائد)',
+        ai_assistant: 'المساعد الذكي (Gemini AI)',
+        centers: 'إدارة المراكز القرآنية',
+        circles_teachers: 'إدارة المعلمين والحلقات القرآنية (الموحدة)',
+        teachers_circles: 'إدارة المعلمين والحلقات القرآنية (الموحدة)',
+        teachers: 'إدارة المعلمين والحلقات القرآنية (الموحدة)',
+        grades: 'الدرجات الشهرية والربعية',
+        trash: 'سلة المهملات والاستعادة',
+        circles: 'إدارة المعلمين والحلقات القرآنية (الموحدة)',
+        registration: 'شؤون التسجيل والقبول',
+        students: 'إدارة الطلاب',
+        daily_session: 'التسميع والحضور الموحد (الحفظ • المراجعة • السرد • الحضور)',
+        new_mem: 'تسجيل الحفظ الجديد (مستقل ومزمن)',
+        review_sard: 'المراجعة (مستقل ومزمن)',
+        tathbit_sard: 'التثبيت والسرد (خانة مستقلة ومزمنة)',
+        attendance: 'الحضور والغياب',
+        mem_archive: 'سجل الحفظ والمراجعة والتثبيت الشامل',
+        educational_circles: 'الحلقات التربوية (المعلمين • الطلاب • الدروس • الحضور)',
+        reports: 'التقارير الدورية (أسبوعية ← سنوية)',
+        supervision: 'إدارة الإشراف والتوجيه',
+        circulars: 'التعاميم والإعلانات المؤسسية',
+        suggestions: 'صندوق المقترحات والتطوير',
+        public_messages: 'الرسائل العامة',
+        private_messages: 'الرسائل الخاصة بين المستخدمين',
+        audit: 'سجل العمليات والرقابة (للمدير العام)',
+        updates: 'التطوير والتحديث وإدارة الإصدارات (للمدير العام)',
+        security: 'مركز الحماية والأمان وفحص النظام',
+        settings: 'الإعدادات والصلاحيات والحساب'
+      };
+
+      function isMultiWindowEnabled() {
+        return !!(db && db.settings && db.settings.multiWindowEnabled);
+      }
+
+      function renderTabIntoContainer(tabKey, el) {
+        if (!el) return;
+        db = normalizeDB(db);
+        if (tabKey === 'dashboard') renderDashboard(el);
+        else if (tabKey === 'parent_portal') renderParentPortal(el);
+        else if (tabKey === 'grades') renderGrades(el);
+        else if (tabKey === 'trash') renderTrash(el);
+        else if (tabKey === 'tasks') renderTasks(el);
+        else if (tabKey === 'plans') renderPlans(el);
+        else if (tabKey === 'competitions') renderCompetitions(el);
+        else if (tabKey === 'ai_assistant') renderAIAssistant(el);
+        else if (tabKey === 'centers') renderCenters(el);
+        else if (tabKey === 'circles_teachers' || tabKey === 'teachers_circles' || tabKey === 'teachers' || tabKey === 'circles') renderCirclesAndTeachers(el);
+        else if (tabKey === 'registration') renderRegistration(el);
+        else if (tabKey === 'students') renderStudents(el);
+        else if (tabKey === 'daily_session' || tabKey === 'new_mem' || tabKey === 'review_sard' || tabKey === 'tathbit_sard' || tabKey === 'attendance') renderDailySession(el);
+        else if (tabKey === 'mem_archive') renderMemArchive(el);
+        else if (tabKey === 'educational_circles') renderEducationalCircles(el);
+        else if (tabKey === 'reports') renderReports(el);
+        else if (tabKey === 'supervision') renderSupervision(el);
+        else if (tabKey === 'circulars') renderCirculars(el);
+        else if (tabKey === 'suggestions') renderSuggestions(el);
+        else if (tabKey === 'public_messages') renderPublicMessages(el);
+        else if (tabKey === 'private_messages') renderPrivateMessages(el);
+        else if (tabKey === 'audit') renderAuditLog(el);
+        else if (tabKey === 'updates') renderUpdates(el);
+        else if (tabKey === 'security') renderSecurityCenter(el);
+        else if (tabKey === 'settings') renderSettings(el);
+        ['gr-stu', 'nm-stu', 'rs-stu', 'ts-stu', 'att-stu', 'ds-stu'].forEach((sid) => attachCenterCircleStudentCascade(sid));
+        injectCustomFieldsSection(el, tabKey);
+        enhanceCardsIntoAccordions(el, tabKey);
+      }
+
+      const openFloatWindows = [];
+      let floatZCounter = 960;
+
+      function syncWindowTaskbar() {
+        const bar = document.getElementById('rafiq-window-taskbar');
+        const popBtn = document.getElementById('btn-popout-window');
+        if (popBtn) {
+          popBtn.classList.toggle('hidden', !isMultiWindowEnabled() || activeTab === 'dashboard');
+        }
+        if (!bar) return;
+        if (!isMultiWindowEnabled() || !openFloatWindows.length) {
+          bar.classList.add('hidden');
+          bar.innerHTML = '';
+          return;
+        }
+        bar.classList.remove('hidden');
+        const topWin = openFloatWindows
+          .filter((w) => !w.minimized)
+          .sort((a, b) => b.z - a.z)[0];
+        bar.innerHTML = openFloatWindows.map((w) => {
+          const isTop = topWin && topWin.id === w.id;
+          return `<button type="button" class="rafiq-tb-item ${isTop ? 'active' : ''} ${w.minimized ? 'minimized' : ''}" data-wid="${w.id}">
+            <span>${w.minimized ? '▢' : '●'}</span>
+            <span>${escapeHtml(w.title)}</span>
+          </button>`;
+        }).join('') + (openFloatWindows.length > 1
+          ? '<button type="button" id="rafiq-tb-min-all" class="rafiq-tb-item" style="margin-right:auto;">تصغير الكل —</button><button type="button" id="rafiq-tb-close-all" class="rafiq-tb-item" style="background:rgba(220,38,38,0.65);">إغلاق الكل ✕</button>'
+          : '');
+        bar.querySelectorAll('.rafiq-tb-item[data-wid]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const wid = btn.getAttribute('data-wid');
+            const winObj = openFloatWindows.find((x) => x.id === wid);
+            if (!winObj) return;
+            const currentTop = openFloatWindows.filter((x) => !x.minimized).sort((a, b) => b.z - a.z)[0];
+            if (!winObj.minimized && currentTop && currentTop.id === winObj.id) {
+              winObj.minimized = true;
+              winObj.el.classList.add('is-minimized');
+            } else {
+              winObj.minimized = false;
+              winObj.el.classList.remove('is-minimized');
+              winObj.z = ++floatZCounter;
+              winObj.el.style.zIndex = String(winObj.z);
+            }
+            syncWindowTaskbar();
+          });
+        });
+        const minAll = document.getElementById('rafiq-tb-min-all');
+        if (minAll) minAll.addEventListener('click', () => {
+          openFloatWindows.forEach((w) => { w.minimized = true; w.el.classList.add('is-minimized'); });
+          syncWindowTaskbar();
+        });
+        const closeAll = document.getElementById('rafiq-tb-close-all');
+        if (closeAll) closeAll.addEventListener('click', () => closeAllFloatingWindows());
+      }
+
+      function closeAllFloatingWindows() {
+        while (openFloatWindows.length) {
+          const w = openFloatWindows.pop();
+          if (w && w.el && w.el.parentNode) w.el.parentNode.removeChild(w.el);
+        }
+        syncWindowTaskbar();
+      }
+
+      function openFloatingWindow(tabKey) {
+        if (!isMultiWindowEnabled()) return showToast('ميزة النوافذ المتعددة معطلة من الإعدادات', true);
+        if (!tabKey || tabKey === 'dashboard') return;
+        const existing = openFloatWindows.find((w) => w.tabKey === tabKey);
+        if (existing) {
+          existing.minimized = false;
+          existing.el.classList.remove('is-minimized');
+          existing.z = ++floatZCounter;
+          existing.el.style.zIndex = String(existing.z);
+          syncWindowTaskbar();
+          return;
+        }
+        const layer = document.getElementById('rafiq-windows-layer');
+        if (!layer) return;
+        const winId = 'fw_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+        const title = VIEW_TITLES_MAP[tabKey] || tabKey;
+        const offset = (openFloatWindows.length % 5) * 20;
+        const isMobile = window.innerWidth <= 768;
+        const wEl = document.createElement('div');
+        wEl.className = 'rafiq-float-win';
+        wEl.id = winId;
+        wEl.style.zIndex = String(++floatZCounter);
+        if (isMobile) {
+          wEl.style.left = '8px';
+          wEl.style.top = (66 + (openFloatWindows.length % 3) * 14) + 'px';
+          wEl.style.width = 'calc(100vw - 16px)';
+          wEl.style.height = 'calc(100vh - 180px)';
+        } else {
+          wEl.style.left = (40 + offset) + 'px';
+          wEl.style.top = (76 + offset) + 'px';
+          wEl.style.width = Math.min(920, window.innerWidth - 100) + 'px';
+          wEl.style.height = Math.min(620, window.innerHeight - 140) + 'px';
+        }
+        wEl.innerHTML = `
+          <div class="rafiq-float-hdr">
+            <div class="rafiq-float-title">❐ ${escapeHtml(title)}</div>
+            <div class="rafiq-float-actions">
+              <button type="button" class="rafiq-win-btn btn-win-refresh" title="تحديث">↻</button>
+              <button type="button" class="rafiq-win-btn btn-win-min" title="تصغير">—</button>
+              <button type="button" class="rafiq-win-btn btn-win-max" title="تكبير / استعادة">□</button>
+              <button type="button" class="rafiq-win-btn close-btn btn-win-close" title="إغلاق">✕</button>
+            </div>
+          </div>
+          <div class="rafiq-float-body"></div>
+        `;
+        layer.appendChild(wEl);
+        const bodyEl = wEl.querySelector('.rafiq-float-body');
+        const winObj = { id: winId, tabKey, title, el: wEl, bodyEl, minimized: false, z: floatZCounter };
+        openFloatWindows.push(winObj);
+
+        const bringToFront = () => {
+          winObj.z = ++floatZCounter;
+          wEl.style.zIndex = String(winObj.z);
+          syncWindowTaskbar();
+        };
+        wEl.addEventListener('pointerdown', bringToFront);
+
+        // Dragging support (mouse & touch)
+        const hdr = wEl.querySelector('.rafiq-float-hdr');
+        let dragState = null;
+        hdr.addEventListener('pointerdown', (ev) => {
+          if (ev.target.closest('button') || wEl.classList.contains('is-maximized')) return;
+          bringToFront();
+          const rect = wEl.getBoundingClientRect();
+          dragState = { startX: ev.clientX, startY: ev.clientY, origLeft: rect.left, origTop: rect.top };
+          try { hdr.setPointerCapture(ev.pointerId); } catch (e) {}
+        });
+        hdr.addEventListener('pointermove', (ev) => {
+          if (!dragState) return;
+          const dx = ev.clientX - dragState.startX;
+          const dy = ev.clientY - dragState.startY;
+          const nl = Math.max(0, Math.min(window.innerWidth - 120, dragState.origLeft + dx));
+          const nt = Math.max(52, Math.min(window.innerHeight - 90, dragState.origTop + dy));
+          wEl.style.left = nl + 'px';
+          wEl.style.top = nt + 'px';
+        });
+        const stopDrag = () => { dragState = null; };
+        hdr.addEventListener('pointerup', stopDrag);
+        hdr.addEventListener('pointercancel', stopDrag);
+
+        wEl.querySelector('.btn-win-min').addEventListener('click', () => {
+          winObj.minimized = true;
+          wEl.classList.add('is-minimized');
+          syncWindowTaskbar();
+        });
+        wEl.querySelector('.btn-win-max').addEventListener('click', () => {
+          wEl.classList.toggle('is-maximized');
+          bringToFront();
+        });
+        wEl.querySelector('.btn-win-refresh').addEventListener('click', () => {
+          try { renderTabIntoContainer(tabKey, bodyEl); showToast('تم تحديث النافذة ✓'); } catch (e) {}
+        });
+        wEl.querySelector('.btn-win-close').addEventListener('click', () => {
+          const idx = openFloatWindows.findIndex((x) => x.id === winId);
+          if (idx >= 0) openFloatWindows.splice(idx, 1);
+          if (wEl.parentNode) wEl.parentNode.removeChild(wEl);
+          syncWindowTaskbar();
+        });
+
+        try {
+          renderTabIntoContainer(tabKey, bodyEl);
+        } catch (err) {
+          bodyEl.innerHTML = '<div class="card"><p style="color:#C0392B;">تعذر فتح القسم في النافذة: ' + escapeHtml(err && err.message ? err.message : '') + '</p></div>';
+        }
+        syncWindowTaskbar();
+      }
+
       window.renderActiveView = renderActiveView;
       function renderActiveView() {
-        const titles = {
-          dashboard: 'لوحة التحكم المؤسسية',
-          parent_portal: 'بوابة ولي الأمر لمتابعة الطالب',
-          tasks: 'قائمة المهام والمتابعة',
-          plans: 'إدارة الخطط (سنوية / نصفية / ربعية / شهرية / أسبوعية)',
-          competitions: 'المسابقات القرآنية (التسجيل • النتائج • الشهائد)',
-          ai_assistant: 'المساعد الذكي (Gemini AI)',
-          centers: 'إدارة المراكز القرآنية',
-          teachers_circles: 'إدارة المعلمين والحلقات القرآنية (الموحدة)',
-          teachers: 'إدارة المعلمين والحلقات القرآنية (الموحدة)',
-          grades: 'الدرجات الشهرية والربعية',
-          trash: 'سلة المهملات والاستعادة',
-          circles: 'إدارة المعلمين والحلقات القرآنية (الموحدة)',
-          registration: 'شؤون التسجيل والقبول',
-          students: 'إدارة الطلاب',
-          daily_session: 'التسميع والحضور الموحد (الحفظ • المراجعة • السرد • الحضور)',
-          new_mem: 'تسجيل الحفظ الجديد (مستقل ومزمن)',
-          review_sard: 'المراجعة (مستقل ومزمن)',
-          tathbit_sard: 'التثبيت والسرد (خانة مستقلة ومزمنة)',
-          attendance: 'الحضور والغياب',
-          mem_archive: 'سجل الحفظ والمراجعة والتثبيت الشامل',
-          educational_circles: 'الحلقات التربوية (المعلمين • الطلاب • الدروس • الحضور)',
-          reports: 'التقارير الدورية (أسبوعية ← سنوية)',
-          supervision: 'إدارة الإشراف والتوجيه',
-          circulars: 'التعاميم والإعلانات المؤسسية',
-          suggestions: 'صندوق المقترحات والتطوير',
-          public_messages: 'الرسائل العامة',
-          private_messages: 'الرسائل الخاصة بين المستخدمين',
-          audit: 'سجل العمليات والرقابة (للمدير العام)',
-          updates: 'التطوير والتحديث وإدارة الإصدارات (للمدير العام)',
-          security: 'مركز الحماية والأمان وفحص النظام',
-          settings: 'الإعدادات والصلاحيات والحساب'
-        };
-        document.getElementById('page-title').textContent = titles[activeTab] || 'رفيق الحافظ V4';
+        document.getElementById('page-title').textContent = VIEW_TITLES_MAP[activeTab] || 'رفيق الحافظ V4';
         document.getElementById('print-date').textContent = new Date().toLocaleDateString('ar-YE');
 
         const backBtn = document.getElementById('btn-back-home');
@@ -4105,6 +4493,7 @@
         }
         const prevBtn = document.getElementById('btn-back-prev');
         if (prevBtn) prevBtn.classList.toggle('hidden', tabHistory.length === 0 && activeTab === 'dashboard');
+        syncWindowTaskbar();
         document.querySelectorAll('#mobile-bottom-nav .mobile-bottom-btn').forEach((b) => {
           const t = b.getAttribute('data-mnav');
           b.classList.toggle('active', t === activeTab);
@@ -4121,35 +4510,7 @@
           el.parentNode.insertBefore(b, el);
         }
         try {
-        db = normalizeDB(db);
-        if (activeTab === 'dashboard') renderDashboard(el);
-        else if (activeTab === 'parent_portal') renderParentPortal(el);
-        else if (activeTab === 'grades') renderGrades(el);
-        else if (activeTab === 'trash') renderTrash(el);
-        else if (activeTab === 'tasks') renderTasks(el);
-        else if (activeTab === 'plans') renderPlans(el);
-        else if (activeTab === 'competitions') renderCompetitions(el);
-        else if (activeTab === 'ai_assistant') renderAIAssistant(el);
-        else if (activeTab === 'centers') renderCenters(el);
-        else if (activeTab === 'circles_teachers' || activeTab === 'teachers_circles' || activeTab === 'teachers' || activeTab === 'circles') renderCirclesAndTeachers(el);
-        else if (activeTab === 'registration') renderRegistration(el);
-        else if (activeTab === 'students') renderStudents(el);
-        else if (activeTab === 'daily_session' || activeTab === 'new_mem' || activeTab === 'review_sard' || activeTab === 'tathbit_sard' || activeTab === 'attendance') renderDailySession(el);
-        else if (activeTab === 'mem_archive') renderMemArchive(el);
-        else if (activeTab === 'educational_circles') renderEducationalCircles(el);
-        else if (activeTab === 'reports') renderReports(el);
-        else if (activeTab === 'supervision') renderSupervision(el);
-        else if (activeTab === 'circulars') renderCirculars(el);
-        else if (activeTab === 'suggestions') renderSuggestions(el);
-        else if (activeTab === 'public_messages') renderPublicMessages(el);
-        else if (activeTab === 'private_messages') renderPrivateMessages(el);
-        else if (activeTab === 'audit') renderAuditLog(el);
-        else if (activeTab === 'updates') renderUpdates(el);
-        else if (activeTab === 'security') renderSecurityCenter(el);
-        else if (activeTab === 'settings') renderSettings(el);
-          ['gr-stu', 'nm-stu', 'rs-stu', 'ts-stu', 'att-stu', 'ds-stu'].forEach((sid) => attachCenterCircleStudentCascade(sid));
-          injectCustomFieldsSection(el, activeTab);
-          enhanceCardsIntoAccordions(el, activeTab);
+          renderTabIntoContainer(activeTab, el);
         } catch (err) {
           console.error('Render error in tab', activeTab, err);
           db = normalizeDB(db);
@@ -4320,40 +4681,22 @@
             })()}
           </div>
 
-          <div class="grid-4" style="margin-bottom:16px;">
-            <div class="kpi-card"><div class="kpi-label">عدد الطلاب</div><div class="kpi-value">${students.length}</div><div class="kpi-sub">في نطاق صلاحيتك</div></div>
-            <div class="kpi-card"><div class="kpi-label">إجمالي الجلسات</div><div class="kpi-value">${totalSessions}</div><div class="kpi-sub">حفظ جديد + مراجعة وتثبيت</div></div>
-            <div class="kpi-card"><div class="kpi-label">صفحات الحفظ والمراجعة</div><div class="kpi-value">${newPages + revPages}</div><div class="kpi-sub">حفظ جديد: ${newPages} | مراجعة: ${revPages}</div></div>
-            <div class="kpi-card">
-              <div class="kpi-label">نسبة الإنجاز (604)</div>
-              <div class="kpi-value">${pct}%</div>
-              <div class="progress-bar-bg" style="margin-top:6px;"><div class="progress-bar-fill" style="width:${pct}%;"></div></div>
-            </div>
-          </div>
-
-          ${(currentUser.role === 'general_manager' || currentUser.role === 'center_manager' || currentUser.role === 'supervisor') ? (() => {
-            const scopedUsers = (db.users || []).filter((u) => currentUser.role === 'general_manager' || !u.centerId || u.centerId === currentUser.centerId);
-            const onlineList = scopedUsers.filter((u) => isUserOnlineNow(u.id));
-            const shownUsers = dashPresenceShowAll ? scopedUsers : onlineList;
-            return `
-              <div class="card" style="margin-bottom:16px; padding:14px 16px;">
-                <div class="card-header" style="margin-bottom:${shownUsers.length ? '10px' : '0'};">
-                  <div class="card-title" style="font-size:0.95rem;">تواجد المستخدمين (${onlineList.length} متصل الآن من ${scopedUsers.length})</div>
-                  <button type="button" id="btn-toggle-presence" class="btn btn-outline btn-sm">${dashPresenceShowAll ? 'عرض المتصلين فقط' : 'عرض الكل (' + scopedUsers.length + ')'}</button>
-                </div>
-                ${shownUsers.length ? `
-                  <div style="display:flex; flex-wrap:wrap; gap:6px;">
-                    ${shownUsers.map((u) => `
-                      <div style="display:flex; align-items:center; gap:6px; padding:5px 9px; border:1px solid var(--border); border-radius:8px; background:#fff; font-size:0.82rem;">
-                        <span><strong>${escapeHtml(u.fullName)}</strong> <small style="color:var(--text-muted);">(${ROLE_LABELS[u.role] || u.role})</small></span>
-                        ${formatPresenceBadge(u.id)}
-                      </div>
-                    `).join('')}
-                  </div>
-                ` : '<div style="font-size:0.82rem; color:var(--text-muted);">لا يوجد مستخدمون متصلون حالياً — اضغط «عرض الكل» لعرض القائمة.</div>'}
+          <details class="card" style="margin-bottom:14px; padding:10px 14px;">
+            <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; font-weight:800; color:var(--emerald); font-size:0.92rem; list-style:none;">
+              <span>📊 ملخص الإحصائيات السريع (${students.length} طالب • ${totalSessions} جلسة • الإنجاز ${pct}%)</span>
+              <span class="badge badge-emerald">عرض / طي ▾</span>
+            </summary>
+            <div class="grid-4" style="margin-top:12px;">
+              <div class="kpi-card"><div class="kpi-label">عدد الطلاب</div><div class="kpi-value">${students.length}</div><div class="kpi-sub">في نطاق صلاحيتك</div></div>
+              <div class="kpi-card"><div class="kpi-label">إجمالي الجلسات</div><div class="kpi-value">${totalSessions}</div><div class="kpi-sub">حفظ جديد + مراجعة وتثبيت</div></div>
+              <div class="kpi-card"><div class="kpi-label">صفحات الحفظ والمراجعة</div><div class="kpi-value">${newPages + revPages}</div><div class="kpi-sub">حفظ جديد: ${newPages} | مراجعة: ${revPages}</div></div>
+              <div class="kpi-card">
+                <div class="kpi-label">نسبة الإنجاز (604)</div>
+                <div class="kpi-value">${pct}%</div>
+                <div class="progress-bar-bg" style="margin-top:6px;"><div class="progress-bar-fill" style="width:${pct}%;"></div></div>
               </div>
-            `;
-          })() : ''}
+            </div>
+          </details>
 
           <div class="card" style="padding:14px 16px;">
             <div class="card-header" style="margin-bottom:${dashActivitiesOpen ? '10px' : '0'};">
@@ -5105,7 +5448,26 @@
         ` : '');
 
         const sortedStudentsForCards = groupItemsByCircle(students, (s) => s.centerId, (s) => s.circleName, (s) => s.fullName).flatMap((g) => g.items);
-        el.innerHTML = waSectionHtml + sortedStudentsForCards.map((stu) => {
+        const selectedPreviewStuId = isParentUser ? '' : (window._ppSelectedPreviewStuId || '');
+        const cardsSource = isParentUser
+          ? sortedStudentsForCards
+          : (selectedPreviewStuId ? sortedStudentsForCards.filter((x) => x.id === selectedPreviewStuId) : []);
+        const previewSelectorHtml = !isParentUser ? `
+          <div class="card no-print" style="margin-bottom:16px;">
+            <div class="card-header">
+              <div class="card-title">معاينة ملف متابعة طالب محدد</div>
+              <span class="badge badge-emerald">${sortedStudentsForCards.length} طالب متاح</span>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <select id="pp-preview-stu-sel" class="form-control" style="max-width:380px;">
+                <option value="">-- اختر طالباً لعرض ملف متابعته التفصيلي --</option>
+                ${sortedStudentsForCards.map((st) => `<option value="${escapeHtml(st.id)}" ${st.id === selectedPreviewStuId ? 'selected' : ''}>${escapeHtml(st.fullName)} (${escapeHtml(st.id)}) — ${escapeHtml(st.circleName || '')}</option>`).join('')}
+              </select>
+              ${selectedPreviewStuId ? '<button type="button" id="pp-preview-clear-btn" class="btn btn-outline btn-sm">إغلاق المعاينة ✕</button>' : ''}
+            </div>
+          </div>
+        ` : '';
+        el.innerHTML = waSectionHtml + previewSelectorHtml + cardsSource.map((stu) => {
           const nm = db.newMemorization.filter((m) => m.studentId === stu.id);
           const rs = db.reviewSard.filter((m) => m.studentId === stu.id);
           const atts = db.attendance.filter((a) => a.studentId === stu.id);
@@ -5167,6 +5529,20 @@
           `;
         }).join('');
 
+        const ppPreviewSel = document.getElementById('pp-preview-stu-sel');
+        if (ppPreviewSel) {
+          ppPreviewSel.addEventListener('change', function () {
+            window._ppSelectedPreviewStuId = this.value || '';
+            renderParentPortal(el);
+          });
+        }
+        const ppPreviewClear = document.getElementById('pp-preview-clear-btn');
+        if (ppPreviewClear) {
+          ppPreviewClear.addEventListener('click', function () {
+            window._ppSelectedPreviewStuId = '';
+            renderParentPortal(el);
+          });
+        }
         const ppFilter = document.getElementById('pp-circle-filter');
         if (ppFilter) {
           ppFilter.addEventListener('change', function () {
@@ -14183,6 +14559,21 @@
 
             <div class="card">
               <div class="card-header">
+                <div class="card-title">نظام النوافذ المتعددة والطبقات العائمة (للمدير العام)</div>
+                <span class="badge ${isMultiWindowEnabled() ? 'badge-success' : 'badge-warning'}">${isMultiWindowEnabled() ? 'مفعّل ❐' : 'معطّل'}</span>
+              </div>
+              <p style="font-size:0.88rem; color:var(--text-muted); margin-bottom:10px;">
+                عند التفعيل، يظهر زر <strong>«نافذة مستقلة ❐»</strong> لفتح أكثر من واجهة في وقت واحد كطبقات قابلة للسحب والتصغير والتكبير والتنقل بينها من شريط النوافذ.
+              </p>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button type="button" id="btn-toggle-multi-window" class="btn ${isMultiWindowEnabled() ? 'btn-outline' : 'btn-primary'}" style="${isMultiWindowEnabled() ? 'border-color:#dc2626; color:#b91c1c;' : ''}">
+                  ${isMultiWindowEnabled() ? 'تعطيل نظام النوافذ المتعددة' : 'تفعيل نظام النوافذ المتعددة ❐'}
+                </button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
                 <div class="card-title">وقف التطبيق ووضع الصيانة</div>
                 <span class="badge ${db.settings.maintenanceMode ? 'badge-danger' : 'badge-success'}">${db.settings.maintenanceMode ? 'متوقف (وضع الصيانة)' : 'يعمل بشكل طبيعي'}</span>
               </div>
@@ -14928,6 +15319,19 @@
             });
           }
 
+          const mwToggleBtn = document.getElementById('btn-toggle-multi-window');
+          if (mwToggleBtn) {
+            mwToggleBtn.addEventListener('click', () => {
+              if (!db.settings) db.settings = {};
+              const nextState = !isMultiWindowEnabled();
+              db.settings.multiWindowEnabled = nextState;
+              if (!nextState) closeAllFloatingWindows();
+              saveDB();
+              syncWindowTaskbar();
+              showToast(nextState ? 'تم تفعيل نظام النوافذ المتعددة ❐ ✓' : 'تم تعطيل نظام النوافذ المتعددة ✓');
+              renderSettings(el);
+            });
+          }
           const waForm = document.getElementById('app-wa-form');
           if (waForm) {
             waForm.addEventListener('submit', function (e) {
@@ -15998,6 +16402,15 @@
       }
 
       document.getElementById('btn-back-home').addEventListener('click', () => navigateToTab('dashboard'));
+        const popOutBtn = document.getElementById('btn-popout-window');
+        if (popOutBtn) {
+          popOutBtn.addEventListener('click', () => {
+            const cur = activeTab;
+            if (!cur || cur === 'dashboard') return;
+            navigateToTab('dashboard', false);
+            openFloatingWindow(cur);
+          });
+        }
       const backPrevBtn = document.getElementById('btn-back-prev');
       if (backPrevBtn) backPrevBtn.addEventListener('click', navigateBack);
       document.querySelectorAll('#mobile-bottom-nav .mobile-bottom-btn').forEach((b) => {
@@ -16086,5 +16499,7 @@
       }, 15000);
     })();
   </script>
+    <div id="rafiq-windows-layer" class="no-print"></div>
+    <div id="rafiq-window-taskbar" class="hidden no-print"></div>
 </body>
 </html>
