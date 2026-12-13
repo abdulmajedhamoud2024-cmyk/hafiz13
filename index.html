@@ -1198,9 +1198,10 @@
           const fromDb = (typeof db !== 'undefined' && db && db.settings && db.settings.firebaseConfig) ? db.settings.firebaseConfig.activeSlot : '';
           if (fromDb === 'cloudflare' && getCloudflareD1Url()) return 'cloudflare';
           if (fromDb === 'backup' && getBackupFirebaseUrl()) return 'backup';
-          return 'primary';
+          if (fromDb === 'primary') return 'primary';
+          return getCloudflareD1Url() ? 'cloudflare' : 'primary';
         } catch (e) {
-          return 'primary';
+          return DEFAULT_CLOUDFLARE_D1_URL ? 'cloudflare' : 'primary';
         }
       }
 
@@ -1274,7 +1275,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.08';
+      const APP_VERSION = '5.10';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1549,6 +1550,20 @@
               fetch(DEFAULT_FIREBASE_URL + '/rafiq_presence.json', { method: 'DELETE' }).catch(() => {});
             }
           } catch (e) {}
+        }
+        if (!parsed.settings.v509DefaultCfDone) {
+          if (!parsed.settings.firebaseConfig || typeof parsed.settings.firebaseConfig !== 'object') {
+            parsed.settings.firebaseConfig = {};
+          }
+          if (!parsed.settings.firebaseConfig.cloudflareUrl) {
+            parsed.settings.firebaseConfig.cloudflareUrl = DEFAULT_CLOUDFLARE_D1_URL;
+          }
+          parsed.settings.firebaseConfig.activeSlot = 'cloudflare';
+          try {
+            localStorage.setItem(CLOUDFLARE_D1_URL_KEY, parsed.settings.firebaseConfig.cloudflareUrl);
+            localStorage.setItem(FIREBASE_ACTIVE_SLOT_KEY, 'cloudflare');
+          } catch (e) {}
+          parsed.settings.v509DefaultCfDone = true;
         }
         if (!parsed.settings.v500SecResetDone) {
           parsed.users = (parsed.users || []).map((u) => {
@@ -4021,7 +4036,7 @@
       function getVisibleNavItems() {
         const items = [
           { id: 'dashboard', group: 'الرئيسية والمتابعة', label: 'لوحة التحكم', show: true },
-          { id: 'parent_portal', group: 'الرئيسية والمتابعة', label: currentUser.role === 'parent' ? 'متابعة ولي الأمر' : 'أولياء الأمور والمراسلة', show: currentUser.role === 'parent' || hasPerm('gm_only') || (!!(db.settings && db.settings.whatsappReportsEnabled) && hasPerm('whatsapp_parents')) },
+          { id: 'parent_portal', group: 'الرئيسية والمتابعة', label: currentUser.role === 'parent' ? 'متابعة ولي الأمر' : 'متابعة الطلاب وأولياء الأمور', show: currentUser.role === 'parent' || currentUser.role === 'teacher' || hasPerm('gm_only') || hasPerm('view_reports') || (!!(db.settings && db.settings.whatsappReportsEnabled) && hasPerm('whatsapp_parents')) },
           { id: 'tasks', group: 'الرئيسية والمتابعة', label: 'قائمة المهام', show: true },
           { id: 'plans', group: 'الرئيسية والمتابعة', label: 'الخطط', show: hasPerm('manage_plans') },
           { id: 'competitions', group: 'الإدارة والتوجيه', label: 'المسابقات القرآنية', show: hasPerm('manage_competitions') },
@@ -5371,6 +5386,141 @@
         }
       }
 
+      function buildStudentPeriodAchievements(stu, fromDate, toDate) {
+        const inRange = (d) => {
+          const ds = String(d || '').slice(0, 10);
+          if (!ds) return false;
+          if (fromDate && ds < fromDate) return false;
+          if (toDate && ds > toDate) return false;
+          return true;
+        };
+        const nm = (db.newMemorization || []).filter((m) => m.studentId === stu.id && inRange(m.date));
+        const rs = (db.reviewSard || []).filter((m) => m.studentId === stu.id && inRange(m.date));
+        const atts = (db.attendance || []).filter((a) => a.studentId === stu.id && inRange(a.date));
+        const gr = (db.grades || []).filter((g) => g.studentId === stu.id && (!g.date || inRange(g.date)));
+
+        const timeline = [];
+        nm.forEach((m) => {
+          timeline.push({
+            date: String(m.date || '').slice(0, 10),
+            time: m.time || '',
+            type: 'حفظ جديد',
+            badgeCls: 'badge-success',
+            detail: 'سورة ' + getSurahName(m.surahId) + ' (' + (m.fromAyah || 1) + ' - ' + (m.toAyah || '') + ')',
+            pages: Number(m.pages || 0),
+            status: m.grade || '-',
+            notes: m.notes || '',
+            by: m.recordedBy || ''
+          });
+        });
+        rs.forEach((m) => {
+          const k = m.kind || 'مراجعة';
+          timeline.push({
+            date: String(m.date || '').slice(0, 10),
+            time: m.time || '',
+            type: k,
+            badgeCls: k === 'مراجعة' ? 'badge-emerald' : 'badge-gold',
+            detail: 'سورة ' + getSurahName(m.surahId) + ' (' + (m.fromAyah || 1) + ' - ' + (m.toAyah || '') + ')',
+            pages: Number(m.pages || 0),
+            status: m.grade || '-',
+            notes: m.notes || '',
+            by: m.recordedBy || ''
+          });
+        });
+        atts.forEach((a) => {
+          timeline.push({
+            date: String(a.date || '').slice(0, 10),
+            time: a.time || '',
+            type: 'الحضور',
+            badgeCls: a.status === 'حاضر' ? 'badge-success' : 'badge-danger',
+            detail: 'سجل الحضور والانضباط',
+            pages: null,
+            status: a.status || '-',
+            notes: a.reason || '',
+            by: a.recordedBy || ''
+          });
+        });
+        timeline.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.time || '').localeCompare(a.time || ''));
+        return {
+          nm,
+          rs,
+          atts,
+          gr,
+          timeline,
+          nmPages: calculateUniqueCoveredPages(nm),
+          rsPages: Number((calculateUniqueCoveredPages(rs.filter((m) => !m.kind || m.kind === 'مراجعة')) + calculateUniqueCoveredPages(rs.filter((m) => m.kind && m.kind !== 'مراجعة'))).toFixed(2)),
+          presentCount: atts.filter((a) => a.status === 'حاضر').length,
+          absentCount: atts.filter((a) => a.status !== 'حاضر').length
+        };
+      }
+
+      function printStudentAchievementsReport(stu, fromDate, toDate) {
+        const data = buildStudentPeriodAchievements(stu, fromDate, toDate);
+        const periodLabel = (fromDate || toDate)
+          ? ('من ' + (fromDate || 'البداية') + ' إلى ' + (toDate || 'الآن'))
+          : 'كامل الفترة الدراسية';
+        const centerName = getCenterName(stu.centerId);
+        const brandTitle = (db.settings && db.settings.centerDisplayName) || centerName || 'رفيق الحافظ';
+        const rowsHtml = data.timeline.length ? data.timeline.map((row) => `
+          <tr>
+            <td>${escapeHtml(row.date)}${row.time ? '<br><small>' + escapeHtml(row.time) + '</small>' : ''}</td>
+            <td>${escapeHtml(row.type)}</td>
+            <td>${escapeHtml(row.detail)}</td>
+            <td>${row.pages !== null ? row.pages + ' ص' : '-'}</td>
+            <td>${escapeHtml(row.status)}</td>
+            <td>${escapeHtml(row.notes || '-')}</td>
+          </tr>`).join('') : '<tr><td colspan="6" style="text-align:center;">لا توجد إنجازات مسجلة في هذه الفترة</td></tr>';
+        const grHtml = data.gr.length ? data.gr.slice().reverse().map((g) => {
+          const m = computeGradeMetrics(g);
+          return `<tr>
+            <td>${escapeHtml(g.periodType)} (${escapeHtml(g.periodLabel || g.date || '')})</td>
+            <td>${m.mem}</td><td>${m.rev}</td><td>${m.rec}</td><td>${m.perf}</td><td>${m.att}</td><td>${m.beh}</td><td>${m.les}</td>
+            <td><strong>${m.total} / 200</strong></td><td>${m.avgText}</td><td>${escapeHtml(m.rating)}</td>
+          </tr>`;
+        }).join('') : '<tr><td colspan="11" style="text-align:center;">لا توجد درجات مرصودة في هذه الفترة</td></tr>';
+
+        const htmlDoc = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>تقرير إنجازات الطالب - ${escapeHtml(stu.fullName)}</title>
+          <style>
+            body { font-family: Tahoma, Arial, sans-serif; padding: 20px; color: #1b2a22; }
+            .hdr { border-bottom: 2px solid #114b37; padding-bottom: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
+            h2 { margin: 0 0 4px; color: #114b37; }
+            .meta { font-size: 13px; color: #475569; margin-bottom: 12px; }
+            .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+            .kpi { border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px; text-align: center; background: #f8fafc; }
+            .kpi strong { display: block; font-size: 16px; color: #114b37; margin-top: 3px; }
+            table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 12px; }
+            th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: right; }
+            th { background: #114b37; color: #fff; }
+            @media print { button { display: none; } }
+          </style></head><body>
+          <div class="hdr">
+            <div><h2>${escapeHtml(brandTitle)}</h2><div>تقرير إنجازات الطالب التفصيلي باليوم</div></div>
+            <button onclick="window.print()" style="padding:8px 16px; background:#114b37; color:#fff; border:none; border-radius:6px; cursor:pointer;">طباعة التقرير 🖨️</button>
+          </div>
+          <div class="meta">
+            <strong>الطالب:</strong> ${escapeHtml(stu.fullName)} (${escapeHtml(stu.id)}) &nbsp;|&nbsp;
+            <strong>المركز:</strong> ${escapeHtml(centerName)} &nbsp;|&nbsp;
+            <strong>الحلقة:</strong> ${escapeHtml(stu.circleName || '-')} &nbsp;|&nbsp;
+            <strong>الفترة:</strong> ${escapeHtml(periodLabel)}
+          </div>
+          <div class="kpis">
+            <div class="kpi"><span>الحفظ الجديد</span><strong>${data.nmPages} صفحة</strong></div>
+            <div class="kpi"><span>المراجعة والتثبيت</span><strong>${data.rsPages} صفحة</strong></div>
+            <div class="kpi"><span>أيام الحضور</span><strong>${data.presentCount}</strong></div>
+            <div class="kpi"><span>أيام الغياب/التأخر</span><strong>${data.absentCount}</strong></div>
+          </div>
+          <h3>1. السجل اليومي التفصيلي للإنجازات والحضور (${data.timeline.length})</h3>
+          <table><thead><tr><th>التاريخ</th><th>النشاط</th><th>السورة والآيات / البيان</th><th>الصفحات</th><th>التقدير / الحالة</th><th>ملاحظات</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+          <h3>2. الدرجات والتقييمات</h3>
+          <table><thead><tr><th>الفترة</th><th>الحفظ</th><th>المراجعة</th><th>التلاوة</th><th>الأداء</th><th>الحضور</th><th>السلوك</th><th>الدروس</th><th>المجموع</th><th>المعدل</th><th>التقدير</th></tr></thead><tbody>${grHtml}</tbody></table>
+        </body></html>`;
+        const w = window.open('', '_blank');
+        if (!w) return showToast('يرجى السماح بالنوافذ المنبثقة للطباعة', true);
+        w.document.open();
+        w.document.write(htmlDoc);
+        w.document.close();
+      }
+
       function renderParentPortal(el) {
         const isParentUser = currentUser.role === 'parent';
         const students = isParentUser
@@ -5538,6 +5688,57 @@
                   </tbody>
                 </table>
               </div>
+              <div style="margin:14px 0; padding:12px; border:1.5px solid var(--border); border-radius:12px; background:#f8fbf9;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                  <h4 style="color:var(--emerald); margin:0;">📅 سجل الإنجازات اليومي المفصل وطباعة الفترة</h4>
+                  <button type="button" class="btn btn-primary btn-sm btn-print-stu-ach no-print" data-sid="${escapeHtml(stu.id)}">طباعة إنجازات الفترة تفصيلياً 🖨️</button>
+                </div>
+                <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; margin-bottom:10px;">
+                  <div>
+                    <label style="display:block; font-size:0.78rem; font-weight:700; color:var(--text-muted);">اختيار شهر سريع</label>
+                    <input type="month" class="form-control pp-ach-month" data-sid="${escapeHtml(stu.id)}" style="min-width:145px;" />
+                  </div>
+                  <div>
+                    <label style="display:block; font-size:0.78rem; font-weight:700; color:var(--text-muted);">من تاريخ</label>
+                    <input type="date" class="form-control pp-ach-from" data-sid="${escapeHtml(stu.id)}" style="min-width:135px;" />
+                  </div>
+                  <div>
+                    <label style="display:block; font-size:0.78rem; font-weight:700; color:var(--text-muted);">إلى تاريخ</label>
+                    <input type="date" class="form-control pp-ach-to" data-sid="${escapeHtml(stu.id)}" style="min-width:135px;" />
+                  </div>
+                  <button type="button" class="btn btn-outline btn-sm pp-ach-all" data-sid="${escapeHtml(stu.id)}">كل الفترة</button>
+                </div>
+                <div class="pp-ach-body" data-sid="${escapeHtml(stu.id)}">
+                  ${(() => {
+                    const ach = buildStudentPeriodAchievements(stu, '', '');
+                    return `
+                      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; font-size:0.83rem;">
+                        <span class="badge badge-success">حفظ جديد: ${ach.nmPages} ص</span>
+                        <span class="badge badge-emerald">مراجعة وتثبيت: ${ach.rsPages} ص</span>
+                        <span class="badge badge-gold">حضور: ${ach.presentCount} | غياب/تأخر: ${ach.absentCount}</span>
+                      </div>
+                      <div class="table-responsive" style="max-height:340px; overflow:auto;">
+                        <table>
+                          <thead><tr><th>التاريخ</th><th>النشاط</th><th>السورة والآيات / البيان</th><th>الصفحات</th><th>التقدير / الحالة</th><th>ملاحظات</th></tr></thead>
+                          <tbody>
+                            ${ach.timeline.length ? ach.timeline.map((row) => `
+                              <tr>
+                                <td>${escapeHtml(row.date)}${row.time ? '<br><small style="color:var(--text-muted);">' + escapeHtml(row.time) + '</small>' : ''}</td>
+                                <td><span class="badge ${row.badgeCls}">${escapeHtml(row.type)}</span></td>
+                                <td>${escapeHtml(row.detail)}</td>
+                                <td>${row.pages !== null ? row.pages + ' ص' : '-'}</td>
+                                <td>${escapeHtml(row.status)}</td>
+                                <td>${escapeHtml(row.notes || '-')}</td>
+                              </tr>
+                            `).join('') : '<tr><td colspan="6" style="text-align:center;">لا توجد إنجازات مسجلة بعد</td></tr>'}
+                          </tbody>
+                        </table>
+                      </div>
+                    `;
+                  })()}
+                </div>
+              </div>
+
               <h4 style="color:var(--emerald); margin-bottom:8px;">سجل الغياب والأعذار</h4>
               <div class="table-responsive">
                 <table>
@@ -5567,6 +5768,73 @@
             renderParentPortal(el);
           });
         }
+        const refreshStuAchView = (sid) => {
+          const stu = db.students.find((x) => x.id === sid);
+          if (!stu) return;
+          const bodyEl = el.querySelector('.pp-ach-body[data-sid="' + sid + '"]');
+          const fromVal = el.querySelector('.pp-ach-from[data-sid="' + sid + '"]')?.value || '';
+          const toVal = el.querySelector('.pp-ach-to[data-sid="' + sid + '"]')?.value || '';
+          if (!bodyEl) return;
+          const ach = buildStudentPeriodAchievements(stu, fromVal, toVal);
+          bodyEl.innerHTML = `
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; font-size:0.83rem;">
+              <span class="badge badge-success">حفظ جديد: ${ach.nmPages} ص</span>
+              <span class="badge badge-emerald">مراجعة وتثبيت: ${ach.rsPages} ص</span>
+              <span class="badge badge-gold">حضور: ${ach.presentCount} | غياب/تأخر: ${ach.absentCount}</span>
+            </div>
+            <div class="table-responsive" style="max-height:340px; overflow:auto;">
+              <table>
+                <thead><tr><th>التاريخ</th><th>النشاط</th><th>السورة والآيات / البيان</th><th>الصفحات</th><th>التقدير / الحالة</th><th>ملاحظات</th></tr></thead>
+                <tbody>
+                  ${ach.timeline.length ? ach.timeline.map((row) => `
+                    <tr>
+                      <td>${escapeHtml(row.date)}${row.time ? '<br><small style="color:var(--text-muted);">' + escapeHtml(row.time) + '</small>' : ''}</td>
+                      <td><span class="badge ${row.badgeCls}">${escapeHtml(row.type)}</span></td>
+                      <td>${escapeHtml(row.detail)}</td>
+                      <td>${row.pages !== null ? row.pages + ' ص' : '-'}</td>
+                      <td>${escapeHtml(row.status)}</td>
+                      <td>${escapeHtml(row.notes || '-')}</td>
+                    </tr>
+                  `).join('') : '<tr><td colspan="6" style="text-align:center;">لا توجد إنجازات مسجلة في هذه الفترة</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          `;
+        };
+        el.querySelectorAll('.pp-ach-month').forEach((inp) => inp.addEventListener('change', function () {
+          const sid = this.getAttribute('data-sid');
+          const mVal = this.value;
+          const fromInp = el.querySelector('.pp-ach-from[data-sid="' + sid + '"]');
+          const toInp = el.querySelector('.pp-ach-to[data-sid="' + sid + '"]');
+          if (mVal && /^\d{4}-\d{2}$/.test(mVal)) {
+            const [yy, mm] = mVal.split('-').map(Number);
+            const lastDay = new Date(yy, mm, 0).getDate();
+            if (fromInp) fromInp.value = mVal + '-01';
+            if (toInp) toInp.value = mVal + '-' + String(lastDay).padStart(2, '0');
+          }
+          refreshStuAchView(sid);
+        }));
+        el.querySelectorAll('.pp-ach-from, .pp-ach-to').forEach((inp) => inp.addEventListener('change', function () {
+          refreshStuAchView(this.getAttribute('data-sid'));
+        }));
+        el.querySelectorAll('.pp-ach-all').forEach((btn) => btn.addEventListener('click', function () {
+          const sid = this.getAttribute('data-sid');
+          const mInp = el.querySelector('.pp-ach-month[data-sid="' + sid + '"]');
+          const fInp = el.querySelector('.pp-ach-from[data-sid="' + sid + '"]');
+          const tInp = el.querySelector('.pp-ach-to[data-sid="' + sid + '"]');
+          if (mInp) mInp.value = '';
+          if (fInp) fInp.value = '';
+          if (tInp) tInp.value = '';
+          refreshStuAchView(sid);
+        }));
+        el.querySelectorAll('.btn-print-stu-ach').forEach((btn) => btn.addEventListener('click', function () {
+          const sid = this.getAttribute('data-sid');
+          const stu = db.students.find((x) => x.id === sid);
+          if (!stu) return;
+          const fromVal = el.querySelector('.pp-ach-from[data-sid="' + sid + '"]')?.value || '';
+          const toVal = el.querySelector('.pp-ach-to[data-sid="' + sid + '"]')?.value || '';
+          printStudentAchievementsReport(stu, fromVal, toVal);
+        }));
         const ppFilter = document.getElementById('pp-circle-filter');
         if (ppFilter) {
           ppFilter.addEventListener('change', function () {
