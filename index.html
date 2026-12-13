@@ -1021,20 +1021,100 @@
       // مثال: 'https://your-project-default-rtdb.firebaseio.com'
       // =========================================================================
       const DEFAULT_FIREBASE_URL = 'https://hafiz4-cb215-default-rtdb.firebaseio.com';
+      const DEFAULT_BACKUP_FIREBASE_URL = 'https://hafiz4backup-default-rtdb.firebaseio.com';
 
       const STORAGE_KEY = 'rafiq_al_hafiz_v4_inst_db';
       const FIREBASE_URL_KEY = 'rafiq_al_hafiz_v4_fb_url';
+      const FIREBASE_BACKUP_URL_KEY = 'rafiq_al_hafiz_v4_fb_backup_url';
+      const FIREBASE_ACTIVE_SLOT_KEY = 'rafiq_al_hafiz_v4_fb_active_slot';
+      const FIREBASE_DUAL_SYNC_KEY = 'rafiq_al_hafiz_v4_fb_dual_sync';
       const SESSION_KEY = 'rafiq_al_hafiz_v4_session';
       const WEBAUTHN_KEY = 'rafiq_al_hafiz_v4_webauthn';
 
-      function getFirebaseUrl() {
+      function normFbUrl(u) {
+        return String(u || '').trim().replace(/\/+$/, '');
+      }
+
+      function getPrimaryFirebaseUrl() {
         try {
           const saved = localStorage.getItem(FIREBASE_URL_KEY);
-          const raw = (saved || DEFAULT_FIREBASE_URL || '').trim().replace(/\/+$/, '');
-          return raw;
+          const fromDb = (typeof db !== 'undefined' && db && db.settings && db.settings.firebaseConfig) ? db.settings.firebaseConfig.primaryUrl : '';
+          return normFbUrl(saved || fromDb || DEFAULT_FIREBASE_URL || '');
         } catch (e) {
-          return (DEFAULT_FIREBASE_URL || '').trim().replace(/\/+$/, '');
+          return normFbUrl(DEFAULT_FIREBASE_URL || '');
         }
+      }
+
+      function getBackupFirebaseUrl() {
+        try {
+          const saved = localStorage.getItem(FIREBASE_BACKUP_URL_KEY);
+          const fromDb = (typeof db !== 'undefined' && db && db.settings && db.settings.firebaseConfig) ? db.settings.firebaseConfig.backupUrl : '';
+          return normFbUrl(saved || fromDb || DEFAULT_BACKUP_FIREBASE_URL || '');
+        } catch (e) {
+          return normFbUrl(DEFAULT_BACKUP_FIREBASE_URL || '');
+        }
+      }
+
+      function getActiveFirebaseSlot() {
+        try {
+          const s = localStorage.getItem(FIREBASE_ACTIVE_SLOT_KEY);
+          if (s === 'backup' && getBackupFirebaseUrl()) return 'backup';
+          const fromDb = (typeof db !== 'undefined' && db && db.settings && db.settings.firebaseConfig) ? db.settings.firebaseConfig.activeSlot : '';
+          if (fromDb === 'backup' && getBackupFirebaseUrl()) return 'backup';
+          return 'primary';
+        } catch (e) {
+          return 'primary';
+        }
+      }
+
+      function isDualFirebaseSyncEnabled() {
+        try {
+          const raw = localStorage.getItem(FIREBASE_DUAL_SYNC_KEY);
+          if (raw === '1') return true;
+          if (raw === '0') return false;
+          if (typeof db !== 'undefined' && db && db.settings && db.settings.firebaseConfig && typeof db.settings.firebaseConfig.dualSync === 'boolean') {
+            return db.settings.firebaseConfig.dualSync;
+          }
+          return !!getBackupFirebaseUrl();
+        } catch (e) {
+          return !!DEFAULT_BACKUP_FIREBASE_URL;
+        }
+      }
+
+      function syncFirebaseConfigToLocalAndDb(primaryUrl, backupUrl, activeSlot, dualSync) {
+        const p = normFbUrl(primaryUrl);
+        const b = normFbUrl(backupUrl);
+        const slot = (activeSlot === 'backup' && b) ? 'backup' : 'primary';
+        const dual = !!dualSync && !!b && b !== p;
+        try {
+          if (p) localStorage.setItem(FIREBASE_URL_KEY, p);
+          else localStorage.removeItem(FIREBASE_URL_KEY);
+          if (b) localStorage.setItem(FIREBASE_BACKUP_URL_KEY, b);
+          else localStorage.removeItem(FIREBASE_BACKUP_URL_KEY);
+          localStorage.setItem(FIREBASE_ACTIVE_SLOT_KEY, slot);
+          localStorage.setItem(FIREBASE_DUAL_SYNC_KEY, dual ? '1' : '0');
+        } catch (e) {}
+        if (typeof db !== 'undefined' && db) {
+          if (!db.settings) db.settings = {};
+          db.settings.firebaseConfig = { primaryUrl: p, backupUrl: b, activeSlot: slot, dualSync: dual };
+        }
+      }
+
+      function getFirebaseUrl() {
+        const slot = getActiveFirebaseSlot();
+        const backup = getBackupFirebaseUrl();
+        const primary = getPrimaryFirebaseUrl();
+        if (slot === 'backup' && backup) return backup;
+        return primary;
+      }
+
+      function getSecondaryFirebaseUrl() {
+        if (!isDualFirebaseSyncEnabled()) return '';
+        const active = getFirebaseUrl();
+        const slot = getActiveFirebaseSlot();
+        const candidate = (slot === 'backup') ? getPrimaryFirebaseUrl() : getBackupFirebaseUrl();
+        if (!candidate || candidate === active) return '';
+        return candidate;
       }
 
       const ROLE_LABELS = {
@@ -1048,7 +1128,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.00';
+      const APP_VERSION = '5.04';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2095,6 +2175,61 @@
         }
       }
 
+      function getCloudBackupRetentionDays() {
+        const raw = db && db.settings && db.settings.cloudBackupRetentionDays;
+        if (raw === 0 || raw === '0') return 0;
+        const n = Number(raw);
+        return (Number.isFinite(n) && n > 0) ? n : 30;
+      }
+
+      async function pruneOldCloudBackups(manual = false) {
+        const baseUrl = getFirebaseUrl();
+        if (!baseUrl || !navigator.onLine) return { deleted: 0, kept: 0, skipped: true };
+        const retentionDays = getCloudBackupRetentionDays();
+        if (!retentionDays && !manual) return { deleted: 0, kept: 0, disabled: true };
+        const effectiveDays = retentionDays > 0 ? retentionDays : 30;
+        try {
+          if (!manual) {
+            const lastPrune = Number(localStorage.getItem('rafiq_last_cloud_prune_ts') || '0');
+            if ((Date.now() - lastPrune) < 21600000) return { deleted: 0, kept: 0, throttled: true };
+          }
+          const r = await fetchWithTimeout(baseUrl + '/rafiq_db_backups.json?shallow=true', { cache: 'no-store' }, 12000);
+          if (!r.ok) return { deleted: 0, kept: 0, error: true };
+          const keysObj = await r.json();
+          if (!keysObj || typeof keysObj !== 'object') return { deleted: 0, kept: 0 };
+          const allDays = Object.keys(keysObj).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+          if (allDays.length <= 3) {
+            localStorage.setItem('rafiq_last_cloud_prune_ts', String(Date.now()));
+            return { deleted: 0, kept: allDays.length };
+          }
+          const cutoffMs = Date.now() - (effectiveDays * 86400000);
+          const protectedLatest = new Set(allDays.slice(-3));
+          const toDelete = allDays.filter((dayStr) => {
+            if (protectedLatest.has(dayStr)) return false;
+            const ts = Date.parse(dayStr + 'T00:00:00Z');
+            return Number.isFinite(ts) && ts < cutoffMs;
+          });
+          let deleted = 0;
+          for (const d of toDelete) {
+            try {
+              const delRes = await fetchWithTimeout(baseUrl + '/rafiq_db_backups/' + encodeURIComponent(d) + '.json', { method: 'DELETE' }, 8000);
+              if (delRes.ok) deleted++;
+            } catch (e) {}
+          }
+          localStorage.setItem('rafiq_last_cloud_prune_ts', String(Date.now()));
+          return { deleted, kept: allDays.length - deleted };
+        } catch (e) {
+          return { deleted: 0, kept: 0, error: true };
+        }
+      }
+
+      async function deleteCloudBackupDay(dayKey) {
+        const baseUrl = getFirebaseUrl();
+        if (!baseUrl || !navigator.onLine) return false;
+        const r = await fetchWithTimeout(baseUrl + '/rafiq_db_backups/' + encodeURIComponent(dayKey) + '.json', { method: 'DELETE' }, 10000);
+        return !!(r && r.ok);
+      }
+
       function pushCloudBackupSnapshot() {
         const baseUrl = getFirebaseUrl();
         if (!baseUrl || !navigator.onLine || !db) return;
@@ -2106,6 +2241,16 @@
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ backedUpAt: now, appVersion: APP_VERSION, db })
+        }).then(() => {
+          const secUrl = getSecondaryFirebaseUrl();
+          if (secUrl) {
+            fetch(secUrl + '/rafiq_db_backups/' + encodeURIComponent(dayKey) + '.json', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ backedUpAt: now, appVersion: APP_VERSION, db })
+            }).catch(() => {});
+          }
+          pruneOldCloudBackups(false);
         }).catch(() => {});
       }
 
@@ -2451,6 +2596,22 @@
           if (res.ok) {
             _lastSyncedSnapshots = curSnap;
             setPendingOfflineSync(false);
+            const secUrl = getSecondaryFirebaseUrl();
+            if (secUrl) {
+              fetchWithTimeout(secUrl + '/rafiq_db.json', {
+                method: usePatch ? 'PATCH' : 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(usePatch ? patchObj : db)
+              }, 6000).then((r2) => {
+                if (!r2.ok && usePatch) {
+                  return fetchWithTimeout(secUrl + '/rafiq_db.json', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(db)
+                  }, 7000);
+                }
+              }).catch(() => {});
+            }
             return true;
           }
           setPendingOfflineSync(true);
@@ -13921,11 +14082,22 @@
                   <div class="form-group">
                     <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:700;">
                       <input type="checkbox" id="gm-device-lock-chk" ${db.settings.gmDeviceLockEnabled !== false ? 'checked' : ''} />
-                      <span>تقييد دخول المدير العام بالجوال المعتمد فقط</span>
+                      <span>تقييد دخول المدير العام بالأجهزة المعتمدة فقط</span>
                     </label>
                   </div>
-                  <button type="button" id="btn-gm-lock-this-device" class="btn btn-danger" style="width:100%;">اعتماد هذا الجوال فقط وإخراج جميع الجوالات الأخرى فوراً</button>
-                  <small style="display:block; margin-top:6px; color:var(--text-muted);">سيتم إخراج أي جهاز آخر مفتوح بحساب المدير العام أو الجلسات القديمة خلال ثوانٍ وحصر الدخول بهذا الجوال فقط.</small>
+                  <div style="display:flex; flex-direction:column; gap:8px;">
+                    ${!isThisTrusted ? `<button type="button" id="btn-gm-add-this-device" class="btn btn-gold" style="width:100%;">إضافة هذا الجهاز للقائمة المعتمدة (دون إخراج أجهزتي)</button>` : ''}
+                    <button type="button" id="btn-gm-lock-this-device" class="btn btn-danger" style="width:100%;">اعتماد هذا الجهاز فقط وإخراج جميع الأجهزة الأخرى فوراً</button>
+                  </div>
+                  <div style="margin-top:10px; padding:8px 10px; background:#fff; border:1px solid #ead2d2; border-radius:8px; font-size:0.82rem;">
+                    <div style="font-weight:800; color:var(--emerald); margin-bottom:4px;">الأجهزة المعتمدة حالياً (${trustedList.length}):</div>
+                    ${trustedList.length ? trustedList.map((did) => `
+                      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:3px 0; border-bottom:1px dashed #eee;">
+                        <span><code>${escapeHtml(did)}</code> ${did === myDev ? '<strong style="color:var(--emerald);">(هذا الجهاز)</strong>' : ''}</span>
+                        ${did !== myDev ? `<button type="button" class="btn btn-outline btn-sm btn-gm-revoke-dev" data-did="${escapeHtml(did)}" style="padding:2px 8px; font-size:0.75rem; color:#C0392B; border-color:#C0392B;">إزالة</button>` : ''}
+                      </div>
+                    `).join('') : '<span style="color:var(--text-muted);">لا توجد أجهزة مسجلة بعد</span>'}
+                  </div>
                 </div>
                 <form id="gm-creds-update-form">
                   <div class="grid-2">
@@ -13972,22 +14144,39 @@
             <div class="settings-panel" data-stab="maintenance">
             <div class="card">
               <div class="card-header">
-                <div class="card-title">الربط السحابي المشترك (Firebase Realtime Database)</div>
-                <span class="badge ${getFirebaseUrl() ? 'badge-success' : 'badge-warning'}">${getFirebaseUrl() ? 'مربوط بالسحابة' : 'غير مربوط (محلي فقط)'}</span>
+                <div class="card-title">الربط السحابي المشترك والمزدوج (Firebase Realtime Database)</div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <span class="badge ${getActiveFirebaseSlot() === 'backup' ? 'badge-warning' : 'badge-success'}">النشطة الآن: ${getActiveFirebaseSlot() === 'backup' ? 'الاحتياطية 🟠' : 'الرئيسية 🟢'}</span>
+                  ${isDualFirebaseSyncEnabled() ? '<span class="badge badge-emerald">مزامنة مزدوجة فعّالة ⇄</span>' : ''}
+                </div>
               </div>
               <p style="font-size:0.88rem; color:var(--text-muted); margin-bottom:10px;">
-                اربط قاعدة بيانات Firebase لتتم مشاركة المستخدمين والطلاب والسجلات بين جميع الهواتف والمتصفحات فورياً.
+                اربط قاعدة رئيسية وقاعدة احتياطية ثانية في Firebase، مع إمكانية التبديل بينهما بضغطة زر والمزامنة المزدوجة التلقائية للقاعدتين معاً.
               </p>
               <form id="firebase-config-form">
                 <div class="grid-2">
                   <div class="form-group">
-                    <label class="form-label">رابط قاعدة بيانات Firebase Realtime Database</label>
-                    <input type="url" id="set-fb-url" class="form-control" placeholder="https://your-project-default-rtdb.firebaseio.com" value="${escapeHtml(getFirebaseUrl())}" />
+                    <label class="form-label">1. رابط القاعدة الرئيسية (Primary Firebase)</label>
+                    <input type="url" id="set-fb-url" class="form-control" placeholder="https://your-primary-default-rtdb.firebaseio.com" value="${escapeHtml(getPrimaryFirebaseUrl())}" />
                   </div>
-                  <div class="form-group" style="display:flex; align-items:flex-end; gap:8px;">
-                    <button type="submit" class="btn btn-primary">حفظ ومزامنة السحابة</button>
-                    <button type="button" id="btn-fb-push" class="btn btn-gold">رفع بياناتي للسحابة</button>
+                  <div class="form-group">
+                    <label class="form-label">2. رابط القاعدة الاحتياطية (Backup Firebase)</label>
+                    <input type="url" id="set-fb-backup-url" class="form-control" placeholder="https://your-backup-default-rtdb.firebaseio.com" value="${escapeHtml(getBackupFirebaseUrl())}" />
                   </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:8px 0 12px; padding:8px 10px; background:#f8fbf9; border:1px solid var(--border); border-radius:10px;">
+                  <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:700; font-size:0.88rem; color:var(--emerald);">
+                    <input type="checkbox" id="set-fb-dual-sync" ${isDualFirebaseSyncEnabled() ? 'checked' : ''} />
+                    <span>تفعيل المزامنة المزدوجة (الكتابة للقاعدتين معاً تلقائياً عند كل حفظ)</span>
+                  </label>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="submit" class="btn btn-primary">حفظ ومزامنة السحابة</button>
+                  <button type="button" id="btn-fb-push" class="btn btn-gold">رفع بياناتي للقاعدة النشطة</button>
+                  <button type="button" id="btn-fb-mirror-now" class="btn btn-outline">نسخ البيانات للاحتياطية الآن ☁️</button>
+                  <button type="button" id="btn-fb-switch-slot" class="btn btn-outline" style="border-color:var(--emerald); color:var(--emerald); font-weight:800;">
+                    ${getActiveFirebaseSlot() === 'backup' ? 'التبديل إلى القاعدة الرئيسية ⇄' : 'التبديل إلى القاعدة الاحتياطية ⇄'}
+                  </button>
                 </div>
               </form>
             </div>
@@ -14184,10 +14373,22 @@
                   <small style="color:var(--text-muted);">فحص فوري لسلة المهملات والسجلات المفقودة والنسخ الاحتياطية التلقائية لمنع أي حذف أو تلف للبيانات.</small>
                 </div>
               </div>
-              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
                 <button type="button" id="btn-run-recovery-now" class="btn btn-primary btn-sm">فحص واستعادة البيانات المفقودة الآن ↻</button>
                 <button type="button" id="btn-restore-ruwad" class="btn btn-gold btn-sm">استعادة «مركز الرواد العلمي» و«طلائع الفتح» والطلاب</button>
                 <button type="button" id="btn-pull-cloud-backups" class="btn btn-outline btn-sm">جلب النسخ اليومية من السحابة ☁️</button>
+                <button type="button" id="btn-prune-cloud-backups" class="btn btn-outline btn-sm" style="border-color:#dc2626; color:#b91c1c;">تنظيف النسخ القديمة الآن 🧹</button>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px; padding:8px 10px; background:#f8fbf9; border:1px solid var(--border); border-radius:10px;">
+                <label for="cloud-retention-days" style="font-size:0.86rem; font-weight:700; color:var(--emerald);">الحذف التلقائي للنسخ السحابية الأقدم من:</label>
+                <select id="cloud-retention-days" style="padding:5px 10px; border:1px solid var(--border); border-radius:8px; font-family:inherit; font-size:0.85rem; background:#fff;">
+                  <option value="7" ${getCloudBackupRetentionDays() === 7 ? 'selected' : ''}>7 أيام</option>
+                  <option value="14" ${getCloudBackupRetentionDays() === 14 ? 'selected' : ''}>14 يوماً</option>
+                  <option value="30" ${getCloudBackupRetentionDays() === 30 ? 'selected' : ''}>30 يوماً (موصى به)</option>
+                  <option value="60" ${getCloudBackupRetentionDays() === 60 ? 'selected' : ''}>60 يوماً</option>
+                  <option value="0" ${getCloudBackupRetentionDays() === 0 ? 'selected' : ''}>إيقاف الحذف التلقائي</option>
+                </select>
+                <small style="color:var(--text-muted);">(يُحتفظ دائماً بآخر 3 نسخ على الأقل للأمان)</small>
               </div>
               <div id="cloud-backups-list" style="margin-bottom:10px;"></div>
               <details class="inline-mini-acc" style="margin-top:8px; border:1.5px solid var(--border); border-radius:12px; padding:10px 12px; background:#fbfdfb;">
@@ -14523,6 +14724,34 @@
         }));
         applySettingsTabVisibility();
 
+        const gmAddDevBtn = document.getElementById('btn-gm-add-this-device');
+        if (gmAddDevBtn) {
+          gmAddDevBtn.addEventListener('click', function () {
+            const myDev = getOrCreateDeviceId();
+            if (!Array.isArray(db.settings.gmTrustedDeviceIds)) db.settings.gmTrustedDeviceIds = [];
+            if (!db.settings.gmTrustedDeviceIds.includes(myDev)) {
+              db.settings.gmTrustedDeviceIds.push(myDev);
+            }
+            db.settings.gmDeviceLockEnabled = true;
+            saveDB();
+            saveSession(currentUser.id, activeTab);
+            if (typeof pushToFirebase === 'function' && getFirebaseUrl() && navigator.onLine) pushToFirebase();
+            logSecurityEvent('info', 'إضافة جهاز جديد لقائمة أجهزة المدير العام المعتمدة', 'Device: ' + myDev);
+            showToast('تمت إضافة هذا الجهاز للقائمة المعتمدة بنجاح ✓');
+            renderSettings(el);
+          });
+        }
+        el.querySelectorAll('.btn-gm-revoke-dev').forEach((b) => b.addEventListener('click', function () {
+          const targetDid = this.getAttribute('data-did');
+          db.settings.gmTrustedDeviceIds = (db.settings.gmTrustedDeviceIds || []).filter((d) => d !== targetDid);
+          db.settings.gmSessionEpoch = Math.max(Number(db.settings.gmSessionEpoch || 500), 500) + 1;
+          saveDB();
+          saveSession(currentUser.id, activeTab);
+          if (typeof pushToFirebase === 'function' && getFirebaseUrl() && navigator.onLine) pushToFirebase();
+          logSecurityEvent('warning', 'إزالة جهاز من قائمة المدير العام المعتمدة', 'Device: ' + targetDid);
+          showToast('تمت إزالة الجهاز وإرسال أمر الخروج له ✓');
+          renderSettings(el);
+        }));
         const gmLockBtn = document.getElementById('btn-gm-lock-this-device');
         if (gmLockBtn) {
           gmLockBtn.addEventListener('click', function () {
@@ -14601,11 +14830,14 @@
         if (isGM) {
           document.getElementById('firebase-config-form').addEventListener('submit', async function (e) {
             e.preventDefault();
-            const url = document.getElementById('set-fb-url').value.trim().replace(/\/+$/, '');
-            if (url) localStorage.setItem(FIREBASE_URL_KEY, url);
-            else localStorage.removeItem(FIREBASE_URL_KEY);
-            if (url) {
+            const pUrl = normFbUrl(document.getElementById('set-fb-url').value);
+            const bUrl = normFbUrl(document.getElementById('set-fb-backup-url')?.value || '');
+            const dual = !!document.getElementById('set-fb-dual-sync')?.checked;
+            syncFirebaseConfigToLocalAndDb(pUrl, bUrl, getActiveFirebaseSlot(), dual);
+            saveDB();
+            if (getFirebaseUrl()) {
               await pullFromFirebase(false);
+              showToast('تم حفظ إعدادات القاعدتين والمزامنة ✓');
             } else {
               showToast('تم إيقاف الربط السحابي');
             }
@@ -14613,13 +14845,68 @@
           });
 
           document.getElementById('btn-fb-push').addEventListener('click', async function () {
-            const url = document.getElementById('set-fb-url').value.trim().replace(/\/+$/, '');
-            if (!url) return showToast('أدخل رابط Firebase أولاً', true);
-            localStorage.setItem(FIREBASE_URL_KEY, url);
-            const ok = await pushToFirebase();
-            if (ok) showToast('تم رفع كافة البيانات إلى Firebase بنجاح');
+            const pUrl = normFbUrl(document.getElementById('set-fb-url').value);
+            const bUrl = normFbUrl(document.getElementById('set-fb-backup-url')?.value || '');
+            const dual = !!document.getElementById('set-fb-dual-sync')?.checked;
+            if (!pUrl && !bUrl) return showToast('أدخل رابط Firebase أولاً', true);
+            syncFirebaseConfigToLocalAndDb(pUrl, bUrl, getActiveFirebaseSlot(), dual);
+            const ok = await pushToFirebase(true);
+            if (ok) showToast('تم رفع كافة البيانات إلى القاعدة النشطة بنجاح ✓');
             else showToast('فشل الرفع؛ تأكد من رابط Firebase وقواعد الأمان (Rules)', true);
           });
+
+          const mirrorBtn = document.getElementById('btn-fb-mirror-now');
+          if (mirrorBtn) {
+            mirrorBtn.addEventListener('click', async function () {
+              const pUrl = normFbUrl(document.getElementById('set-fb-url').value);
+              const bUrl = normFbUrl(document.getElementById('set-fb-backup-url')?.value || '');
+              const dual = !!document.getElementById('set-fb-dual-sync')?.checked;
+              if (!bUrl) return showToast('أدخل رابط القاعدة الاحتياطية أولاً', true);
+              if (bUrl === pUrl) return showToast('يجب أن يكون رابط الاحتياطية مختلفاً عن الرئيسية', true);
+              syncFirebaseConfigToLocalAndDb(pUrl, bUrl, getActiveFirebaseSlot(), dual);
+              saveDB();
+              this.disabled = true;
+              const oldTxt = this.textContent;
+              this.textContent = 'جاري النسخ...';
+              try {
+                const res = await fetchWithTimeout(bUrl + '/rafiq_db.json', {
+                  method: 'PUT',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(db)
+                }, 12000);
+                if (res && res.ok) showToast('تم نسخ كامل قاعدة البيانات إلى القاعدة الاحتياطية بنجاح ✓');
+                else showToast('فشل النسخ؛ تأكد من رابط القاعدة الاحتياطية وقواعد الأمان (Rules)', true);
+              } catch (err) {
+                showToast('تعذر الاتصال بالقاعدة الاحتياطية', true);
+              } finally {
+                this.disabled = false;
+                this.textContent = oldTxt;
+              }
+            });
+          }
+
+          const switchSlotBtn = document.getElementById('btn-fb-switch-slot');
+          if (switchSlotBtn) {
+            switchSlotBtn.addEventListener('click', async function () {
+              const pUrl = normFbUrl(document.getElementById('set-fb-url').value);
+              const bUrl = normFbUrl(document.getElementById('set-fb-backup-url')?.value || '');
+              const dual = !!document.getElementById('set-fb-dual-sync')?.checked;
+              const curSlot = getActiveFirebaseSlot();
+              const nextSlot = curSlot === 'backup' ? 'primary' : 'backup';
+              if (nextSlot === 'backup' && !bUrl) {
+                return showToast('أدخل رابط القاعدة الاحتياطية أولاً قبل التبديل إليها', true);
+              }
+              if (nextSlot === 'primary' && !pUrl) {
+                return showToast('أدخل رابط القاعدة الرئيسية أولاً قبل التبديل إليها', true);
+              }
+              syncFirebaseConfigToLocalAndDb(pUrl, bUrl, nextSlot, dual);
+              saveDB();
+              const label = nextSlot === 'backup' ? 'الاحتياطية 🟠' : 'الرئيسية 🟢';
+              showToast('تم التبديل إلى القاعدة ' + label + ' ✓');
+              await pullFromFirebase(false);
+              renderSettings(el);
+            });
+          }
 
           const waForm = document.getElementById('app-wa-form');
           if (waForm) {
@@ -15424,6 +15711,43 @@
               renderSettings(el);
             });
           }
+          const retentionSel = document.getElementById('cloud-retention-days');
+          if (retentionSel) {
+            retentionSel.addEventListener('change', function () {
+              if (!db.settings) db.settings = {};
+              db.settings.cloudBackupRetentionDays = Number(this.value || 0);
+              saveDB();
+              showToast(db.settings.cloudBackupRetentionDays > 0
+                ? 'تم ضبط الحذف التلقائي للنسخ الأقدم من ' + db.settings.cloudBackupRetentionDays + ' يوماً ✓'
+                : 'تم إيقاف الحذف التلقائي للنسخ السحابية ✓');
+            });
+          }
+          const pruneCloudBtn = document.getElementById('btn-prune-cloud-backups');
+          if (pruneCloudBtn) {
+            pruneCloudBtn.addEventListener('click', async function () {
+              if (!navigator.onLine) return showToast('يتطلب الاتصال بالإنترنت والسحابة', true);
+              const days = getCloudBackupRetentionDays() || 30;
+              if (!confirm('سيتم فحص النسخ السحابية وحذف أي نسخة أقدم من ' + days + ' يوماً (مع الإبقاء على آخر 3 نسخ على الأقل). هل تريد المتابعة؟')) return;
+              this.disabled = true;
+              const origText = this.textContent;
+              this.textContent = 'جاري التنظيف...';
+              try {
+                const res = await pruneOldCloudBackups(true);
+                if (res && res.error) showToast('تعذر تنظيف النسخ السحابية', true);
+                else if (res && res.deleted > 0) {
+                  showToast('تم حذف ' + res.deleted + ' نسخة قديمة (المتبقي: ' + res.kept + ') ✓');
+                  const pullBtn = document.getElementById('btn-pull-cloud-backups');
+                  const listEl = document.getElementById('cloud-backups-list');
+                  if (pullBtn && listEl && listEl.innerHTML.trim()) pullBtn.click();
+                } else {
+                  showToast('لا توجد نسخ أقدم من ' + days + ' يوماً (المتبقي: ' + (res.kept || 0) + ')');
+                }
+              } finally {
+                this.disabled = false;
+                this.textContent = origText;
+              }
+            });
+          }
           const pullCloudBkpBtn = document.getElementById('btn-pull-cloud-backups');
           if (pullCloudBkpBtn) {
             pullCloudBkpBtn.addEventListener('click', async function () {
@@ -15435,16 +15759,24 @@
               try {
                 const r = await fetchWithTimeout(baseUrl + '/rafiq_db_backups.json', { cache: 'no-store' }, 15000);
                 const obj = r.ok ? await r.json() : null;
-                if (!obj || typeof obj !== 'object') {
+                if (!obj || typeof obj !== 'object' || !Object.keys(obj).length) {
                   out.innerHTML = '<small style="color:var(--text-muted);">لا توجد نسخ سحابية محفوظة بعد (سيتم إنشاء نسخة تلقائياً مع أول حفظ).</small>';
                 } else {
                   const entries = Object.entries(obj).sort((a, b) => b[0].localeCompare(a[0]));
-                  out.innerHTML = '<details class="inline-mini-acc" open style="border:1.5px solid var(--border); border-radius:12px; padding:10px 12px; background:#f8fbf9;"><summary style="display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:pointer; font-weight:800; color:var(--emerald);"><span>☁️ النسخ السحابية اليومية (' + entries.length + ')</span><span class="badge badge-emerald">عرض / طي ▾</span></summary><div style="display:flex; flex-direction:column; gap:6px; margin-top:10px;">' + entries.map(([day, val]) => {
+                  const bulkBtnHtml = entries.length > 1
+                    ? '<div style="display:flex; justify-content:flex-end; margin-top:8px;"><button type="button" id="btn-delete-all-old-cloud" class="btn btn-outline btn-sm" style="border-color:#dc2626; color:#b91c1c;">حذف كل النسخ القديمة والإبقاء على الأحدث فقط 🗑️</button></div>'
+                    : '';
+                  out.innerHTML = '<details class="inline-mini-acc" open style="border:1.5px solid var(--border); border-radius:12px; padding:10px 12px; background:#f8fbf9;"><summary style="display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:pointer; font-weight:800; color:var(--emerald);"><span>☁️ النسخ السحابية اليومية (' + entries.length + ')</span><span class="badge badge-emerald">عرض / طي ▾</span></summary>' + bulkBtnHtml + '<div style="display:flex; flex-direction:column; gap:6px; margin-top:10px;">' + entries.map(([day, val], idx) => {
                     const bdb = val && val.db ? val.db : null;
-                    if (!bdb) return '';
-                    return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:6px 10px; background:#fff; border:1px solid var(--border); border-radius:8px;">
-                      <span><strong>نسخة ${escapeHtml(day)}</strong> — المراكز: ${(bdb.centers || []).length} | الطلاب: ${(bdb.students || []).length}</span>
-                      <button type="button" class="btn btn-primary btn-sm btn-restore-cloud-day" data-day="${escapeHtml(day)}">دمج واستعادة</button>
+                    const infoText = bdb
+                      ? 'المراكز: ' + (bdb.centers || []).length + ' | الطلاب: ' + (bdb.students || []).length
+                      : 'نسخة غير مكتملة';
+                    return `<div class="cloud-bkp-row" data-day="${escapeHtml(day)}" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:6px 10px; background:#fff; border:1px solid var(--border); border-radius:8px;">
+                      <span><strong>نسخة ${escapeHtml(day)}</strong>${idx === 0 ? ' <span class="badge badge-emerald" style="font-size:0.7rem;">الأحدث</span>' : ''} — ${infoText}</span>
+                      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        ${bdb ? `<button type="button" class="btn btn-primary btn-sm btn-restore-cloud-day" data-day="${escapeHtml(day)}">دمج واستعادة</button>` : ''}
+                        <button type="button" class="btn btn-outline btn-sm btn-delete-cloud-day" data-day="${escapeHtml(day)}" style="border-color:#dc2626; color:#b91c1c;">حذف 🗑️</button>
+                      </div>
                     </div>`;
                   }).join('') + '</div></details>';
                   out.querySelectorAll('.btn-restore-cloud-day').forEach((rb) => rb.addEventListener('click', function () {
@@ -15457,6 +15789,40 @@
                     showToast('تم دمج واستعادة نسخة ' + day + ' بنجاح ✓');
                     renderSettings(el);
                   }));
+                  out.querySelectorAll('.btn-delete-cloud-day').forEach((dbtn) => dbtn.addEventListener('click', async function () {
+                    const day = this.getAttribute('data-day');
+                    if (!confirm('هل تريد حذف النسخة السحابية ليوم ' + day + ' نهائياً من Firebase؟')) return;
+                    this.disabled = true;
+                    this.textContent = 'جاري الحذف...';
+                    const ok = await deleteCloudBackupDay(day);
+                    if (ok) {
+                      delete obj[day];
+                      const row = out.querySelector('.cloud-bkp-row[data-day="' + day + '"]');
+                      if (row) row.remove();
+                      showToast('تم حذف نسخة ' + day + ' من السحابة ✓');
+                    } else {
+                      this.disabled = false;
+                      this.textContent = 'حذف 🗑️';
+                      showToast('تعذر حذف النسخة من السحابة', true);
+                    }
+                  }));
+                  const delAllOldBtn = document.getElementById('btn-delete-all-old-cloud');
+                  if (delAllOldBtn) {
+                    delAllOldBtn.addEventListener('click', async function () {
+                      const newestDay = entries[0][0];
+                      const oldDays = entries.slice(1).map((e) => e[0]);
+                      if (!oldDays.length) return;
+                      if (!confirm('سيتم حذف ' + oldDays.length + ' نسخة قديمة من Firebase والإبقاء على أحدث نسخة (' + newestDay + ') فقط. هل أنت متأكد؟')) return;
+                      this.disabled = true;
+                      this.textContent = 'جاري الحذف...';
+                      let deleted = 0;
+                      for (const d of oldDays) {
+                        if (await deleteCloudBackupDay(d)) deleted++;
+                      }
+                      showToast('تم حذف ' + deleted + ' نسخة قديمة بنجاح ✓');
+                      pullCloudBkpBtn.click();
+                    });
+                  }
                 }
               } catch (e) {
                 showToast('تعذر جلب النسخ السحابية', true);
