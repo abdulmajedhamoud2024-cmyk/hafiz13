@@ -1275,7 +1275,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.11';
+      const APP_VERSION = '5.12';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2889,12 +2889,12 @@
               }
             }
             _lastSyncedSnapshots = captureDbKeySnapshots(db);
-            if (!silent) showToast('تمت المزامنة مع السحابة (Firebase) بنجاح');
+            if (!silent) showToast('تمت المزامنة مع السحابة (' + (getActiveFirebaseSlot() === 'cloudflare' ? 'Cloudflare D1' : 'Firebase') + ') بنجاح');
             return true;
           } else if (remote === null) {
             // First time empty Firebase DB: seed it with current local DB
             await pushToFirebase();
-            if (!silent) showToast('تم رفع قاعدة البيانات الأولية إلى Firebase');
+            if (!silent) showToast('تم رفع قاعدة البيانات الأولية إلى ' + (getActiveFirebaseSlot() === 'cloudflare' ? 'Cloudflare D1' : 'Firebase'));
             return true;
           }
           return false;
@@ -13090,7 +13090,7 @@
             <div class="grid-3" style="margin-bottom:14px;">
               <div style="background:var(--cream); padding:12px; border-radius:10px;">
                 <div style="font-size:0.82rem; color:var(--text-muted);">حالة الاتصال والمزامنة</div>
-                <div style="font-weight:700; color:var(--emerald); margin-top:4px;">${navigator.onLine ? 'متصل بالإنترنت' : 'وضع عدم الاتصال'} — ${getFirebaseUrl() ? 'مربوط بـ Firebase' : 'محلي فقط'}</div>
+                <div style="font-weight:700; color:var(--emerald); margin-top:4px;">${navigator.onLine ? 'متصل بالإنترنت' : 'وضع عدم الاتصال'} — ${getFirebaseUrl() ? (getActiveFirebaseSlot() === 'cloudflare' ? 'مربوط بـ Cloudflare D1' : (getActiveFirebaseSlot() === 'backup' ? 'مربوط بـ Firebase الاحتياطية' : 'مربوط بـ Firebase الرئيسية')) + (isDualFirebaseSyncEnabled() ? ' (مزامنة متعددة)' : '') : 'محلي فقط'}</div>
               </div>
               <div style="background:var(--cream); padding:12px; border-radius:10px;">
                 <div style="font-size:0.82rem; color:var(--text-muted);">إصدار التطبيق المثبت</div>
