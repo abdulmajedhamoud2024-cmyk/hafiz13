@@ -730,6 +730,58 @@
         body.rafiq-printing #rafiq-print-root th, body.rafiq-printing #rafiq-print-root td { border: 1px solid #cbd5e1 !important; padding: 5px 7px !important; text-align: right !important; }
         body.rafiq-printing #rafiq-print-root th { background: #114b37 !important; color: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       }
+
+    /* v5.14 UI Polish & Long-Table Collapse */
+    .rafiq-action-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+      gap: 8px;
+      width: 100%;
+    }
+    .rafiq-action-grid .btn {
+      width: 100%;
+      justify-content: center;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .table-responsive {
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+    }
+    .table-responsive table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+    .table-responsive table tbody tr:nth-child(even) {
+      background: rgba(248, 251, 249, 0.72);
+    }
+    tr.rafiq-row-collapsed {
+      display: none !important;
+    }
+    .rafiq-tbl-collapse-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 12px;
+      margin-top: 8px;
+      background: #f4f8f5;
+      border: 1px dashed #b9cec0;
+      border-radius: 10px;
+      font-size: 0.84rem;
+    }
+    @media print {
+      tr.rafiq-row-collapsed { display: table-row !important; }
+      .rafiq-tbl-collapse-bar { display: none !important; }
+    }
+    @media (max-width: 600px) {
+      .card-header { flex-direction: column; align-items: stretch; gap: 8px; }
+      .card-title { font-size: 1.04rem; }
+      input[type="date"].form-control, input[type="month"].form-control { min-height: 40px; }
+    }
   </style>
   <script>
     (function () {
@@ -1282,7 +1334,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.13';
+      const APP_VERSION = '5.14';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -4614,6 +4666,7 @@
         ['gr-stu', 'ex-stu', 'nm-stu', 'rs-stu', 'ts-stu', 'att-stu', 'ds-stu'].forEach((sid) => attachCenterCircleStudentCascade(sid));
         injectCustomFieldsSection(el, tabKey);
         enhanceCardsIntoAccordions(el, tabKey);
+        enhanceLongTablesCollapse(el);
       }
 
       const openFloatWindows = [];
@@ -4822,6 +4875,54 @@
           logSecurityEvent('warning', 'استرداد خطأ عرض في القسم: ' + activeTab, err && err.message ? err.message : '');
           el.innerHTML = `<div class="card"><p style="color:#C0392B; font-weight:700; margin-bottom:10px;">تعذر عرض هذا القسم: ${escapeHtml(err && err.message ? err.message : 'خطأ غير متوقع')}</p><button type="button" class="btn btn-primary btn-sm" onclick="window.renderActiveView && window.renderActiveView()">إصلاح تلقائي وإعادة المحاولة</button></div>`;
         }
+      }
+
+
+      function enhanceLongTablesCollapse(rootEl, maxVisibleRows) {
+        if (!rootEl) return;
+        const limit = maxVisibleRows || 12;
+        rootEl.querySelectorAll('.table-responsive table').forEach((tbl) => {
+          if (tbl.closest('.no-table-collapse') || tbl.dataset.collapseWired === '1') return;
+          const tbody = tbl.querySelector('tbody');
+          if (!tbody) return;
+          const rows = Array.from(tbody.querySelectorAll(':scope > tr'));
+          if (rows.length <= limit) return;
+          tbl.dataset.collapseWired = '1';
+          let expanded = false;
+
+          const wrap = tbl.closest('.table-responsive');
+          const oldBar = wrap.nextElementSibling;
+          if (oldBar && oldBar.classList.contains('rafiq-tbl-collapse-bar')) oldBar.remove();
+
+          const bar = document.createElement('div');
+          bar.className = 'rafiq-tbl-collapse-bar no-print';
+          const info = document.createElement('span');
+          info.style.cssText = 'color:var(--text-muted); font-weight:700;';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn btn-outline btn-sm';
+
+          const applyState = () => {
+            rows.forEach((tr, idx) => {
+              tr.classList.toggle('rafiq-row-collapsed', !expanded && idx >= limit);
+            });
+            info.textContent = expanded
+              ? ('يعرض جميع السطور (' + rows.length + ' سطر)')
+              : ('يعرض أول ' + limit + ' سطراً من أصل ' + rows.length + ' سطر');
+            btn.textContent = expanded
+              ? ('طي القائمة (عرض ' + limit + ' فقط) ▴')
+              : ('عرض الكل (' + rows.length + ' سطر) ▾');
+          };
+
+          btn.addEventListener('click', () => {
+            expanded = !expanded;
+            applyState();
+          });
+          bar.appendChild(info);
+          bar.appendChild(btn);
+          wrap.insertAdjacentElement('afterend', bar);
+          applyState();
+        });
       }
 
       const accordionState = {};
@@ -6004,7 +6105,7 @@
               <div style="margin:14px 0; padding:12px; border:1.5px solid var(--border); border-radius:12px; background:#f8fbf9;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
                   <h4 style="color:var(--emerald); margin:0;">📅 سجل الإنجازات اليومي والامتحانات (بحث بالتاريخ)</h4>
-                  <div class="no-print" style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <div class="no-print rafiq-action-grid" style="margin-top:6px;">
                     <button type="button" class="btn btn-primary btn-sm btn-print-stu-ach" data-sid="${escapeHtml(stu.id)}">طباعة 🖨️</button>
                     <button type="button" class="btn btn-primary btn-sm btn-pdf-stu-ach" data-sid="${escapeHtml(stu.id)}">تصدير PDF 📄</button>
                     <button type="button" class="btn btn-gold btn-sm btn-exp-stu-ach-xls" data-sid="${escapeHtml(stu.id)}">تصدير Excel 📥</button>
@@ -6912,7 +7013,57 @@
       function renderCenters(el) {
         if (!hasPerm('manage_centers')) return;
 
-        el.innerHTML = `
+        const canViewStuAch = hasPerm('view_student_achievements') || isGeneralManager();
+        const maAchCardHtml = canViewStuAch ? `
+          <div class="card no-print" style="border-right:4px solid var(--gold); margin-bottom:16px;">
+            <div class="card-header">
+              <div>
+                <div class="card-title">📅 ملف إنجازات الطالب اليومي والامتحانات (بحث بالتاريخ)</div>
+                <small style="color:var(--text-muted);">اختر طالباً وتاريخاً محدداً أو شهراً لعرض إنجازاته ودرجات امتحاناته مع الطباعة والتصدير.</small>
+              </div>
+              ${isGeneralManager() ? `<button type="button" id="ma-ach-btn-perms" class="btn btn-gold btn-sm">صلاحيات ملف الإنجازات 🔐</button>` : ''}
+            </div>
+            <div class="grid-3" style="align-items:end; margin-bottom:10px;">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label">اختر الطالب</label>
+                <select id="ma-ach-stu" class="form-control">
+                  <option value="">-- اختر طالباً لعرض ملف إنجازاته --</option>
+                  ${students.map((st) => `<option value="${escapeHtml(st.id)}">${escapeHtml(st.fullName)} (${escapeHtml(st.id)}) — ${escapeHtml(st.circleName || '')}</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label">تاريخ محدد (يوم واحد)</label>
+                <input type="date" id="ma-ach-exact" class="form-control" />
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label">اختيار شهر سريع</label>
+                <input type="month" id="ma-ach-month" class="form-control" />
+              </div>
+            </div>
+            <div class="grid-3" style="align-items:end; margin-bottom:10px;">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label">من تاريخ</label>
+                <input type="date" id="ma-ach-from" class="form-control" />
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label">إلى تاريخ</label>
+                <input type="date" id="ma-ach-to" class="form-control" />
+              </div>
+              <div>
+                <button type="button" id="ma-ach-all" class="btn btn-outline btn-sm" style="width:100%; min-height:40px;">عرض كل الفترة</button>
+              </div>
+            </div>
+            <div class="rafiq-action-grid" style="margin-bottom:12px;">
+              <button type="button" id="ma-ach-print" class="btn btn-primary btn-sm">طباعة 🖨️</button>
+              <button type="button" id="ma-ach-pdf" class="btn btn-primary btn-sm">تصدير PDF 📄</button>
+              <button type="button" id="ma-ach-xls" class="btn btn-gold btn-sm">تصدير Excel 📥</button>
+              <button type="button" id="ma-ach-csv" class="btn btn-outline btn-sm">CSV 📊</button>
+            </div>
+            <div id="ma-ach-body" style="color:var(--text-muted); font-size:0.88rem;">اختر طالباً من القائمة أعلاه لعرض سجل إنجازاته اليومي ودرجات امتحاناته.</div>
+          </div>
+        ` : '';
+
+        el.innerHTML = maAchCardHtml + `
           <div class="card no-print">
             <div class="card-header"><div class="card-title">إضافة مركز قرآني جديد</div></div>
             <form id="centers-add-form">
@@ -11233,6 +11384,7 @@
               const tr = this.closest('tr');
               if (tr) tr.classList.toggle('ma-row-unchecked', !this.checked);
               updateSelectionUI();
+          enhanceLongTablesCollapse(document.getElementById('ma-tbody')?.closest('.card'), 12);
             });
           });
           tbody.querySelectorAll('.btn-ma-edit').forEach((btn) => btn.addEventListener('click', function () {
@@ -11339,6 +11491,143 @@
           const { headers, dataRows } = getArchiveExportData();
           exportTableToCSV('سجل_الحفظ_والمراجعة_' + todayStr, headers, dataRows);
         });
+
+        if (canViewStuAch) {
+          const achStuSel = document.getElementById('ma-ach-stu');
+          const achExact = document.getElementById('ma-ach-exact');
+          const achMonth = document.getElementById('ma-ach-month');
+          const achFrom = document.getElementById('ma-ach-from');
+          const achTo = document.getElementById('ma-ach-to');
+          const achBody = document.getElementById('ma-ach-body');
+
+          const refreshMaAch = () => {
+            const sid = achStuSel ? achStuSel.value : '';
+            const stu = students.find((x) => x.id === sid);
+            if (!stu || !achBody) {
+              if (achBody) achBody.innerHTML = '<div style="color:var(--text-muted);">اختر طالباً من القائمة أعلاه لعرض سجل إنجازاته اليومي ودرجات امتحاناته.</div>';
+              return;
+            }
+            const ach = buildStudentPeriodAchievements(stu, achFrom.value || '', achTo.value || '');
+            achBody.innerHTML = `
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; font-size:0.84rem;">
+                <span class="badge badge-success">حفظ جديد: ${ach.nmPages} ص</span>
+                <span class="badge badge-emerald">مراجعة وتثبيت: ${ach.rsPages} ص</span>
+                <span class="badge badge-gold">حضور: ${ach.presentCount} | غياب/تأخر: ${ach.absentCount}</span>
+                <span class="badge badge-warning">الامتحانات: ${ach.exams.length}</span>
+              </div>
+              <div class="table-responsive" style="max-height:360px; overflow:auto;">
+                <table>
+                  <thead><tr><th>التاريخ</th><th>النشاط</th><th>السورة والآيات / البيان</th><th>الصفحات</th><th>التقدير / الحالة</th><th>ملاحظات</th></tr></thead>
+                  <tbody>
+                    ${ach.timeline.length ? ach.timeline.map((row) => `
+                      <tr>
+                        <td>${escapeHtml(row.date)}${row.time ? '<br><small style="color:var(--text-muted);">' + escapeHtml(row.time) + '</small>' : ''}</td>
+                        <td><span class="badge ${row.badgeCls}">${escapeHtml(row.type)}</span></td>
+                        <td>${escapeHtml(row.detail)}</td>
+                        <td>${row.pages !== null ? row.pages + ' ص' : '-'}</td>
+                        <td>${escapeHtml(row.status)}</td>
+                        <td>${escapeHtml(row.notes || '-')}</td>
+                      </tr>
+                    `).join('') : '<tr><td colspan="6" style="text-align:center;">لا توجد إنجازات مسجلة في هذه الفترة</td></tr>'}
+                  </tbody>
+                </table>
+              </div>
+            `;
+            enhanceLongTablesCollapse(achBody, 12);
+          };
+
+          achStuSel?.addEventListener('change', refreshMaAch);
+          achExact?.addEventListener('change', () => {
+            const dVal = achExact.value || '';
+            if (achMonth) achMonth.value = '';
+            if (achFrom) achFrom.value = dVal;
+            if (achTo) achTo.value = dVal;
+            refreshMaAch();
+          });
+          achMonth?.addEventListener('change', () => {
+            const mVal = achMonth.value;
+            if (achExact) achExact.value = '';
+            if (mVal && /^\d{4}-\d{2}$/.test(mVal)) {
+              const [yy, mm] = mVal.split('-').map(Number);
+              const lastDay = new Date(yy, mm, 0).getDate();
+              if (achFrom) achFrom.value = mVal + '-01';
+              if (achTo) achTo.value = mVal + '-' + String(lastDay).padStart(2, '0');
+            }
+            refreshMaAch();
+          });
+          achFrom?.addEventListener('change', refreshMaAch);
+          achTo?.addEventListener('change', refreshMaAch);
+          document.getElementById('ma-ach-all')?.addEventListener('click', () => {
+            if (achExact) achExact.value = '';
+            if (achMonth) achMonth.value = '';
+            if (achFrom) achFrom.value = '';
+            if (achTo) achTo.value = '';
+            refreshMaAch();
+          });
+          const getSelStu = () => students.find((x) => x.id === (achStuSel ? achStuSel.value : ''));
+          document.getElementById('ma-ach-print')?.addEventListener('click', () => {
+            const stu = getSelStu();
+            if (!stu) return showToast('يرجى اختيار الطالب أولاً', true);
+            printStudentAchievementsReport(stu, achFrom.value || '', achTo.value || '', false);
+          });
+          document.getElementById('ma-ach-pdf')?.addEventListener('click', () => {
+            const stu = getSelStu();
+            if (!stu) return showToast('يرجى اختيار الطالب أولاً', true);
+            printStudentAchievementsReport(stu, achFrom.value || '', achTo.value || '', true);
+          });
+          document.getElementById('ma-ach-xls')?.addEventListener('click', () => {
+            const stu = getSelStu();
+            if (!stu) return showToast('يرجى اختيار الطالب أولاً', true);
+            exportStudentAchievementsFile(stu, achFrom.value || '', achTo.value || '', 'xls');
+          });
+          document.getElementById('ma-ach-csv')?.addEventListener('click', () => {
+            const stu = getSelStu();
+            if (!stu) return showToast('يرجى اختيار الطالب أولاً', true);
+            exportStudentAchievementsFile(stu, achFrom.value || '', achTo.value || '', 'csv');
+          });
+
+          const achPermsBtn = document.getElementById('ma-ach-btn-perms');
+          if (achPermsBtn) {
+            achPermsBtn.addEventListener('click', () => {
+              const targetUsers = (db.users || []).filter((u) => u.role !== 'general_manager');
+              openModal(`
+                <h3 style="color:var(--emerald); margin-bottom:10px;">صلاحيات ملف إنجازات الطالب الشامل</h3>
+                <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:12px;">حدّد المستخدمين (مدراء المراكز، المعلمين، أولياء الأمور...) المخولين بالاطلاع على سجل الإنجازات اليومي والامتحانات وطباعته وتصديره:</p>
+                <div style="max-height:320px; overflow:auto; border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:14px;">
+                  ${targetUsers.map((u) => {
+                    const allowed = (u.permissions && Array.isArray(u.permissions))
+                      ? u.permissions.includes('view_student_achievements')
+                      : (ROLE_DEFAULT_PERMS[u.role] || []).includes('view_student_achievements');
+                    return `<label style="display:flex; justify-content:space-between; align-items:center; padding:6px 4px; border-bottom:1px solid #f0f0f0; cursor:pointer;">
+                      <span><strong>${escapeHtml(u.fullName)}</strong> <small style="color:var(--text-muted);">(${escapeHtml(ROLE_LABELS[u.role] || u.role)})</small></span>
+                      <input type="checkbox" class="ach-perm-chk" data-uid="${escapeHtml(u.id)}" ${allowed ? 'checked' : ''} />
+                    </label>`;
+                  }).join('')}
+                </div>
+                <div style="display:flex; gap:8px; justify-content:flex-end;">
+                  <button type="button" id="ach-perm-cancel" class="btn btn-outline">إلغاء</button>
+                  <button type="button" id="ach-perm-save" class="btn btn-primary">حفظ الصلاحيات ✓</button>
+                </div>
+              `);
+              document.getElementById('ach-perm-cancel').addEventListener('click', closeModal);
+              document.getElementById('ach-perm-save').addEventListener('click', () => {
+                document.querySelectorAll('.ach-perm-chk').forEach((chk) => {
+                  const u = db.users.find((x) => x.id === chk.getAttribute('data-uid'));
+                  if (!u) return;
+                  if (!Array.isArray(u.permissions)) u.permissions = (ROLE_DEFAULT_PERMS[u.role] || []).slice();
+                  if (chk.checked) {
+                    if (!u.permissions.includes('view_student_achievements')) u.permissions.push('view_student_achievements');
+                  } else {
+                    u.permissions = u.permissions.filter((p) => p !== 'view_student_achievements');
+                  }
+                });
+                saveDB();
+                closeModal();
+                showToast('تم تحديث صلاحيات ملف إنجازات الطالب ✓');
+              });
+            });
+          }
+        }
 
         syncCirclesAndStudents();
         renderArchiveTable();
@@ -16614,10 +16903,19 @@
           document.getElementById('btn-reset-media').addEventListener('click', function () {
             db.settings.logoDataUrl = '';
             db.settings.coverDataUrl = '';
+            if (currentUser && currentUser.centerId && db.settings.centerBranding && db.settings.centerBranding[currentUser.centerId]) {
+              db.settings.centerBranding[currentUser.centerId].logoDataUrl = '';
+              db.settings.centerBranding[currentUser.centerId].coverDataUrl = '';
+            }
+            const lInp = document.getElementById('set-app-logo');
+            const cInp = document.getElementById('set-app-cover');
+            if (lInp) lInp.value = '';
+            if (cInp) cInp.value = '';
             saveDB();
             renderBranding();
             logOperation('استعادة المظهر الافتراضي', 'إزالة الشعار والغلاف المخصص');
-            showToast('تمت استعادة الشعار والغلاف الافتراضي');
+            showToast('تمت استعادة الشعار والغلاف الافتراضي ✓');
+            renderSettings(el);
           });
 
           document.getElementById('add-center-form').addEventListener('submit', function (e) {
@@ -17007,13 +17305,21 @@
             });
           });
           document.getElementById('cb-reset-btn').addEventListener('click', () => {
-            if (db.settings.centerBranding && db.settings.centerBranding[currentUser.centerId]) {
+            if (db.settings.centerBranding && currentUser && currentUser.centerId && db.settings.centerBranding[currentUser.centerId]) {
               delete db.settings.centerBranding[currentUser.centerId];
-              saveDB();
-              renderBranding();
-              showToast('تمت استعادة الهوية الافتراضية للمركز');
-              renderSettings(el);
             }
+            if (isGeneralManager()) {
+              db.settings.logoDataUrl = '';
+              db.settings.coverDataUrl = '';
+            }
+            const cbl = document.getElementById('cb-logo');
+            const cbc = document.getElementById('cb-cover');
+            if (cbl) cbl.value = '';
+            if (cbc) cbc.value = '';
+            saveDB();
+            renderBranding();
+            showToast('تمت استعادة الهوية والشعار والغلاف الافتراضي ✓');
+            renderSettings(el);
           });
         }
 
