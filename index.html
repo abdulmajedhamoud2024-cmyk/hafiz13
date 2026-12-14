@@ -721,8 +721,14 @@
         #rafiq-window-taskbar { bottom: 12px; right: 272px; }
         .rafiq-float-win.is-maximized { height: calc(100vh - 80px) !important; }
       }
+      #rafiq-print-root { display: none; }
       @media print {
         #rafiq-window-taskbar, .rafiq-float-win { display: none !important; }
+        body.rafiq-printing > *:not(#rafiq-print-root) { display: none !important; }
+        body.rafiq-printing #rafiq-print-root { display: block !important; width: 100% !important; direction: rtl; font-family: Tahoma, Arial, sans-serif; color: #1b2a22; padding: 10px; }
+        body.rafiq-printing #rafiq-print-root table { width: 100% !important; border-collapse: collapse !important; font-size: 11px !important; margin-bottom: 14px; }
+        body.rafiq-printing #rafiq-print-root th, body.rafiq-printing #rafiq-print-root td { border: 1px solid #cbd5e1 !important; padding: 5px 7px !important; text-align: right !important; }
+        body.rafiq-printing #rafiq-print-root th { background: #114b37 !important; color: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       }
   </style>
   <script>
@@ -857,6 +863,7 @@
 
   <div id="modal-root" class="modal-backdrop hidden"></div>
   <div id="toast-container"></div>
+  <div id="rafiq-print-root" dir="rtl"></div>
 
   <script>
     (function () {
@@ -1275,7 +1282,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.12';
+      const APP_VERSION = '5.13';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2173,11 +2180,7 @@
           document.getElementById('pr-dl-xls').addEventListener('click', () => {
             const headers = ['الرقم', 'اسم الطالب', 'المركز والحلقة', 'الفترة', 'الحفظ الجديد', 'نطاق الحفظ', 'المراجعة', 'التثبيت', 'الحضور', 'الغياب', 'مُعد التقرير'];
             const row = [d.studentId, d.studentName, d.centerName + ' - ' + d.circleName, d.periodLabel, d.nmPages, d.rangeText, d.revPages, d.tathbitPages, d.presentCnt, d.absentCnt, d.creatorName + ' (' + d.creatorRole + ')'];
-            const tHtml = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" dir="rtl"><head><meta charset="UTF-8"/></head><body><table border="1"><thead><tr>' +
-              headers.map((h) => '<th style="background:#0B3D2E;color:#fff;">' + escapeHtml(h) + '</th>').join('') +
-              '</tr></thead><tbody><tr>' + row.map((c) => '<td>' + escapeHtml(c) + '</td>').join('') + '</tr></tbody></table></body></html>';
-            const blob = new Blob(['\uFEFF' + tHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'تقرير-' + d.studentId + '.xls'; a.click();
+            exportTableToExcel('تقرير-' + d.studentId, 'تقرير الطالب', headers, [row]);
           });
           document.getElementById('pr-dl-csv').addEventListener('click', () => {
             const headers = ['الرقم', 'اسم الطالب', 'الفترة', 'الحفظ الجديد', 'نطاق الحفظ', 'المراجعة', 'التثبيت', 'الحضور', 'الغياب', 'مُعد التقرير'];
@@ -2189,6 +2192,266 @@
           return true;
         } catch (e) { return false; }
       }
+
+      
+      // =========================================================================
+      // GLOBAL EXPORT (REAL .XLSX / .CSV) & POPUP-FREE PRINT / PDF HELPERS (v5.13)
+      // =========================================================================
+      function triggerBlobDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          try { URL.revokeObjectURL(url); } catch (e) {}
+          try { a.remove(); } catch (e) {}
+        }, 4000);
+      }
+
+      const _crc32Table = (() => {
+        const t = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+          t[i] = c >>> 0;
+        }
+        return t;
+      })();
+
+      function _crc32(bytes) {
+        let c = 0xFFFFFFFF;
+        for (let i = 0; i < bytes.length; i++) c = _crc32Table[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+        return (c ^ 0xFFFFFFFF) >>> 0;
+      }
+
+      function _buildZipStoreBlob(entries, mime) {
+        const enc = new TextEncoder();
+        const localParts = [];
+        const centralParts = [];
+        let offset = 0;
+        entries.forEach((ent) => {
+          const nameBytes = enc.encode(ent.name);
+          const dataBytes = typeof ent.data === 'string' ? enc.encode(ent.data) : ent.data;
+          const crc = _crc32(dataBytes);
+          const lh = new Uint8Array(30 + nameBytes.length);
+          const lv = new DataView(lh.buffer);
+          lv.setUint32(0, 0x04034B50, true);
+          lv.setUint16(4, 20, true);
+          lv.setUint16(6, 0x0800, true);
+          lv.setUint16(8, 0, true);
+          lv.setUint16(10, 0, true);
+          lv.setUint16(12, 0x5421, true);
+          lv.setUint32(14, crc, true);
+          lv.setUint32(18, dataBytes.length, true);
+          lv.setUint32(22, dataBytes.length, true);
+          lv.setUint16(26, nameBytes.length, true);
+          lv.setUint16(28, 0, true);
+          lh.set(nameBytes, 30);
+          localParts.push(lh, dataBytes);
+
+          const ch = new Uint8Array(46 + nameBytes.length);
+          const cv = new DataView(ch.buffer);
+          cv.setUint32(0, 0x02014B50, true);
+          cv.setUint16(4, 20, true);
+          cv.setUint16(6, 20, true);
+          cv.setUint16(8, 0x0800, true);
+          cv.setUint16(10, 0, true);
+          cv.setUint16(12, 0, true);
+          cv.setUint16(14, 0x5421, true);
+          cv.setUint32(16, crc, true);
+          cv.setUint32(20, dataBytes.length, true);
+          cv.setUint32(24, dataBytes.length, true);
+          cv.setUint16(28, nameBytes.length, true);
+          cv.setUint16(30, 0, true);
+          cv.setUint16(32, 0, true);
+          cv.setUint16(34, 0, true);
+          cv.setUint16(36, 0, true);
+          cv.setUint32(38, 0, true);
+          cv.setUint32(42, offset, true);
+          ch.set(nameBytes, 46);
+          centralParts.push(ch);
+          offset += lh.length + dataBytes.length;
+        });
+        const cdSize = centralParts.reduce((s, p) => s + p.length, 0);
+        const eocd = new Uint8Array(22);
+        const ev = new DataView(eocd.buffer);
+        ev.setUint32(0, 0x06054B50, true);
+        ev.setUint16(4, 0, true);
+        ev.setUint16(6, 0, true);
+        ev.setUint16(8, entries.length, true);
+        ev.setUint16(10, entries.length, true);
+        ev.setUint32(12, cdSize, true);
+        ev.setUint32(16, offset, true);
+        ev.setUint16(20, 0, true);
+        return new Blob([...localParts, ...centralParts, eocd], { type: mime });
+      }
+
+      function _xmlEsc(v) {
+        return String(v == null ? '' : v)
+          .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function _colLetter(idx) {
+        let s = '';
+        let n = idx + 1;
+        while (n > 0) {
+          const r = (n - 1) % 26;
+          s = String.fromCharCode(65 + r) + s;
+          n = Math.floor((n - 1) / 26);
+        }
+        return s;
+      }
+
+      function buildXlsxBlob(sheets) {
+        const cleanSheets = (sheets && sheets.length ? sheets : [{ name: 'السجل', headers: [], rows: [] }]).map((sh, idx) => {
+          const rawName = String(sh.name || ('ورقة_' + (idx + 1))).replace(/[\\/?*[\]:]/g, ' ').trim().slice(0, 31) || ('ورقة_' + (idx + 1));
+          return { name: rawName, headers: sh.headers || [], rows: sh.rows || [] };
+        });
+        const usedNames = new Set();
+        cleanSheets.forEach((sh, i) => {
+          let nm = sh.name;
+          if (usedNames.has(nm)) nm = (nm.slice(0, 27) + '_' + (i + 1));
+          usedNames.add(nm);
+          sh.name = nm;
+        });
+
+        const entries = [];
+        const sheetOverrides = cleanSheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('');
+        entries.push({
+          name: '[Content_Types].xml',
+          data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheetOverrides}</Types>`
+        });
+        entries.push({
+          name: '_rels/.rels',
+          data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'
+        });
+        const sheetDefs = cleanSheets.map((sh, i) => `<sheet name="${_xmlEsc(sh.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('');
+        entries.push({
+          name: 'xl/workbook.xml',
+          data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheetDefs}</sheets></workbook>`
+        });
+        const wbRels = cleanSheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('');
+        entries.push({
+          name: 'xl/_rels/workbook.xml.rels',
+          data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${wbRels}<Relationship Id="rId${cleanSheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`
+        });
+        entries.push({
+          name: 'xl/styles.xml',
+          data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Tahoma"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Tahoma"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF114B37"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFCBD5E1"/></left><right style="thin"><color rgb="FFCBD5E1"/></right><top style="thin"><color rgb="FFCBD5E1"/></top><bottom style="thin"><color rgb="FFCBD5E1"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf></cellXfs></styleSheet>'
+        });
+
+        cleanSheets.forEach((sh, i) => {
+          const allRows = (sh.headers && sh.headers.length ? [sh.headers] : []).concat(sh.rows || []);
+          const colCount = Math.max(1, ...allRows.map((r) => r.length));
+          const colWidths = new Array(colCount).fill(12);
+          allRows.forEach((r) => {
+            r.forEach((val, ci) => {
+              const len = String(val == null ? '' : val).length + 4;
+              if (len > colWidths[ci]) colWidths[ci] = Math.min(48, len);
+            });
+          });
+          const colsXml = '<cols>' + colWidths.map((w, ci) => `<col min="${ci + 1}" max="${ci + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>';
+          const rowsXml = allRows.map((r, rIdx) => {
+            const styleId = (sh.headers && sh.headers.length && rIdx === 0) ? 1 : 2;
+            const cellsXml = r.map((val, cIdx) => {
+              const ref = _colLetter(cIdx) + (rIdx + 1);
+              if (typeof val === 'number' && Number.isFinite(val)) {
+                return `<c r="${ref}" s="${styleId}" t="n"><v>${val}</v></c>`;
+              }
+              return `<c r="${ref}" s="${styleId}" t="inlineStr"><is><t xml:space="preserve">${_xmlEsc(val)}</t></is></c>`;
+            }).join('');
+            return `<row r="${rIdx + 1}">${cellsXml}</row>`;
+          }).join('');
+          entries.push({
+            name: `xl/worksheets/sheet${i + 1}.xml`,
+            data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"/></sheetViews>${colsXml}<sheetData>${rowsXml}</sheetData></worksheet>`
+          });
+        });
+
+        return _buildZipStoreBlob(entries, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      }
+
+      window.exportTableToCSV = function exportTableToCSV(filename, headers, rows) {
+        const cleanName = String(filename || 'export').replace(/\.csv$/i, '') + '.csv';
+        const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+        const lines = [headers.map(esc).join(',')].concat((rows || []).map((r) => r.map(esc).join(',')));
+        const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        triggerBlobDownload(blob, cleanName);
+        showToast('تم تصدير ملف CSV بنجاح ✓');
+      };
+
+      window.exportTableToExcel = function exportTableToExcel(filename, titleOrHeaders, headersOrRows, maybeRows) {
+        let sheetName = 'السجل';
+        let headers = [];
+        let rows = [];
+        if (Array.isArray(titleOrHeaders)) {
+          headers = titleOrHeaders;
+          rows = headersOrRows || [];
+        } else {
+          sheetName = String(titleOrHeaders || 'السجل');
+          headers = headersOrRows || [];
+          rows = maybeRows || [];
+        }
+        const cleanName = String(filename || 'export').replace(/\.(xlsx?|csv)$/i, '') + '.xlsx';
+        if (typeof XLSX !== 'undefined' && XLSX.utils) {
+          const ws = XLSX.utils.aoa_to_sheet([headers].concat(rows || []));
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31) || 'السجل');
+          XLSX.writeFile(wb, cleanName);
+          showToast('تم تصدير ملف Excel (.xlsx) بنجاح ✓');
+          return;
+        }
+        const blob = buildXlsxBlob([{ name: sheetName, headers, rows }]);
+        triggerBlobDownload(blob, cleanName);
+        showToast('تم تصدير ملف Excel (.xlsx) بنجاح ✓');
+      };
+
+      window.exportMultiSheetExcel = function exportMultiSheetExcel(filename, sections) {
+        const cleanName = String(filename || 'report').replace(/\.(xlsx?|csv)$/i, '') + '.xlsx';
+        const sheets = (sections || []).map((sec, idx) => ({
+          name: sec.title || ('قسم_' + (idx + 1)),
+          headers: sec.headers || [],
+          rows: sec.rows || []
+        }));
+        const blob = buildXlsxBlob(sheets);
+        triggerBlobDownload(blob, cleanName);
+        showToast('تم تصدير ملف Excel (.xlsx) بنجاح ✓');
+      };
+
+      window.rafiqPrintHtml = function rafiqPrintHtml(title, bodyHtml, isPdfIntent) {
+        const root = document.getElementById('rafiq-print-root');
+        if (!root) {
+          window.print();
+          return;
+        }
+        const prevTitle = document.title;
+        if (title) document.title = title;
+        root.innerHTML = bodyHtml;
+        document.body.classList.add('rafiq-printing');
+        if (isPdfIntent) {
+          showToast('اختر «حفظ كـ PDF» من نافذة الطباعة لحفظ الملف 📄');
+        }
+        const cleanup = () => {
+          document.body.classList.remove('rafiq-printing');
+          root.innerHTML = '';
+          document.title = prevTitle;
+        };
+        window.addEventListener('afterprint', cleanup, { once: true });
+        setTimeout(() => {
+          try { window.print(); } finally {
+            setTimeout(() => {
+              if (document.body.classList.contains('rafiq-printing')) cleanup();
+            }, 2500);
+          }
+        }, 120);
+      };
 
       function updateNetStatusBadge() {
         const badge = document.getElementById('net-status-badge');
@@ -5493,7 +5756,7 @@
         }
       }
 
-      function printStudentAchievementsReport(stu, fromDate, toDate) {
+      function printStudentAchievementsReport(stu, fromDate, toDate, isPdfIntent) {
         const data = buildStudentPeriodAchievements(stu, fromDate, toDate);
         const periodLabel = (fromDate || toDate)
           ? ('من ' + (fromDate || 'البداية') + ' إلى ' + (toDate || 'الآن'))
@@ -5564,11 +5827,10 @@
           <h3>3. الدرجات الدورية والتقييمات</h3>
           <table><thead><tr><th>الفترة</th><th>الحفظ</th><th>المراجعة</th><th>التلاوة</th><th>الأداء</th><th>الحضور</th><th>السلوك</th><th>الدروس</th><th>المجموع</th><th>المعدل</th><th>التقدير</th></tr></thead><tbody>${grHtml}</tbody></table>
         </body></html>`;
-        const w = window.open('', '_blank');
-        if (!w) return showToast('يرجى السماح بالنوافذ المنبثقة للطباعة', true);
-        w.document.open();
-        w.document.write(htmlDoc);
-        w.document.close();
+        const innerMatch = htmlDoc.match(/<body>([\s\S]*)<\/body>/i);
+        const stylesMatch = htmlDoc.match(/<style>([\s\S]*)<\/style>/i);
+        const bodyOnly = (stylesMatch ? '<style>' + stylesMatch[1] + '</style>' : '') + (innerMatch ? innerMatch[1] : htmlDoc);
+        rafiqPrintHtml('تقرير إنجازات الطالب - ' + (stu.fullName || ''), bodyOnly, !!isPdfIntent);
       }
 
       function renderParentPortal(el) {
@@ -5744,8 +6006,9 @@
                   <h4 style="color:var(--emerald); margin:0;">📅 سجل الإنجازات اليومي والامتحانات (بحث بالتاريخ)</h4>
                   <div class="no-print" style="display:flex; gap:6px; flex-wrap:wrap;">
                     <button type="button" class="btn btn-primary btn-sm btn-print-stu-ach" data-sid="${escapeHtml(stu.id)}">طباعة 🖨️</button>
+                    <button type="button" class="btn btn-primary btn-sm btn-pdf-stu-ach" data-sid="${escapeHtml(stu.id)}">تصدير PDF 📄</button>
                     <button type="button" class="btn btn-gold btn-sm btn-exp-stu-ach-xls" data-sid="${escapeHtml(stu.id)}">تصدير Excel 📥</button>
-                    <button type="button" class="btn btn-outline btn-sm btn-exp-stu-ach-csv" data-sid="${escapeHtml(stu.id)}">CSV 📄</button>
+                    <button type="button" class="btn btn-outline btn-sm btn-exp-stu-ach-csv" data-sid="${escapeHtml(stu.id)}">CSV 📊</button>
                   </div>
                 </div>
                 <div class="no-print" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:8px; align-items:end; margin-bottom:10px;">
@@ -5908,7 +6171,15 @@
           if (!stu) return;
           const fromVal = el.querySelector('.pp-ach-from[data-sid="' + sid + '"]')?.value || '';
           const toVal = el.querySelector('.pp-ach-to[data-sid="' + sid + '"]')?.value || '';
-          printStudentAchievementsReport(stu, fromVal, toVal);
+          printStudentAchievementsReport(stu, fromVal, toVal, false);
+        }));
+        el.querySelectorAll('.btn-pdf-stu-ach').forEach((btn) => btn.addEventListener('click', function () {
+          const sid = this.getAttribute('data-sid');
+          const stu = db.students.find((x) => x.id === sid);
+          if (!stu) return;
+          const fromVal = el.querySelector('.pp-ach-from[data-sid="' + sid + '"]')?.value || '';
+          const toVal = el.querySelector('.pp-ach-to[data-sid="' + sid + '"]')?.value || '';
+          printStudentAchievementsReport(stu, fromVal, toVal, true);
         }));
         el.querySelectorAll('.btn-exp-stu-ach-xls').forEach((btn) => btn.addEventListener('click', function () {
           const sid = this.getAttribute('data-sid');
@@ -6427,10 +6698,10 @@
         });
         document.getElementById('ex-btn-print')?.addEventListener('click', () => {
           const rows = getVisibleExamRows();
-          const w = window.open('', '_blank');
-          if (!w) return showToast('يرجى السماح بالنوافذ المنبثقة للطباعة', true);
-          w.document.write('<html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>كشف درجات الامتحانات</title><style>body{font-family:Tahoma,Arial;padding:20px;}table{width:100%;border-collapse:collapse;font-size:12px;}th,td{border:1px solid #cbd5e1;padding:6px;text-align:right;}th{background:#114b37;color:#fff;}@media print{button{display:none;}}</style></head><body><h2>كشف درجات الامتحانات المرفوعة</h2><button onclick="window.print()">طباعة 🖨️</button><table><thead><tr><th>التاريخ</th><th>الطالب</th><th>نوع الامتحان</th><th>العنوان / الفئة</th><th>الدرجة</th><th>النسبة والتقدير</th><th>ملاحظات</th><th>بواسطة</th></tr></thead><tbody>' + rows.map((r) => '<tr>' + r.map((c) => '<td>' + escapeHtml(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table></body></html>');
-          w.document.close();
+          const bodyHtml = '<h2 style="color:#114b37; margin-bottom:10px;">كشف درجات الامتحانات المرفوعة</h2><table><thead><tr><th>التاريخ</th><th>الطالب</th><th>نوع الامتحان</th><th>العنوان / الفئة</th><th>الدرجة</th><th>النسبة والتقدير</th><th>ملاحظات</th><th>بواسطة</th></tr></thead><tbody>' +
+            (rows.length ? rows.map((r) => '<tr>' + r.map((c) => '<td>' + escapeHtml(c) + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="8" style="text-align:center;">لا توجد نتائج مطابقة</td></tr>') +
+            '</tbody></table>';
+          rafiqPrintHtml('كشف درجات الامتحانات', bodyHtml, false);
         });
         el.querySelectorAll('.btn-del-exam-res').forEach((b) => b.addEventListener('click', function () {
           const exid = this.getAttribute('data-exid');
@@ -11059,36 +11330,7 @@
           });
           return { headers, dataRows };
         }
-        function exportTableToCSV(filename, headers, rows) {
-          const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-          const lines = [headers.map(esc).join(',')].concat((rows || []).map((r) => r.map(esc).join(',')));
-          const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = filename + '.csv';
-          document.body.appendChild(a);
-          a.click();
-          setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-        }
-        function exportTableToExcel(filename, headers, rows) {
-          if (typeof XLSX !== 'undefined' && XLSX.utils) {
-            const ws = XLSX.utils.aoa_to_sheet([headers].concat(rows || []));
-            const wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws, 'السجل');
-            XLSX.writeFile(wb, filename + '.xlsx');
-            return;
-          }
-          const ths = headers.map((h) => '<th>' + escapeHtml(String(h || '')) + '</th>').join('');
-          const trs = (rows || []).map((r) => '<tr>' + r.map((c) => '<td>' + escapeHtml(String(c == null ? '' : c)) + '</td>').join('') + '</tr>').join('');
-          const doc = '<html dir="rtl"><head><meta charset="utf-8"></head><body><table border="1"><thead><tr>' + ths + '</tr></thead><tbody>' + trs + '</tbody></table></body></html>';
-          const blob = new Blob(['\uFEFF' + doc], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = filename + '.xls';
-          document.body.appendChild(a);
-          a.click();
-          setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-        }
+        // exportTableToCSV & exportTableToExcel moved to global scope (v5.13)
         document.getElementById('ma-xls-btn').addEventListener('click', () => {
           const { headers, dataRows } = getArchiveExportData();
           exportTableToExcel('سجل_الحفظ_والمراجعة_' + todayStr, headers, dataRows);
@@ -11786,23 +12028,8 @@
         });
 
         document.getElementById('btn-export-xls').addEventListener('click', () => {
-          const sectionsHtml = currentSections.map((sec) =>
-            '<h3>' + escapeHtml(sec.title) + '</h3><table border="1"><thead><tr>' +
-            sec.headers.map((h) => '<th style="background:#0B3D2E;color:#fff;">' + escapeHtml(h) + '</th>').join('') +
-            '</tr></thead><tbody>' +
-            sec.rows.map((r) => '<tr>' + r.map((c) => '<td>' + escapeHtml(c) + '</td>').join('') + '</tr>').join('') +
-            '</tbody></table><br/>'
-          ).join('');
-          const tableHtml = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl"><head><meta charset="UTF-8"/></head><body>' + sectionsHtml + '</body></html>';
-          const blob = new Blob(['\uFEFF' + tableHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = 'rafiq-report-' + new Date().toISOString().split('T')[0] + '.xls';
-          document.body.appendChild(a); a.click(); document.body.removeChild(a);
-          URL.revokeObjectURL(url);
+          exportMultiSheetExcel('rafiq-report-' + new Date().toISOString().split('T')[0], currentSections);
           logOperation('تصدير تقرير Excel', getSelectedTypes().join(','));
-          showToast('تم تصدير ملف Excel بنجاح');
         });
 
         document.getElementById('btn-export-csv').addEventListener('click', () => {
@@ -14190,17 +14417,14 @@
           });
           document.getElementById('creg-export-xls').addEventListener('click', () => {
             const list = getFilteredRegs();
-            const tbl = `<table border="1"><tr><th>#</th><th>الاسم الرباعي</th><th>الهاتف</th><th>سنة الميلاد</th><th>مقدار الحفظ</th><th>الفئة</th><th>الجهة</th><th>رابط الإرسالية / المرفقات</th><th>الحالة</th><th>التاريخ</th></tr>${list.map((r, i) => {
+            const headers = ['#', 'الاسم الرباعي', 'الهاتف', 'سنة الميلاد', 'مقدار الحفظ', 'الفئة', 'الجهة', 'المرفقات', 'الحالة', 'التاريخ'];
+            const rows = list.map((r, i) => {
               const atts = getRegAttachments(r);
               const attUrl = getCompAttachmentUrl(r.id);
-              const attCell = atts.length ? (attUrl ? `<a href="${escapeHtml(attUrl)}">فتح المرفقات (${atts.length}) - ${escapeHtml(atts.map((a) => a.name).join('، '))}</a>` : escapeHtml(atts.map((a) => a.name).join('، '))) : 'لا توجد';
-              return `<tr><td>${i + 1}</td><td>${escapeHtml(r.fullName)}</td><td>${escapeHtml(r.phone || '')}</td><td>${escapeHtml(r.birthYear || '')}</td><td>${escapeHtml(r.memorizationAmount || '')}</td><td>${escapeHtml(r.category)}</td><td>${escapeHtml(r.entityName || '')}</td><td>${attCell}</td><td>${escapeHtml(r.status || '')}</td><td>${escapeHtml(r.createdAt || '')}</td></tr>`;
-            }).join('')}</table>`;
-            const blob = new Blob(['\uFEFF<html dir="rtl"><meta charset="UTF-8"><body>' + tbl + '</body></html>'], { type: 'application/vnd.ms-excel;charset=utf-8' });
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = 'competition-registrations.xls';
-            a.click();
+              const attCell = atts.length ? (atts.map((a) => a.name).join('، ') + (attUrl ? ' (' + attUrl + ')' : '')) : 'لا توجد';
+              return [i + 1, r.fullName || '', r.phone || '', r.birthYear || '', r.memorizationAmount || '', r.category || '', r.entityName || '', attCell, r.status || '', r.createdAt || ''];
+            });
+            exportTableToExcel('competition-registrations', 'المسجلون في المسابقة', headers, rows);
           });
         } else if (activeCompTab === 'results') {
           const criteria = comp.criteria || [];
@@ -14331,12 +14555,13 @@
             window.print();
           });
           document.getElementById('cres-export-xls').addEventListener('click', () => {
-            const tbl = `<table border="1"><tr><th>الترتيب</th><th>المتسابق</th><th>الفئة</th><th>الجهة</th>${criteria.map((c) => `<th>${escapeHtml(c.label)} (${c.max})</th>`).join('')}<th>المجموع</th><th>المعدل</th><th>التقدير</th></tr>${ranked.map(({ r, m }, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(r.fullName)}</td><td>${escapeHtml(r.category)}</td><td>${escapeHtml(r.entityName || '')}</td>${criteria.map((c) => `<td>${Number((r.scores && r.scores[c.id]) || 0)}</td>`).join('')}<td>${m.total} / ${m.maxTotal}</td><td>${m.avg}%</td><td>${escapeHtml(m.rating)}</td></tr>`).join('')}</table>`;
-            const blob = new Blob(['\uFEFF<html dir="rtl"><meta charset="UTF-8"><body>' + tbl + '</body></html>'], { type: 'application/vnd.ms-excel;charset=utf-8' });
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = 'competition-results.xls';
-            a.click();
+            const headers = ['الترتيب', 'المتسابق', 'الفئة', 'الجهة', ...criteria.map((c) => c.label + ' (' + c.max + ')'), 'المجموع', 'المعدل', 'التقدير'];
+            const rows = ranked.map(({ r, m }, i) => [
+              i + 1, r.fullName || '', r.category || '', r.entityName || '',
+              ...criteria.map((c) => Number((r.scores && r.scores[c.id]) || 0)),
+              m.total + ' / ' + m.maxTotal, m.avg + '%', m.rating || ''
+            ]);
+            exportTableToExcel('competition-results', 'نتائج المسابقة', headers, rows);
           });
         } else if (activeCompTab === 'certs') {
           const ranked = compRegs.slice().map((r) => ({ r, m: computeCompScoreMetrics(r, comp) })).sort((a, b) => b.m.total - a.m.total);
