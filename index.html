@@ -1334,7 +1334,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.16';
+      const APP_VERSION = '5.17';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -4466,8 +4466,70 @@
         { id: 'plans', label: 'الخطط' },
         { id: 'supervision', label: 'الإشراف والتوجيه' },
         { id: 'competitions', label: 'المسابقات القرآنية' },
+        { id: 'mem_archive', label: 'سجل الحفظ والمراجعة والتثبيت' },
         { id: 'tasks', label: 'قائمة المهام' }
       ];
+
+      const CUSTOM_FIELD_SUBTARGETS = {
+        all: [{ id: 'all_sub', label: 'نهاية القسم (عام)' }],
+        daily_session: [
+          { id: 'ds_nm', label: 'فرع الحفظ الجديد', selectors: ['#dsnm-form', '#nm-form'] },
+          { id: 'ds_rs', label: 'فرع المراجعة', selectors: ['#dsrs-form', '#rs-form'] },
+          { id: 'ds_ts', label: 'فرع التثبيت والسرد', selectors: ['#dsts-form', '#ts-form'] },
+          { id: 'ds_att', label: 'فرع الحضور والغياب', selectors: ['#dsatt-form', '#att-form'] },
+          { id: 'all_sub', label: 'نهاية صفحة التسميع (عام)' }
+        ],
+        grades: [
+          { id: 'gr_periodic', label: 'فرع رصد الدرجات الدورية (من 200)', selectors: ['#grade-form'] },
+          { id: 'gr_exams', label: 'فرع درجات الامتحانات واختبارات الفئات', selectors: ['#exam-upload-form', '#exam-results-table'] },
+          { id: 'all_sub', label: 'نهاية قسم الدرجات (عام)' }
+        ],
+        circles_teachers: [
+          { id: 'ct_circle', label: 'فرع إضافة / بيانات الحلقة القرآنية', selectors: ['#ct-add-circle-form'] },
+          { id: 'ct_teacher', label: 'فرع إضافة / بيانات المعلم', selectors: ['#ct-add-teacher-form'] },
+          { id: 'all_sub', label: 'نهاية قسم الحلقات والمعلمين (عام)' }
+        ],
+        students: [
+          { id: 'stu_add', label: 'نموذج إضافة طالب جديد', selectors: ['#add-student-form'] },
+          { id: 'all_sub', label: 'نهاية قائمة الطلاب' }
+        ],
+        registration: [
+          { id: 'reg_form', label: 'استمارة التسجيل والقبول', selectors: ['#reg-form'] },
+          { id: 'all_sub', label: 'نهاية سجل التسجيل' }
+        ],
+        centers: [
+          { id: 'ctr_add', label: 'نموذج إضافة مركز قرآني جديد', selectors: ['#centers-add-form'] },
+          { id: 'all_sub', label: 'نهاية قائمة المراكز' }
+        ],
+        plans: [
+          { id: 'plan_form', label: 'نموذج إضافة خطة', selectors: ['#plan-form'] },
+          { id: 'all_sub', label: 'نهاية قسم الخطط' }
+        ],
+        supervision: [
+          { id: 'sup_form', label: 'نموذج الزيارة / التقييم الإشرافي', selectors: ['#sup-form'] },
+          { id: 'all_sub', label: 'نهاية سجل الإشراف' }
+        ],
+        competitions: [
+          { id: 'comp_reg', label: 'فرع التسجيل والمشاركين في المسابقة', selectors: ['#comp-admin-reg-form', '#creg-export-xls'] },
+          { id: 'comp_res', label: 'فرع النتائج والتقييم في المسابقة', selectors: ['#cres-export-xls'] },
+          { id: 'comp_certs', label: 'فرع الشهادات في المسابقة', selectors: ['#comp-cert-cfg-form'] },
+          { id: 'all_sub', label: 'نهاية قسم المسابقات (عام)' }
+        ],
+        mem_archive: [
+          { id: 'ma_ach', label: 'فرع ملف إنجازات الطالب اليومي', selectors: ['#ma-ach-body'] },
+          { id: 'all_sub', label: 'نهاية سجل الحفظ والمراجعة' }
+        ],
+        tasks: [
+          { id: 'tsk_form', label: 'نموذج إضافة مهمة جديدة', selectors: ['#task-form'] },
+          { id: 'all_sub', label: 'نهاية قائمة المهام' }
+        ]
+      };
+
+      function getSubTargetLabel(modId, subId) {
+        const list = CUSTOM_FIELD_SUBTARGETS[modId] || CUSTOM_FIELD_SUBTARGETS.all;
+        const hit = list.find((s) => s.id === (subId || 'all_sub'));
+        return hit ? hit.label : 'الموضع الافتراضي';
+      }
 
       function canUserUseCustomField(f) {
         if (!currentUser || !f) return false;
@@ -4486,162 +4548,196 @@
         const maxC = Math.max(0, Number(cfg.maxCount ?? 5));
         if (maxC <= 0) return;
 
+        const effectiveMod = ['new_mem', 'review_sard', 'tathbit_sard', 'attendance'].includes(tabId) ? 'daily_session' : tabId;
         const activeFields = (cfg.fields || [])
-          .filter((f) => (f.targetModule === 'all' || f.targetModule === tabId) && canUserUseCustomField(f))
+          .filter((f) => (f.targetModule === 'all' || f.targetModule === effectiveMod || f.targetModule === tabId) && canUserUseCustomField(f))
           .slice(0, maxC);
 
         if (!activeFields.length) return;
 
-        const existingCard = document.getElementById('cf-dynamic-card');
-        if (existingCard) existingCard.remove();
+        el.querySelectorAll('.cf-dynamic-block').forEach((n) => n.remove());
 
-        const moduleRecords = (db.customFieldRecords || [])
-          .filter((r) => r.module === tabId && (isGlobalScopeUser() || !r.centerId || r.centerId === currentUser.centerId))
-          .slice()
-          .reverse();
+        // Group fields by exact subTarget
+        const groups = new Map();
+        activeFields.forEach((f) => {
+          const subKey = (f.targetModule === effectiveMod || f.targetModule === tabId) ? (f.subTarget || 'all_sub') : 'all_sub';
+          if (!groups.has(subKey)) groups.set(subKey, []);
+          groups.get(subKey).push(f);
+        });
 
-        const getFieldCellVal = (rec, f, idx) => {
-          const items = rec.items || [];
-          const hit = items.find((it) => it.fieldId === f.id || (f.label && it.label === f.label)) || items[idx];
-          return hit && hit.value ? hit.value : '-';
-        };
+        const subDefs = CUSTOM_FIELD_SUBTARGETS[effectiveMod] || [];
 
-        const card = document.createElement('div');
-        card.id = 'cf-dynamic-card';
-        card.className = 'card';
-        card.style.marginTop = '14px';
-        card.style.borderRight = '4px solid var(--gold)';
-        card.innerHTML = `
-          <details open>
-            <summary style="cursor:pointer; font-weight:800; color:var(--emerald); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <span>📝 الحقول الاختيارية الإضافية (${activeFields.length}) — آلية في الجدول والتقرير</span>
-              <span class="badge badge-gold">${moduleRecords.length} سجل محفوظ</span>
-            </summary>
-            <form id="cf-dynamic-form" class="no-print" style="margin-top:12px;">
-              <div class="grid-2">
-                ${activeFields.map((f, idx) => `
-                  <div style="background:#f8faf8; border:1px solid var(--border); border-radius:10px; padding:10px;">
-                    <div class="form-group" style="margin-bottom:6px;">
-                      <label class="form-label" style="font-size:0.8rem;">اسم الحقل ${idx + 1} ${f.allowUserRename !== false ? '(قابل للتسمية والتعديل)' : ''}</label>
-                      <input type="text" class="form-control cf-dyn-label" data-fid="${f.id}" value="${escapeHtml(f.label || ('حقل ' + (idx + 1)))}" placeholder="اكتب اسم الحقل هنا..." ${f.allowUserRename === false ? 'readonly' : ''} />
-                    </div>
-                    <div class="form-group" style="margin-bottom:0;">
-                      <label class="form-label" style="font-size:0.8rem;">القيمة / الدرجة / البيان</label>
-                      <input type="text" class="form-control cf-dyn-val" data-fid="${f.id}" placeholder="أدخل القيمة أو الملاحظة..." />
-                    </div>
-                  </div>
-                `).join('')}
-              </div>
-              <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                <input type="text" id="cf-dyn-ref" class="form-control" style="max-width:260px;" placeholder="مرجع / اسم الطالب أو البيان (اختياري)" />
-                <button type="submit" class="btn btn-primary btn-sm">حفظ الحقول الاختيارية ✓</button>
-              </div>
-            </form>
-            ${moduleRecords.length ? `
-              <div class="no-print rafiq-action-grid" style="margin-top:12px; margin-bottom:10px;">
-                <button type="button" id="cf-btn-print" class="btn btn-primary btn-sm">طباعة 🖨️</button>
-                <button type="button" id="cf-btn-pdf" class="btn btn-primary btn-sm">تصدير PDF 📄</button>
-                <button type="button" id="cf-btn-xls" class="btn btn-gold btn-sm">تصدير Excel 📥</button>
-                <button type="button" id="cf-btn-csv" class="btn btn-outline btn-sm">CSV 📊</button>
-              </div>
-              <div class="table-responsive" style="margin-top:8px;">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>التاريخ</th>
-                      <th>المرجع</th>
-                      ${activeFields.map((f, idx) => `<th>${escapeHtml(f.label || ('حقل ' + (idx + 1)))}</th>`).join('')}
-                      <th>المستخدم</th>
-                      <th class="no-print">حذف</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${moduleRecords.map((rec) => `
-                      <tr>
-                        <td>${escapeHtml(rec.date || '')}</td>
-                        <td><strong>${escapeHtml(rec.refLabel || '-')}</strong></td>
-                        ${activeFields.map((f, idx) => `<td>${escapeHtml(getFieldCellVal(rec, f, idx))}</td>`).join('')}
-                        <td><small>${escapeHtml(rec.createdBy || '')}</small></td>
-                        <td class="no-print"><button type="button" class="btn btn-danger btn-sm btn-del-cf-rec" data-id="${rec.id}">حذف</button></td>
-                      </tr>
-                    `).join('')}
-                  </tbody>
-                </table>
-              </div>
-            ` : ''}
-          </details>
-        `;
-        el.appendChild(card);
-
-        document.getElementById('cf-dynamic-form').addEventListener('submit', function (e) {
-          e.preventDefault();
-          const items = [];
-          card.querySelectorAll('.cf-dyn-val').forEach((valEl) => {
-            const fid = valEl.getAttribute('data-fid');
-            const lblEl = card.querySelector('.cf-dyn-label[data-fid="' + fid + '"]');
-            const lbl = (lblEl ? lblEl.value : '').trim();
-            const val = valEl.value.trim();
-            if (lbl) {
-              const fDef = (db.settings.customFieldsConfig.fields || []).find((x) => x.id === fid);
-              if (fDef && fDef.allowUserRename !== false && fDef.label !== lbl) {
-                fDef.label = lbl;
+        groups.forEach((grpFields, subKey) => {
+          const subDef = subDefs.find((s) => s.id === subKey);
+          let targetHost = null;
+          if (subDef && Array.isArray(subDef.selectors)) {
+            for (const sel of subDef.selectors) {
+              const found = el.querySelector(sel);
+              if (found) {
+                targetHost = found.closest('.card') || found.parentElement;
+                break;
               }
             }
-            if (val) items.push({ fieldId: fid, label: lbl || 'حقل اختياري', value: val });
-          });
-          if (!items.length) return showToast('يرجى تعبئة قيمة حقل واحد على الأقل', true);
-          if (!Array.isArray(db.customFieldRecords)) db.customFieldRecords = [];
-          db.customFieldRecords.push({
-            id: 'cfrec_' + Date.now(),
-            module: tabId,
-            centerId: currentUser.centerId || '',
-            refLabel: (document.getElementById('cf-dyn-ref')?.value || '').trim() || '-',
-            items,
-            date: new Date().toISOString().split('T')[0],
-            createdBy: currentUser.fullName
-          });
-          saveDB();
-          showToast('تم حفظ الحقول الاختيارية بنجاح ✓');
-          renderActiveView();
-        });
+          }
+          // If a specific subTarget is for a tab not currently visible (e.g., another competition tab), skip placing it in wrong place!
+          if (subKey !== 'all_sub' && !targetHost) return;
 
-        const getCfExportData = () => {
-          const headers = ['التاريخ', 'المرجع', ...activeFields.map((f, idx) => f.label || ('حقل ' + (idx + 1))), 'المستخدم'];
-          const rows = moduleRecords.map((rec) => [
-            rec.date || '',
-            rec.refLabel || '-',
-            ...activeFields.map((f, idx) => getFieldCellVal(rec, f, idx)),
-            rec.createdBy || ''
-          ]);
-          return { headers, rows };
-        };
-        document.getElementById('cf-btn-xls')?.addEventListener('click', () => {
-          const { headers, rows } = getCfExportData();
-          exportTableToExcel('custom_fields_' + tabId, 'الحقول الإضافية', headers, rows);
-        });
-        document.getElementById('cf-btn-csv')?.addEventListener('click', () => {
-          const { headers, rows } = getCfExportData();
-          exportTableToCSV('custom_fields_' + tabId, headers, rows);
-        });
-        const printCf = (isPdf) => {
-          const { headers, rows } = getCfExportData();
-          const bodyHtml = '<h2 style="color:#114b37; margin-bottom:10px;">تقرير الحقول الاختيارية الإضافية</h2><table><thead><tr>' +
-            headers.map((h) => '<th>' + escapeHtml(h) + '</th>').join('') +
-            '</tr></thead><tbody>' +
-            rows.map((r) => '<tr>' + r.map((c) => '<td>' + escapeHtml(c) + '</td>').join('') + '</tr>').join('') +
-            '</tbody></table>';
-          rafiqPrintHtml('تقرير الحقول الإضافية', bodyHtml, !!isPdf);
-        };
-        document.getElementById('cf-btn-print')?.addEventListener('click', () => printCf(false));
-        document.getElementById('cf-btn-pdf')?.addEventListener('click', () => printCf(true));
+          const subLabel = subDef ? subDef.label : 'القسم العام';
+          const moduleRecords = (db.customFieldRecords || [])
+            .filter((r) => (r.module === effectiveMod || r.module === tabId) && ((r.subTarget || 'all_sub') === subKey || subKey === 'all_sub') && (isGlobalScopeUser() || !r.centerId || r.centerId === currentUser.centerId))
+            .slice()
+            .reverse();
 
-        card.querySelectorAll('.btn-del-cf-rec').forEach((b) => b.addEventListener('click', function () {
-          const id = this.getAttribute('data-id');
-          db.customFieldRecords = (db.customFieldRecords || []).filter((x) => x.id !== id);
-          saveDB();
-          showToast('تم حذف سجل الحقل الاختياري');
-          renderActiveView();
-        }));
+          const getFieldCellVal = (rec, f, idx) => {
+            const items = rec.items || [];
+            const hit = items.find((it) => it.fieldId === f.id || (f.label && it.label === f.label)) || items[idx];
+            return hit && hit.value ? hit.value : '-';
+          };
+
+          const uid = effectiveMod + '_' + subKey;
+          const card = document.createElement('div');
+          card.className = 'card cf-dynamic-block';
+          card.style.marginTop = '12px';
+          card.style.borderRight = '4px solid var(--gold)';
+          card.style.background = '#fcfdf9';
+          card.innerHTML = `
+            <details open>
+              <summary style="cursor:pointer; font-weight:800; color:var(--emerald); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <span>📝 حقول إضافية — ${escapeHtml(subLabel)} (${grpFields.length})</span>
+                <span class="badge badge-gold">${moduleRecords.length} سجل محفوظ</span>
+              </summary>
+              <form class="cf-dynamic-form no-print" style="margin-top:12px;">
+                <div class="grid-2">
+                  ${grpFields.map((f, idx) => `
+                    <div style="background:#f8faf8; border:1px solid var(--border); border-radius:10px; padding:10px;">
+                      <div class="form-group" style="margin-bottom:6px;">
+                        <label class="form-label" style="font-size:0.8rem;">اسم الحقل ${idx + 1} ${f.allowUserRename !== false ? '(قابل للتسمية والتعديل)' : ''}</label>
+                        <input type="text" class="form-control cf-dyn-label" data-fid="${f.id}" value="${escapeHtml(f.label || ('حقل ' + (idx + 1)))}" placeholder="اكتب اسم الحقل هنا..." ${f.allowUserRename === false ? 'readonly' : ''} />
+                      </div>
+                      <div class="form-group" style="margin-bottom:0;">
+                        <label class="form-label" style="font-size:0.8rem;">القيمة / الدرجة / البيان</label>
+                        <input type="text" class="form-control cf-dyn-val" data-fid="${f.id}" placeholder="أدخل القيمة أو الملاحظة..." />
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+                <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                  <input type="text" class="form-control cf-dyn-ref" style="max-width:260px;" placeholder="مرجع / اسم الطالب أو البيان (اختياري)" />
+                  <button type="submit" class="btn btn-primary btn-sm">حفظ في ${escapeHtml(subLabel)} ✓</button>
+                </div>
+              </form>
+              ${moduleRecords.length ? `
+                <div class="no-print rafiq-action-grid" style="margin-top:12px; margin-bottom:10px;">
+                  <button type="button" class="btn btn-primary btn-sm cf-btn-print">طباعة 🖨️</button>
+                  <button type="button" class="btn btn-primary btn-sm cf-btn-pdf">تصدير PDF 📄</button>
+                  <button type="button" class="btn btn-gold btn-sm cf-btn-xls">تصدير Excel 📥</button>
+                  <button type="button" class="btn btn-outline btn-sm cf-btn-csv">CSV 📊</button>
+                </div>
+                <div class="table-responsive" style="margin-top:8px;">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>التاريخ</th>
+                        <th>المرجع</th>
+                        ${grpFields.map((f, idx) => `<th>${escapeHtml(f.label || ('حقل ' + (idx + 1)))}</th>`).join('')}
+                        <th>المستخدم</th>
+                        <th class="no-print">حذف</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${moduleRecords.map((rec) => `
+                        <tr>
+                          <td>${escapeHtml(rec.date || '')}</td>
+                          <td><strong>${escapeHtml(rec.refLabel || '-')}</strong></td>
+                          ${grpFields.map((f, idx) => `<td>${escapeHtml(getFieldCellVal(rec, f, idx))}</td>`).join('')}
+                          <td><small>${escapeHtml(rec.createdBy || '')}</small></td>
+                          <td class="no-print"><button type="button" class="btn btn-danger btn-sm btn-del-cf-rec" data-id="${rec.id}">حذف</button></td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              ` : ''}
+            </details>
+          `;
+
+          if (targetHost && targetHost.parentNode) {
+            targetHost.insertAdjacentElement('afterend', card);
+          } else {
+            el.appendChild(card);
+          }
+
+          card.querySelector('.cf-dynamic-form')?.addEventListener('submit', function (e) {
+            e.preventDefault();
+            const items = [];
+            card.querySelectorAll('.cf-dyn-val').forEach((valEl) => {
+              const fid = valEl.getAttribute('data-fid');
+              const lblEl = card.querySelector('.cf-dyn-label[data-fid="' + fid + '"]');
+              const lbl = (lblEl ? lblEl.value : '').trim();
+              const val = valEl.value.trim();
+              if (lbl) {
+                const fDef = (db.settings.customFieldsConfig.fields || []).find((x) => x.id === fid);
+                if (fDef && fDef.allowUserRename !== false && fDef.label !== lbl) {
+                  fDef.label = lbl;
+                }
+              }
+              if (val) items.push({ fieldId: fid, label: lbl || 'حقل اختياري', value: val });
+            });
+            if (!items.length) return showToast('يرجى تعبئة قيمة حقل واحد على الأقل', true);
+            if (!Array.isArray(db.customFieldRecords)) db.customFieldRecords = [];
+            db.customFieldRecords.push({
+              id: 'cfrec_' + Date.now(),
+              module: effectiveMod,
+              subTarget: subKey,
+              centerId: currentUser.centerId || '',
+              refLabel: (card.querySelector('.cf-dyn-ref')?.value || '').trim() || '-',
+              items,
+              date: new Date().toISOString().split('T')[0],
+              createdBy: currentUser.fullName
+            });
+            saveDB();
+            showToast('تم حفظ الحقول الاختيارية في ' + subLabel + ' ✓');
+            renderActiveView();
+          });
+
+          const getCfExportData = () => {
+            const headers = ['التاريخ', 'المرجع', ...grpFields.map((f, idx) => f.label || ('حقل ' + (idx + 1))), 'المستخدم'];
+            const rows = moduleRecords.map((rec) => [
+              rec.date || '',
+              rec.refLabel || '-',
+              ...grpFields.map((f, idx) => getFieldCellVal(rec, f, idx)),
+              rec.createdBy || ''
+            ]);
+            return { headers, rows };
+          };
+          card.querySelector('.cf-btn-xls')?.addEventListener('click', () => {
+            const { headers, rows } = getCfExportData();
+            exportTableToExcel('custom_' + uid, subLabel, headers, rows);
+          });
+          card.querySelector('.cf-btn-csv')?.addEventListener('click', () => {
+            const { headers, rows } = getCfExportData();
+            exportTableToCSV('custom_' + uid, headers, rows);
+          });
+          const printCf = (isPdf) => {
+            const { headers, rows } = getCfExportData();
+            const bodyHtml = `<h2 style="color:#114b37; margin-bottom:10px;">تقرير الحقول الإضافية — ${escapeHtml(subLabel)}</h2><table><thead><tr>` +
+              headers.map((h) => '<th>' + escapeHtml(h) + '</th>').join('') +
+              '</tr></thead><tbody>' +
+              rows.map((r) => '<tr>' + r.map((c) => '<td>' + escapeHtml(c) + '</td>').join('') + '</tr>').join('') +
+              '</tbody></table>';
+            rafiqPrintHtml('تقرير ' + subLabel, bodyHtml, !!isPdf);
+          };
+          card.querySelector('.cf-btn-print')?.addEventListener('click', () => printCf(false));
+          card.querySelector('.cf-btn-pdf')?.addEventListener('click', () => printCf(true));
+
+          card.querySelectorAll('.btn-del-cf-rec').forEach((b) => b.addEventListener('click', function () {
+            const id = this.getAttribute('data-id');
+            db.customFieldRecords = (db.customFieldRecords || []).filter((x) => x.id !== id);
+            saveDB();
+            showToast('تم حذف سجل الحقل الاختياري');
+            renderActiveView();
+          }));
+        });
       }
 
       const VIEW_TITLES_MAP = {
@@ -16258,10 +16354,14 @@
                         <input type="text" id="cf-new-label" class="form-control" placeholder="فارغ أو اسم مقترح..." />
                       </div>
                       <div class="form-group">
-                        <label class="form-label">البند المستهدف</label>
+                        <label class="form-label">القسم المستهدف</label>
                         <select id="cf-new-module" class="form-control">
                           ${CUSTOM_FIELD_MODULES.map((m) => `<option value="${m.id}">${escapeHtml(m.label)}</option>`).join('')}
                         </select>
+                      </div>
+                      <div class="form-group">
+                        <label class="form-label">الفرع / الموضع الدقيق داخل القسم</label>
+                        <select id="cf-new-subtarget" class="form-control"></select>
                       </div>
                       <div class="form-group">
                         <label class="form-label">السماح للمستخدم بتسمية/تعديل الحقل</label>
@@ -16294,7 +16394,7 @@
                           return `
                             <tr>
                               <td><strong>${escapeHtml(f.label || '(حقل فارغ يسميه المستخدم)')}</strong></td>
-                              <td>${escapeHtml(modObj ? modObj.label : f.targetModule)}</td>
+                              <td><strong>${escapeHtml(modObj ? modObj.label : f.targetModule)}</strong><br><small style="color:var(--emerald);">📍 ${escapeHtml(getSubTargetLabel(f.targetModule, f.subTarget))}</small></td>
                               <td>${f.allowUserRename !== false ? 'يسميه المستخدم' : 'ثابت'}</td>
                               <td><span class="badge badge-gold">${escapeHtml(accessTxt)}</span></td>
                               <td><span class="badge ${f.enabled !== false ? 'badge-success' : 'badge-danger'}">${f.enabled !== false ? 'مفعّل' : 'موقوف'}</span></td>
@@ -17784,6 +17884,17 @@
               cfUsersWrap.style.display = cfAccessSel.value === 'specific' ? '' : 'none';
             });
           }
+          const cfModSel = document.getElementById('cf-new-module');
+          const cfSubSel = document.getElementById('cf-new-subtarget');
+          const syncCfSubTargets = () => {
+            if (!cfModSel || !cfSubSel) return;
+            const list = CUSTOM_FIELD_SUBTARGETS[cfModSel.value] || CUSTOM_FIELD_SUBTARGETS.all;
+            cfSubSel.innerHTML = list.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.label)}</option>`).join('');
+          };
+          if (cfModSel) {
+            cfModSel.addEventListener('change', syncCfSubTargets);
+            syncCfSubTargets();
+          }
           const cfAddForm = document.getElementById('cf-add-form');
           if (cfAddForm) {
             cfAddForm.addEventListener('submit', function (e) {
@@ -17796,6 +17907,7 @@
                 id: 'cf_' + Date.now(),
                 label: document.getElementById('cf-new-label').value.trim(),
                 targetModule: document.getElementById('cf-new-module').value,
+                subTarget: (document.getElementById('cf-new-subtarget')?.value) || 'all_sub',
                 allowUserRename: document.getElementById('cf-new-rename').value === 'yes',
                 accessMode,
                 allowedUserIds,
