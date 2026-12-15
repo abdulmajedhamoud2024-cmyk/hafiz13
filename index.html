@@ -108,6 +108,15 @@
     .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
     .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
     .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .rafiq-compact-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: end; }
+    .rafiq-compact-grid-2 .rafiq-span-2 { grid-column: 1 / -1; }
+    .rafiq-compact-grid-2 .form-group { margin-bottom: 0; min-width: 0; }
+    .settings-cat-bar { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+    @media (max-width: 600px) {
+      .rafiq-compact-grid-2 { gap: 8px; }
+      .rafiq-compact-grid-2 .form-label { font-size: 0.78rem; margin-bottom: 4px; }
+      .rafiq-compact-grid-2 .form-control { padding: 7px 9px; font-size: 0.84rem; min-height: 36px; }
+    }
 
     .card {
       background: var(--surface);
@@ -919,6 +928,7 @@
         <div class="topbar-left">
           <span class="badge badge-success" id="net-status-badge" style="font-size:0.78rem;">متصل</span>
           <button type="button" id="btn-sound-toggle" class="btn btn-outline btn-sm hidden" title="تشغيل/كتم أصوات التنبيهات">🔔</button>
+          <button type="button" id="btn-quick-settings" class="btn btn-outline btn-sm hidden" title="الإعدادات والحساب">⚙️</button>
           <button type="button" id="btn-sync-cloud" class="btn btn-outline btn-sm">مزامنة السحابة</button>
           <button type="button" id="btn-install-pwa" class="btn btn-gold btn-sm">تثبيت على الهاتف</button>
           <span class="badge badge-emerald" id="current-user-badge"></span>
@@ -1372,7 +1382,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.19';
+      const APP_VERSION = '5.20';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -3317,26 +3327,99 @@
       let currentUser = null;
       let activeTab = 'dashboard';
       let tabHistory = [];
+      let tabScrollMap = {};
+      const NAV_STATE_KEY = 'rafiq_nav_state_v4';
+      let lastBackExitToastAt = 0;
       let dashGroupFilter = 'الكل';
       let dashActivitiesOpen = false;
       let dashPresenceShowAll = false;
-      function navigateToTab(nextTab, pushHistory = true) {
+
+      function saveNavState() {
+        try {
+          if (activeTab) {
+            tabScrollMap[activeTab] = window.scrollY || document.documentElement.scrollTop || 0;
+          }
+          sessionStorage.setItem(NAV_STATE_KEY, JSON.stringify({
+            activeTab,
+            tabHistory: tabHistory.slice(-20),
+            tabScrollMap
+          }));
+        } catch (e) {}
+      }
+
+      function restoreScrollForTab(tabName) {
+        const y = Number(tabScrollMap[tabName] || 0);
+        if (y > 0) {
+          requestAnimationFrame(() => {
+            window.scrollTo({ top: y, behavior: 'auto' });
+            setTimeout(() => window.scrollTo({ top: y, behavior: 'auto' }), 50);
+          });
+        } else {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }
+      }
+
+      function navigateToTab(nextTab, pushHistory = true, opts = {}) {
         if (!nextTab) return;
+        if (activeTab) {
+          tabScrollMap[activeTab] = window.scrollY || document.documentElement.scrollTop || 0;
+        }
         if (pushHistory && activeTab && activeTab !== nextTab) {
           if (tabHistory[tabHistory.length - 1] !== activeTab) tabHistory.push(activeTab);
           if (tabHistory.length > 20) tabHistory.shift();
+          if (!opts.fromPopState) {
+            try { history.pushState({ rafiqTab: nextTab }, '', '#tab-' + encodeURIComponent(nextTab)); } catch (e) {}
+          }
+        } else if (!opts.fromPopState && !opts.skipHistoryReplace) {
+          try { history.replaceState({ rafiqTab: nextTab }, '', '#tab-' + encodeURIComponent(nextTab)); } catch (e) {}
         }
         activeTab = nextTab;
         if (currentUser) saveSession(currentUser.id, activeTab);
+        saveNavState();
         renderNav();
         renderActiveView();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (opts.isBack || opts.restoreScroll) {
+          restoreScrollForTab(nextTab);
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
       }
-      function navigateBack() {
+
+      function navigateBack(fromPopState = false) {
         const prev = tabHistory.pop();
-        if (prev && prev !== activeTab) navigateToTab(prev, false);
-        else navigateToTab('dashboard', false);
+        if (prev && prev !== activeTab) navigateToTab(prev, false, { isBack: true, fromPopState });
+        else navigateToTab('dashboard', false, { isBack: true, fromPopState });
       }
+
+      window.addEventListener('popstate', () => {
+        if (!currentUser) return;
+        const modalEl = document.getElementById('modal-backdrop');
+        if (modalEl && !modalEl.classList.contains('hidden')) {
+          if (typeof closeModal === 'function') closeModal();
+          else modalEl.classList.add('hidden');
+          try { history.pushState({ rafiqTab: activeTab }, '', '#tab-' + encodeURIComponent(activeTab)); } catch (e) {}
+          return;
+        }
+        const sb = document.querySelector('.sidebar');
+        if (sb && sb.classList.contains('open')) {
+          sb.classList.remove('open');
+          try { history.pushState({ rafiqTab: activeTab }, '', '#tab-' + encodeURIComponent(activeTab)); } catch (e) {}
+          return;
+        }
+        if (tabHistory.length > 0 || activeTab !== 'dashboard') {
+          navigateBack(true);
+          return;
+        }
+        const now = Date.now();
+        if (now - lastBackExitToastAt > 2200) {
+          lastBackExitToastAt = now;
+          try { history.pushState({ rafiqTab: 'dashboard' }, '', '#tab-dashboard'); } catch (e) {}
+          if (typeof showToast === 'function') showToast('اضغط مرة أخرى للخروج من التطبيق');
+        }
+      });
+
+      window.addEventListener('pagehide', saveNavState);
+      window.addEventListener('beforeunload', saveNavState);
 
       // =========================================================================
       // 3. PERMISSIONS ENGINE (ROLE + CUSTOM GM OVERRIDES)
@@ -3767,6 +3850,12 @@
       }
 
       function syncSoundToggleButton() {
+        const qSetBtn = document.getElementById('btn-quick-settings');
+        if (qSetBtn) {
+          qSetBtn.classList.toggle('hidden', !currentUser);
+          qSetBtn.classList.toggle('btn-primary', activeTab === 'settings');
+          qSetBtn.classList.toggle('btn-outline', activeTab !== 'settings');
+        }
         const btn = document.getElementById('btn-sound-toggle');
         if (!btn) return;
         const allowed = canUserUseSoundNotif();
@@ -4367,10 +4456,12 @@
         return false;
       }
 
-      function enterApp(user, restoreTab) {
+      function enterApp(user, restoreTab, restoreOpts) {
         currentUser = user;
         activeTab = restoreTab || 'dashboard';
         saveSession(user.id, activeTab);
+        saveNavState();
+        try { history.replaceState({ rafiqTab: activeTab }, '', '#tab-' + encodeURIComponent(activeTab)); } catch (e) {}
         if (checkMaintenanceLock(user)) return;
         document.getElementById('login-screen').classList.add('hidden');
         document.documentElement.classList.remove('has-saved-session');
@@ -4384,6 +4475,9 @@
         setTimeout(checkWhatsAppScheduleTrigger, 4500);
         renderNav();
         renderActiveView();
+        if (restoreOpts && restoreOpts.restoreScroll) {
+          restoreScrollForTab(activeTab);
+        }
       }
 
       function restoreSessionOnLoad() {
@@ -4397,7 +4491,25 @@
           const user = db.users.find((u) => u.id === sess.userId);
           const susp = user ? isUserSuspended(user) : { suspended: true };
           if (user && !susp.suspended && isSessionValidForCurrentDevice(user, sess)) {
-            enterApp(user, sess.activeTab || 'dashboard');
+            let targetTab = sess.activeTab || 'dashboard';
+            let shouldRestoreScroll = false;
+            try {
+              const navRaw = sessionStorage.getItem(NAV_STATE_KEY);
+              if (navRaw) {
+                const navObj = JSON.parse(navRaw);
+                if (navObj && navObj.activeTab) targetTab = navObj.activeTab;
+                if (navObj && Array.isArray(navObj.tabHistory)) tabHistory = navObj.tabHistory;
+                if (navObj && navObj.tabScrollMap && typeof navObj.tabScrollMap === 'object') {
+                  tabScrollMap = navObj.tabScrollMap;
+                  shouldRestoreScroll = true;
+                }
+              }
+              if (location.hash && location.hash.startsWith('#tab-')) {
+                const hTab = decodeURIComponent(location.hash.slice(5));
+                if (hTab) targetTab = hTab;
+              }
+            } catch (eNav) {}
+            enterApp(user, targetTab, { restoreScroll: shouldRestoreScroll });
           } else {
             clearSession();
           }
@@ -4455,6 +4567,11 @@
         } else {
           showToast('التطبيق لا يزال في وضع الصيانة', true);
         }
+      });
+
+      document.getElementById('btn-quick-settings')?.addEventListener('click', () => {
+        if (!currentUser) return;
+        navigateToTab('settings');
       });
 
       document.getElementById('btn-sound-toggle')?.addEventListener('click', () => {
@@ -11711,34 +11828,32 @@
               </div>
               ${isGeneralManager() ? `<button type="button" id="ma-ach-btn-perms" class="btn btn-gold btn-sm">صلاحيات ملف الإنجازات 🔐</button>` : ''}
             </div>
-            <div class="grid-3" style="align-items:end; margin-bottom:10px;">
-              <div class="form-group" style="margin-bottom:0;">
+            <div class="rafiq-compact-grid-2" style="margin-bottom:10px;">
+              <div class="form-group rafiq-span-2">
                 <label class="form-label">اختر الطالب</label>
                 <select id="ma-ach-stu" class="form-control">
                   <option value="">-- اختر طالباً لعرض ملف إنجازاته --</option>
                   ${students.map((st) => `<option value="${escapeHtml(st.id)}">${escapeHtml(st.fullName)} (${escapeHtml(st.id)}) — ${escapeHtml(st.circleName || '')}</option>`).join('')}
                 </select>
               </div>
-              <div class="form-group" style="margin-bottom:0;">
+              <div class="form-group">
                 <label class="form-label">تاريخ محدد (يوم واحد)</label>
                 <input type="date" id="ma-ach-exact" class="form-control" />
               </div>
-              <div class="form-group" style="margin-bottom:0;">
+              <div class="form-group">
                 <label class="form-label">اختيار شهر سريع</label>
                 <input type="month" id="ma-ach-month" class="form-control" />
               </div>
-            </div>
-            <div class="grid-3" style="align-items:end; margin-bottom:10px;">
-              <div class="form-group" style="margin-bottom:0;">
+              <div class="form-group">
                 <label class="form-label">من تاريخ</label>
                 <input type="date" id="ma-ach-from" class="form-control" />
               </div>
-              <div class="form-group" style="margin-bottom:0;">
+              <div class="form-group">
                 <label class="form-label">إلى تاريخ</label>
                 <input type="date" id="ma-ach-to" class="form-control" />
               </div>
-              <div>
-                <button type="button" id="ma-ach-all" class="btn btn-outline btn-sm" style="width:100%; min-height:40px;">عرض كل الفترة</button>
+              <div class="rafiq-span-2">
+                <button type="button" id="ma-ach-all" class="btn btn-outline btn-sm" style="width:100%; min-height:38px;">عرض كل الفترة</button>
               </div>
             </div>
             <div class="rafiq-action-grid" style="margin-bottom:12px;">
@@ -11760,8 +11875,8 @@
               </div>
               ${currentUser.role === 'general_manager' ? `<button type="button" id="ma-btn-perms" class="btn btn-gold btn-sm">صلاحيات السجل</button>` : ''}
             </div>
-            <div class="grid-4">
-              <div class="form-group">
+            <div class="rafiq-compact-grid-2" style="margin-bottom:10px;">
+              <div class="form-group rafiq-span-2">
                 <label class="form-label">بحث سريع (طالب / رقم / سورة / ملاحظة)</label>
                 <input type="search" id="ma-q" class="form-control" placeholder="اكتب اسم الطالب أو السورة..." />
               </div>
@@ -11787,18 +11902,16 @@
                 <label class="form-label">الطالب</label>
                 <select id="ma-student" class="form-control"><option value="">جميع الطلاب</option></select>
               </div>
-            </div>
-            <div class="grid-4" style="align-items:end;">
               <div class="form-group">
                 <label class="form-label">نوع الإنجاز</label>
                 <select id="ma-kind" class="form-control">
-                  <option value="">الكل (حفظ جديد + مراجعة + تثبيت)</option>
+                  <option value="">الكل</option>
                   <option value="حفظ جديد">الحفظ الجديد</option>
                   <option value="مراجعة">المراجعة</option>
                   <option value="تثبيت - سرد">التثبيت والسرد</option>
                 </select>
               </div>
-              <div class="form-group">
+              <div class="form-group rafiq-span-2">
                 <label class="form-label">فترة سريعة</label>
                 <select id="ma-preset" class="form-control">
                   <option value="all">كل السجلات</option>
@@ -11818,13 +11931,13 @@
                 <input type="date" id="ma-to" class="form-control" />
               </div>
             </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:6px;">
-              <button type="button" id="ma-print-btn" class="btn btn-primary btn-sm">طباعة السجل المحدد / PDF</button>
-              <button type="button" id="ma-xls-btn" class="btn btn-gold btn-sm">تصدير Excel</button>
-              <button type="button" id="ma-csv-btn" class="btn btn-outline btn-sm">تصدير CSV</button>
-              <button type="button" id="ma-clear-chk" class="btn btn-outline btn-sm">إلغاء تحديد الصفوف</button>
-              <small id="ma-chk-info" style="color:var(--text-muted); font-weight:700;"></small>
+            <div class="rafiq-action-grid" style="margin-top:6px;">
+              <button type="button" id="ma-print-btn" class="btn btn-primary btn-sm">طباعة / PDF 🖨️</button>
+              <button type="button" id="ma-xls-btn" class="btn btn-gold btn-sm">تصدير Excel 📥</button>
+              <button type="button" id="ma-csv-btn" class="btn btn-outline btn-sm">CSV 📊</button>
+              <button type="button" id="ma-clear-chk" class="btn btn-outline btn-sm">إلغاء التحديد ✕</button>
             </div>
+            <small id="ma-chk-info" style="color:var(--text-muted); font-weight:700; display:block; margin-top:6px;"></small>
           </div>
 
           <div class="card" id="ma-results-card">
@@ -16168,27 +16281,30 @@
         const isGlobalUserAdmin = isGM || (currentUser && currentUser.role === 'deputy_manager' && !currentUser.centerId);
         const canCenterBrand = !!(currentUser && currentUser.centerId && db.settings.allowCenterBranding !== false && (hasPerm('manage_center_branding') || currentUser.role === 'center_manager' || isGM));
         const settingsTabs = [
-          { id: 'account', label: 'الحساب والأمان' },
-          ...(canCenterBrand ? [{ id: 'center_branding', label: 'هوية وخلفية المركز' }] : []),
-          ...(canManageUsersTab && !isGM ? [{ id: 'users', label: isGlobalUserAdmin ? 'المستخدمون والحسابات' : 'حسابات مركزي (المعلمون والطلاب)' }] : []),
+          ...(isGM ? [{ id: 'general', label: '⚙️ عامة والمظهر' }] : []),
+          { id: 'account', label: '🔐 الحساب والأمان' },
+          ...(canCenterBrand ? [{ id: 'center_branding', label: '🏫 هوية وخلفية المركز' }] : []),
+          ...(isGM ? [{ id: 'notif_sound', label: '🔔 الأصوات والإشعارات' }] : []),
+          ...(isGM ? [{ id: 'cloud_sync', label: '☁️ السحابة والربط والنسخ' }] : []),
+          ...(canManageUsersTab && !isGM ? [{ id: 'users', label: isGlobalUserAdmin ? '👥 المستخدمون والحسابات' : '👥 حسابات مركزي' }] : []),
           ...(isGM ? [
-            { id: 'whatsapp', label: 'مراسلة أولياء الأمور' },
-            { id: 'users', label: 'المستخدمون والصلاحيات' },
-            { id: 'custom_fields', label: 'الحقول الاختيارية' },
-            { id: 'maintenance', label: 'الصيانة والسحابة والنسخ' },
-            { id: 'branding', label: 'المظهر والمراكز' },
-            { id: 'all', label: 'عرض الكل' }
+            { id: 'users', label: '👥 المستخدمون والصلاحيات' },
+            { id: 'whatsapp', label: '💬 مراسلة أولياء الأمور' },
+            { id: 'custom_fields', label: '🧩 الحقول الاختيارية' },
+            { id: 'all', label: '📋 عرض الكل' }
           ] : [])
         ];
-        if (!settingsTabs.some((t) => t.id === activeSettingsTab)) activeSettingsTab = 'account';
+        if (activeSettingsTab === 'maintenance') activeSettingsTab = 'cloud_sync';
+        if (activeSettingsTab === 'branding') activeSettingsTab = 'general';
+        if (!settingsTabs.some((t) => t.id === activeSettingsTab)) activeSettingsTab = isGM ? 'general' : 'account';
 
         el.innerHTML = `
-          <div class="card no-print" style="margin-bottom:14px; padding:10px 14px;">
-            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-              <strong style="color:var(--emerald); margin-left:6px;">أقسام الإعدادات:</strong>
-              ${settingsTabs.map((t, idx) => `
-                <button type="button" class="btn btn-sm ${activeSettingsTab === t.id ? 'btn-primary' : 'btn-outline'} settings-tab-btn" data-stab="${t.id}" style="font-weight:800;">
-                  <span style="display:inline-block; padding:1px 6px; border-radius:6px; background:rgba(212,175,55,0.22); margin-left:5px;">${idx + 1}</span>${t.label}
+          <div class="card no-print" style="margin-bottom:14px; padding:12px 14px; border-right:4px solid var(--emerald);">
+            <div style="font-weight:800; color:var(--emerald); margin-bottom:8px; font-size:0.95rem;">أقسام الإعدادات والتنظيم:</div>
+            <div class="settings-cat-bar">
+              ${settingsTabs.map((t) => `
+                <button type="button" class="btn btn-sm ${activeSettingsTab === t.id ? 'btn-primary' : 'btn-outline'} settings-tab-btn" data-stab="${t.id}" style="font-weight:800; border-radius:20px;">
+                  ${t.label}
                 </button>
               `).join('')}
             </div>
@@ -16290,7 +16406,7 @@
           })() : ''}
 
           ${isGM ? `
-            <div class="settings-panel" data-stab="maintenance">
+            <div class="settings-panel" data-stab="cloud_sync">
             <div class="card">
               <div class="card-header">
                 <div class="card-title">الربط السحابي المشترك (Firebase + Cloudflare D1)</div>
@@ -16340,6 +16456,8 @@
               </form>
             </div>
 
+            </div>
+            <div class="settings-panel" data-stab="notif_sound">
             ${(() => {
               const snc = getSoundNotifConfig();
               const staffAndAll = (db.users || []).filter((u) => u.role !== 'general_manager');
@@ -16400,6 +16518,8 @@
               </div>`;
             })()}
 
+            </div>
+            <div class="settings-panel" data-stab="general">
             <div class="card">
               <div class="card-header">
                 <div class="card-title">نظام النوافذ المتعددة والطبقات العائمة (للمدير العام)</div>
@@ -16438,6 +16558,8 @@
               </form>
             </div>
 
+            </div>
+            <div class="settings-panel" data-stab="cloud_sync">
             <div class="card">
               <div class="card-header">
                 <div class="card-title">الربط مع الذكاء الاصطناعي (Google Gemini AI)</div>
@@ -16600,6 +16722,7 @@
 
 
 
+            <div class="settings-panel" data-stab="cloud_sync">
             <div class="card" style="border-right:4px solid var(--emerald);">
               <div class="card-header">
                 <div>
@@ -16650,6 +16773,7 @@
               </details>
             </div>
 
+            </div>
             <div class="settings-panel" data-stab="custom_fields">
               <div class="card" style="border-right:4px solid var(--gold);">
                 <div class="card-header">
@@ -16739,7 +16863,7 @@
               </div>
             </div>
 
-            <div class="settings-panel" data-stab="branding">
+            <div class="settings-panel" data-stab="general">
             <div class="card">
               <div class="card-header"><div class="card-title">إعدادات التطبيق والشعار والغلاف الشخصي (للمدير العام فقط)</div></div>
               <form id="app-brand-form">
