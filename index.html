@@ -1389,7 +1389,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.21';
+      const APP_VERSION = '5.22';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -12244,6 +12244,7 @@ window.addEventListener('resize', () => {
 
       function renderRafiqChartsPanel(containerEl, opts) {
         if (!containerEl || !opts || !Array.isArray(opts.charts)) return;
+        try {
         const charts = opts.charts;
         const title = opts.title || 'لوحة الرسومات والمنحنيات التحليلية';
         const subtitle = opts.subtitle || '';
@@ -12288,6 +12289,7 @@ window.addEventListener('resize', () => {
         containerEl.querySelector('.btn-ch-pdf')?.addEventListener('click', () => exportRafiqChartsAsPdf(containerEl, title, subtitle));
         containerEl.querySelector('.btn-ch-png')?.addEventListener('click', () => exportRafiqChartsAsPng(containerEl, title, subtitle));
         containerEl.querySelector('.btn-ch-html')?.addEventListener('click', () => exportRafiqChartsAsHtml(title, subtitle, charts));
+        } catch (ePanel) { console.warn('Charts panel error:', ePanel); }
       }
 
       function renderMemArchive(el) {
@@ -13641,23 +13643,24 @@ window.addEventListener('resize', () => {
           `;
           const repChWrap = document.getElementById('rep-charts-wrap');
           if (repChWrap) {
-            const repDt = {};
-            fNewMems.forEach(r => { if (r.date) { repDt[r.date] = repDt[r.date] || { nm: 0, rs: 0 }; repDt[r.date].nm += Number(r.pages || 0); } });
-            fRevSards.forEach(r => { if (r.date) { repDt[r.date] = repDt[r.date] || { nm: 0, rs: 0 }; repDt[r.date].rs += Number(r.pages || 0); } });
-            const repDates = Object.keys(repDt).sort().slice(-14);
-            const stuBar = {};
-            fNewMems.concat(fRevSards).forEach(r => {
-              const nm = getStudentName(r.studentId) || 'طالب';
-              stuBar[nm] = (stuBar[nm] || 0) + Number(r.pages || 0);
-            });
-            const topBars = Object.entries(stuBar).sort((a, b) => b[1] - a[1]).slice(0, 7).map(([k, v]) => ({ label: k, value: Math.round(v * 10) / 10 }));
-            let pCnt = 0, aCnt = 0, lCnt = 0;
-            fAtts.forEach(a => {
-              if (a.status === 'حاضر') pCnt++;
-              else if (a.status === 'متأخر') lCnt++;
-              else aCnt++;
-            });
-            renderRafiqChartsPanel(repChWrap, {
+            try {
+              const repDt = {};
+              pNew.forEach(r => { if (r.date) { repDt[r.date] = repDt[r.date] || { nm: 0, rs: 0 }; repDt[r.date].nm += Number(r.pages || 0); } });
+              pRev.forEach(r => { if (r.date) { repDt[r.date] = repDt[r.date] || { nm: 0, rs: 0 }; repDt[r.date].rs += Number(r.pages || 0); } });
+              const repDates = Object.keys(repDt).sort().slice(-14);
+              const stuBar = {};
+              pNew.concat(pRev).forEach(r => {
+                const nm = getStudentName(r.studentId) || 'طالب';
+                stuBar[nm] = (stuBar[nm] || 0) + Number(r.pages || 0);
+              });
+              const topBars = Object.entries(stuBar).sort((a, b) => b[1] - a[1]).slice(0, 7).map(([k, v]) => ({ label: k, value: Math.round(v * 10) / 10 }));
+              let pCnt = 0, aCnt = 0, lCnt = 0;
+              pAtt.forEach(a => {
+                if (a.status === 'حاضر') pCnt++;
+                else if (a.status === 'متأخر') lCnt++;
+                else aCnt++;
+              });
+              renderRafiqChartsPanel(repChWrap, {
               title: 'الرسومات والمنحنيات البيانية للتقرير — ' + scopeLabel,
               subtitle: 'متاح التصدير بصيغ PDF و PNG و HTML تفاعلي',
               charts: [
@@ -13687,7 +13690,8 @@ window.addEventListener('resize', () => {
                   ]
                 }
               ]
-            });
+              });
+            } catch (eChartRep) { console.warn('Report chart error:', eChartRep); }
           }
         }
 
