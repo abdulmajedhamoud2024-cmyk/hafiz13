@@ -112,6 +112,13 @@
     .rafiq-compact-grid-2 .rafiq-span-2 { grid-column: 1 / -1; }
     .rafiq-compact-grid-2 .form-group { margin-bottom: 0; min-width: 0; }
     .settings-cat-bar { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+    .rafiq-charts-card { margin-top: 14px; border: 1.5px solid rgba(11,61,46,0.16); border-right: 4px solid var(--gold); background: #fff; border-radius: var(--radius); padding: 14px; }
+    .rafiq-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 10px; }
+    .rafiq-chart-box { background: #fbfdfb; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; position: relative; }
+    .rafiq-chart-title { font-size: 0.9rem; font-weight: 800; color: var(--emerald); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .rafiq-chart-canvas { width: 100%; height: 220px; display: block; touch-action: pan-y; }
+    .rafiq-chart-legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 0.78rem; margin-top: 6px; color: var(--text-muted); font-weight: 700; }
+    .rafiq-legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-left: 4px; vertical-align: middle; }
     @media (max-width: 600px) {
       .rafiq-compact-grid-2 { gap: 8px; }
       .rafiq-compact-grid-2 .form-label { font-size: 0.78rem; margin-bottom: 4px; }
@@ -1382,7 +1389,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.20';
+      const APP_VERSION = '5.21';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -7580,6 +7587,64 @@
         };
         document.getElementById('ex-btn-print')?.addEventListener('click', () => printExamResults(false));
         document.getElementById('ex-btn-pdf')?.addEventListener('click', () => printExamResults(true));
+        const exTblWrap = document.getElementById('exam-results-table')?.closest('.card');
+        if (exTblWrap) {
+          let grChWrap = document.getElementById('grades-charts-wrap');
+          if (!grChWrap) {
+            grChWrap = document.createElement('div');
+            grChWrap.id = 'grades-charts-wrap';
+            exTblWrap.appendChild(grChWrap);
+          }
+          const scopedExams = getScopedList(db.examResults || []).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+          const exDates = scopedExams.slice(-12).map(x => x.date || '-');
+          const exPcts = scopedExams.slice(-12).map(x => Number(x.maxScore) > 0 ? Math.round((Number(x.score) / Number(x.maxScore)) * 1000) / 10 : 0);
+          const stuScores = {};
+          scopedExams.forEach(x => {
+            const nm = getStudentName(x.studentId) || x.studentName || 'طالب';
+            const pct = Number(x.maxScore) > 0 ? Math.round((Number(x.score) / Number(x.maxScore)) * 1000) / 10 : 0;
+            stuScores[nm] = pct;
+          });
+          let cEx = 0, cVg = 0, cGd = 0, cLow = 0;
+          scopedExams.forEach(x => {
+            const pct = Number(x.maxScore) > 0 ? (Number(x.score) / Number(x.maxScore)) * 100 : 0;
+            if (pct >= 90) cEx++;
+            else if (pct >= 80) cVg++;
+            else if (pct >= 70) cGd++;
+            else cLow++;
+          });
+          renderRafiqChartsPanel(grChWrap, {
+            title: 'منحنيات ورسومات درجات الامتحانات',
+            subtitle: 'تحليل بصري لنتائج الامتحانات واختبارات الفئات',
+            charts: [
+              {
+                type: 'line',
+                title: 'منحنى تطور المعدلات (%)',
+                labels: exDates,
+                series: [
+                  { label: 'النسبة المئوية %', data: exPcts, color: '#0B3D2E', fill: 'rgba(11,61,46,0.14)' }
+                ],
+                legend: [{ label: 'المعدل %', color: '#0B3D2E' }]
+              },
+              {
+                type: 'bar',
+                title: 'نتائج الطلاب (%)',
+                maxValue: 100,
+                unit: '%',
+                items: Object.entries(stuScores).slice(-7).map(([k, v]) => ({ label: k, value: v }))
+              },
+              {
+                type: 'donut',
+                title: 'توزيع التقديرات',
+                slices: [
+                  { label: 'ممتاز', value: cEx, color: '#0B3D2E' },
+                  { label: 'جيد جداً', value: cVg, color: '#1F7A5C' },
+                  { label: 'جيد', value: cGd, color: '#C89B2B' },
+                  { label: 'مقبول/ضعيف', value: cLow, color: '#C0392B' }
+                ]
+              }
+            ]
+          });
+        }
         el.querySelectorAll('.btn-del-exam-res').forEach((b) => b.addEventListener('click', function () {
           const exid = this.getAttribute('data-exid');
           db.examResults = (db.examResults || []).filter((x) => x.id !== exid);
@@ -11802,6 +11867,429 @@
       }
 
 
+      // =========================================================================
+      // RAFIQ CHARTS & CURVES ENGINE (ZERO-DEPENDENCY, OFFLINE + PDF/PNG/HTML)
+      // =========================================================================
+      function drawRafiqLineCurve(canvas, spec) {
+        if (!canvas || !spec) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(280, canvas.clientWidth || 520);
+        const h = Math.max(190, canvas.clientHeight || 220);
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = '#fbfdfb';
+        ctx.fillRect(0, 0, w, h);
+
+        const labels = spec.labels || [];
+        const series = spec.series || [];
+        if (!labels.length || !series.length) {
+          ctx.fillStyle = '#6B7C74';
+          ctx.font = 'bold 13px Cairo, Tajawal, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('لا توجد بيانات كافية لعرض المنحنى', w / 2, h / 2);
+          return;
+        }
+        const padL = 18, padR = 40, padT = 16, padB = 32;
+        const plotW = Math.max(60, w - padL - padR);
+        const plotH = Math.max(60, h - padT - padB);
+        let maxVal = 0;
+        series.forEach(s => (s.data || []).forEach(v => { if (Number(v) > maxVal) maxVal = Number(v); }));
+        if (maxVal <= 0) maxVal = 10;
+        const yMax = Math.ceil(maxVal * 1.15);
+
+        ctx.strokeStyle = '#e3ebe6';
+        ctx.lineWidth = 1;
+        ctx.font = '11px Cairo, Tajawal, sans-serif';
+        ctx.fillStyle = '#5c6e65';
+        ctx.textAlign = 'right';
+        for (let g = 0; g <= 4; g++) {
+          const gy = padT + (plotH * g) / 4;
+          const val = Math.round(yMax * (1 - g / 4));
+          ctx.beginPath();
+          ctx.moveTo(padL, gy);
+          ctx.lineTo(w - padR, gy);
+          ctx.stroke();
+          ctx.fillText(String(val), w - 6, gy + 4);
+        }
+
+        const n = labels.length;
+        const getX = (i) => n === 1 ? padL + plotW / 2 : padL + (plotW * (n - 1 - i)) / (n - 1);
+        const getY = (v) => padT + plotH - (Math.max(0, Number(v || 0)) / yMax) * plotH;
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#5c6e65';
+        const step = Math.max(1, Math.ceil(n / 6));
+        for (let i = 0; i < n; i += step) {
+          const lbl = String(labels[i]).slice(-5);
+          ctx.fillText(lbl, getX(i), h - 10);
+        }
+
+        series.forEach((s) => {
+          const pts = (s.data || []).map((v, i) => ({ x: getX(i), y: getY(v), v: Number(v || 0) }));
+          if (!pts.length) return;
+          ctx.save();
+          ctx.strokeStyle = s.color || '#0B3D2E';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          pts.forEach((p, i) => {
+            if (i === 0) ctx.moveTo(p.x, p.y);
+            else {
+              const prev = pts[i - 1];
+              const cx = (prev.x + p.x) / 2;
+              ctx.bezierCurveTo(cx, prev.y, cx, p.y, p.x, p.y);
+            }
+          });
+          ctx.stroke();
+
+          ctx.lineTo(pts[pts.length - 1].x, padT + plotH);
+          ctx.lineTo(pts[0].x, padT + plotH);
+          ctx.closePath();
+          ctx.fillStyle = s.fill || 'rgba(11,61,46,0.10)';
+          ctx.fill();
+          ctx.restore();
+
+          pts.forEach((p) => {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 3.6, 0, Math.PI * 2);
+            ctx.fillStyle = '#fff';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = s.color || '#0B3D2E';
+            ctx.stroke();
+          });
+        });
+      }
+
+      function drawRafiqBarChart(canvas, spec) {
+        if (!canvas || !spec) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(280, canvas.clientWidth || 520);
+        const h = Math.max(190, canvas.clientHeight || 220);
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = '#fbfdfb';
+        ctx.fillRect(0, 0, w, h);
+
+        const items = (spec.items || []).slice(0, 8);
+        if (!items.length) {
+          ctx.fillStyle = '#6B7C74';
+          ctx.font = 'bold 13px Cairo, Tajawal, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('لا توجد بيانات كافية لعرض الأعمدة', w / 2, h / 2);
+          return;
+        }
+        const padL = 16, padR = 38, padT = 22, padB = 42;
+        const plotW = Math.max(60, w - padL - padR);
+        const plotH = Math.max(60, h - padT - padB);
+        let maxVal = Math.max(...items.map(it => Number(it.value || 0)), 1);
+        const yMax = spec.maxValue || Math.ceil(maxVal * 1.15);
+
+        ctx.strokeStyle = '#e3ebe6';
+        ctx.lineWidth = 1;
+        ctx.font = '11px Cairo, Tajawal, sans-serif';
+        ctx.fillStyle = '#5c6e65';
+        ctx.textAlign = 'right';
+        for (let g = 0; g <= 4; g++) {
+          const gy = padT + (plotH * g) / 4;
+          const val = Math.round(yMax * (1 - g / 4));
+          ctx.beginPath();
+          ctx.moveTo(padL, gy);
+          ctx.lineTo(w - padR, gy);
+          ctx.stroke();
+          ctx.fillText(String(val), w - 6, gy + 4);
+        }
+
+        const slotW = plotW / items.length;
+        const barW = Math.min(34, Math.max(12, slotW * 0.56));
+        items.forEach((it, idx) => {
+          const val = Math.max(0, Number(it.value || 0));
+          const bh = (val / yMax) * plotH;
+          const cx = padL + plotW - (idx + 0.5) * slotW;
+          const x = cx - barW / 2;
+          const y = padT + plotH - bh;
+          ctx.fillStyle = it.color || (idx % 2 === 0 ? '#0B3D2E' : '#C89B2B');
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(x, y, barW, bh, [6, 6, 0, 0]);
+          else ctx.rect(x, y, barW, bh);
+          ctx.fill();
+
+          ctx.fillStyle = '#0B3D2E';
+          ctx.font = 'bold 10px Cairo, Tajawal, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(String(Math.round(val * 10) / 10) + (spec.unit || ''), cx, Math.max(12, y - 5));
+
+          ctx.fillStyle = '#33443c';
+          ctx.font = '10px Cairo, Tajawal, sans-serif';
+          const shortLbl = String(it.label || '').slice(0, 11);
+          ctx.fillText(shortLbl, cx, h - 18);
+        });
+      }
+
+      function drawRafiqDonutChart(canvas, spec) {
+        if (!canvas || !spec) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(260, canvas.clientWidth || 380);
+        const h = Math.max(190, canvas.clientHeight || 220);
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = '#fbfdfb';
+        ctx.fillRect(0, 0, w, h);
+
+        const slices = (spec.slices || []).filter(s => Number(s.value || 0) > 0);
+        const total = slices.reduce((a, b) => a + Number(b.value || 0), 0);
+        if (!total) {
+          ctx.fillStyle = '#6B7C74';
+          ctx.font = 'bold 13px Cairo, Tajawal, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('لا توجد بيانات كافية للرسم الدائري', w / 2, h / 2);
+          return;
+        }
+        const r = Math.min(w * 0.28, h * 0.36, 74);
+        const cx = Math.min(w - r - 20, w * 0.68);
+        const cy = h / 2;
+        let angle = -Math.PI / 2;
+        slices.forEach((s) => {
+          const frac = Number(s.value) / total;
+          const sweep = frac * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.arc(cx, cy, r, angle, angle + sweep);
+          ctx.closePath();
+          ctx.fillStyle = s.color || '#0B3D2E';
+          ctx.fill();
+          angle += sweep;
+        });
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 0.56, 0, Math.PI * 2);
+        ctx.fillStyle = '#fbfdfb';
+        ctx.fill();
+
+        ctx.fillStyle = '#0B3D2E';
+        ctx.font = 'bold 14px Cairo, Tajawal, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(total), cx, cy + 5);
+
+        ctx.textAlign = 'right';
+        ctx.font = 'bold 11px Cairo, Tajawal, sans-serif';
+        let ly = Math.max(28, cy - (slices.length * 22) / 2);
+        slices.forEach((s) => {
+          const pct = Math.round((Number(s.value) / total) * 100);
+          ctx.fillStyle = s.color || '#0B3D2E';
+          ctx.fillRect(w * 0.36 - 10, ly - 9, 10, 10);
+          ctx.fillStyle = '#1B2420';
+          ctx.fillText(`${s.label}: ${s.value} (${pct}%)`, w * 0.36 - 16, ly);
+          ly += 22;
+        });
+      }
+
+      function exportRafiqChartsAsPng(panelEl, title, subtitle) {
+        const canvases = Array.from(panelEl.querySelectorAll('canvas.rafiq-chart-canvas'));
+        if (!canvases.length) return showToast('لا توجد رسومات لتصديرها', true);
+        const titles = Array.from(panelEl.querySelectorAll('.rafiq-chart-title')).map(el => el.textContent.trim());
+        const outW = 1200;
+        const cardH = 320;
+        const hdrH = 95;
+        const outH = hdrH + canvases.length * (cardH + 18) + 30;
+        const big = document.createElement('canvas');
+        big.width = outW;
+        big.height = outH;
+        const ctx = big.getContext('2d');
+        ctx.fillStyle = '#f4f7f5';
+        ctx.fillRect(0, 0, outW, outH);
+
+        ctx.fillStyle = '#0B3D2E';
+        ctx.fillRect(0, 0, outW, hdrH);
+        ctx.fillStyle = '#D4AF37';
+        ctx.fillRect(0, hdrH - 4, outW, 4);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 26px Cairo, Tajawal, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(title || 'تقرير الرسومات والمنحنيات — رفيق الحافظ', outW - 36, 44);
+        ctx.fillStyle = '#e2efe8';
+        ctx.font = '16px Cairo, Tajawal, sans-serif';
+        ctx.fillText((subtitle || '') + '  •  ' + new Date().toLocaleDateString('ar-YE'), outW - 36, 74);
+
+        let curY = hdrH + 20;
+        canvases.forEach((cv, idx) => {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(30, curY, outW - 60, cardH);
+          ctx.strokeStyle = '#d8e3dd';
+          ctx.strokeRect(30, curY, outW - 60, cardH);
+          ctx.fillStyle = '#0B3D2E';
+          ctx.font = 'bold 18px Cairo, Tajawal, sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(titles[idx] || ('رسم بياني ' + (idx + 1)), outW - 50, curY + 30);
+          ctx.drawImage(cv, 50, curY + 42, outW - 100, cardH - 56);
+          curY += cardH + 18;
+        });
+
+        big.toBlob((blob) => {
+          if (!blob) return showToast('تعذر إنشاء صورة PNG', true);
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'rafiq-charts-' + new Date().toISOString().slice(0, 10) + '.png';
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1000);
+          showToast('تم حفظ ملف الرسومات بصيغة PNG ✓');
+        }, 'image/png');
+      }
+
+      function exportRafiqChartsAsPdf(panelEl, title, subtitle) {
+        const boxes = Array.from(panelEl.querySelectorAll('.rafiq-chart-box'));
+        if (!boxes.length) return showToast('لا توجد رسومات لتصديرها', true);
+        let bodyHtml = `<div style="margin-bottom:12px;"><h2 style="color:#0B3D2E; margin:0 0 4px;">${escapeHtml(title)}</h2><p style="color:#555; margin:0; font-size:0.9rem;">${escapeHtml(subtitle || '')}</p></div>`;
+        boxes.forEach((b) => {
+          const t = b.querySelector('.rafiq-chart-title')?.textContent || '';
+          const cv = b.querySelector('canvas');
+          const leg = b.querySelector('.rafiq-chart-legend')?.innerHTML || '';
+          if (cv) {
+            const imgData = cv.toDataURL('image/png');
+            bodyHtml += `<div style="border:1px solid #d5e0da; border-radius:10px; padding:10px; margin-bottom:14px; page-break-inside:avoid;">
+              <div style="font-weight:800; color:#0B3D2E; margin-bottom:6px;">${escapeHtml(t)}</div>
+              <img src="${imgData}" style="width:100%; max-height:280px; object-fit:contain; display:block;" />
+              ${leg ? `<div style="margin-top:6px; font-size:0.8rem; color:#444;">${leg}</div>` : ''}
+            </div>`;
+          }
+        });
+        rafiqPrintHtml(title, bodyHtml, true);
+      }
+
+      function exportRafiqChartsAsHtml(title, subtitle, chartsList) {
+        const payload = JSON.stringify({ title, subtitle, generatedAt: new Date().toLocaleString('ar-YE'), charts: chartsList });
+        const htmlDoc = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${escapeHtml(title)}</title>
+<style>
+  body { font-family: Tahoma, Arial, sans-serif; background: #f4f7f5; color: #1B2420; margin: 0; padding: 18px; }
+  .wrap { max-width: 1050px; margin: 0 auto; }
+  .hdr { background: linear-gradient(135deg, #0B3D2E, #145a44); color: #fff; padding: 18px 22px; border-radius: 14px; border-bottom: 4px solid #D4AF37; margin-bottom: 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+  .hdr h1 { margin: 0 0 4px; font-size: 1.25rem; }
+  .hdr small { color: #e2efe8; }
+  .btn { background: #D4AF37; color: #0B3D2E; border: none; padding: 8px 16px; border-radius: 8px; font-weight: 800; cursor: pointer; font-family: inherit; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .card { background: #fff; border: 1px solid #d8e3dd; border-radius: 12px; padding: 14px; box-shadow: 0 3px 10px rgba(0,0,0,0.04); }
+  .card h3 { margin: 0 0 8px; color: #0B3D2E; font-size: 0.98rem; }
+  canvas { width: 100%; height: 240px; display: block; }
+  .tip { margin-top: 6px; font-size: 0.82rem; color: #5c6e65; font-weight: 700; min-height: 18px; }
+  @media print { .no-print { display: none; } body { background: #fff; padding: 0; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hdr">
+    <div><h1>${escapeHtml(title)}</h1><small>${escapeHtml(subtitle || '')} — ${escapeHtml(new Date().toLocaleDateString('ar-YE'))}</small></div>
+    <button class="btn no-print" onclick="window.print()">طباعة / PDF 🖨️</button>
+  </div>
+  <div class="grid" id="charts-grid"></div>
+</div>
+<script>
+const REPORT_DATA = ${payload};
+const grid = document.getElementById('charts-grid');
+const drawCurve = ${drawRafiqLineCurve.toString()};
+const drawBar = ${drawRafiqBarChart.toString()};
+const drawDonut = ${drawRafiqDonutChart.toString()};
+REPORT_DATA.charts.forEach((ch) => {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = '<h3></h3><canvas></canvas><div class="tip"></div>';
+  card.querySelector('h3').textContent = ch.title || '';
+  const cv = card.querySelector('canvas');
+  const tip = card.querySelector('.tip');
+  grid.appendChild(card);
+  if (ch.type === 'line') drawCurve(cv, ch);
+  else if (ch.type === 'bar') drawBar(cv, ch);
+  else if (ch.type === 'donut') drawDonut(cv, ch);
+  if (ch.legend && ch.legend.length) {
+    tip.textContent = ch.legend.map(l => l.label).join('  •  ');
+  }
+});
+window.addEventListener('resize', () => {
+  document.querySelectorAll('#charts-grid .card').forEach((card, i) => {
+    const ch = REPORT_DATA.charts[i];
+    const cv = card.querySelector('canvas');
+    if (ch.type === 'line') drawCurve(cv, ch);
+    else if (ch.type === 'bar') drawBar(cv, ch);
+    else if (ch.type === 'donut') drawDonut(cv, ch);
+  });
+});
+<` + `/script>
+</body>
+</html>`;
+        const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'rafiq-charts-' + new Date().toISOString().slice(0, 10) + '.html';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1000);
+        showToast('تم تصدير ملف HTML التفاعلي بنجاح ✓');
+      }
+
+      function renderRafiqChartsPanel(containerEl, opts) {
+        if (!containerEl || !opts || !Array.isArray(opts.charts)) return;
+        const charts = opts.charts;
+        const title = opts.title || 'لوحة الرسومات والمنحنيات التحليلية';
+        const subtitle = opts.subtitle || '';
+        containerEl.innerHTML = `
+          <details class="rafiq-charts-card no-print" ${opts.collapsed ? '' : 'open'}>
+            <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; list-style:none;">
+              <div>
+                <div style="font-weight:800; color:var(--emerald); font-size:0.98rem;">📈 ${escapeHtml(title)}</div>
+                ${subtitle ? `<small style="color:var(--text-muted);">${escapeHtml(subtitle)}</small>` : ''}
+              </div>
+              <span class="badge badge-gold">عرض / طي الرسومات ▾</span>
+            </summary>
+            <div class="rafiq-action-grid" style="margin:10px 0 6px;">
+              <button type="button" class="btn btn-primary btn-sm btn-ch-pdf">تصدير PDF 📄</button>
+              <button type="button" class="btn btn-gold btn-sm btn-ch-png">حفظ صورة PNG 🖼️</button>
+              <button type="button" class="btn btn-outline btn-sm btn-ch-html">ملف HTML تفاعلي 🌐</button>
+            </div>
+            <div class="rafiq-charts-grid">
+              ${charts.map((ch, i) => `
+                <div class="rafiq-chart-box">
+                  <div class="rafiq-chart-title"><span>${escapeHtml(ch.title || '')}</span></div>
+                  <canvas class="rafiq-chart-canvas" data-cidx="${i}"></canvas>
+                  ${ch.legend && ch.legend.length ? `<div class="rafiq-chart-legend">${ch.legend.map(l => `<span><i class="rafiq-legend-dot" style="background:${escapeHtml(l.color || '#0B3D2E')};"></i>${escapeHtml(l.label)}</span>`).join('')}</div>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </details>
+        `;
+        const redrawAll = () => {
+          containerEl.querySelectorAll('canvas.rafiq-chart-canvas').forEach((cv) => {
+            const ch = charts[Number(cv.getAttribute('data-cidx'))];
+            if (!ch) return;
+            if (ch.type === 'line') drawRafiqLineCurve(cv, ch);
+            else if (ch.type === 'bar') drawRafiqBarChart(cv, ch);
+            else if (ch.type === 'donut') drawRafiqDonutChart(cv, ch);
+          });
+        };
+        requestAnimationFrame(redrawAll);
+        containerEl.querySelector('details')?.addEventListener('toggle', (ev) => {
+          if (ev.target.open) requestAnimationFrame(redrawAll);
+        });
+        containerEl.querySelector('.btn-ch-pdf')?.addEventListener('click', () => exportRafiqChartsAsPdf(containerEl, title, subtitle));
+        containerEl.querySelector('.btn-ch-png')?.addEventListener('click', () => exportRafiqChartsAsPng(containerEl, title, subtitle));
+        containerEl.querySelector('.btn-ch-html')?.addEventListener('click', () => exportRafiqChartsAsHtml(title, subtitle, charts));
+      }
+
       function renderMemArchive(el) {
         if (!hasPerm('view_mem_archive') && currentUser.role !== 'general_manager') {
           el.innerHTML = `<div class="card"><p style="color:var(--danger); font-weight:700;">ليس لديك صلاحية الاطلاع على سجل الحفظ والمراجعة والتثبيت.</p></div>`;
@@ -12156,6 +12644,61 @@
               if (tr) tr.classList.toggle('ma-row-unchecked', !this.checked);
               updateSelectionUI();
           enhanceLongTablesCollapse(document.getElementById('ma-tbody')?.closest('.card'), 12);
+          let maChWrap = document.getElementById('ma-charts-wrap');
+          if (!maChWrap) {
+            maChWrap = document.createElement('div');
+            maChWrap.id = 'ma-charts-wrap';
+            document.getElementById('ma-results-card')?.appendChild(maChWrap);
+          }
+          const maDt = {};
+          const maStuTotals = {};
+          let maNmCnt = 0, maRevCnt = 0, maTatCnt = 0;
+          filtered.forEach((r) => {
+            const dt = r.date || '';
+            if (dt) {
+              if (!maDt[dt]) maDt[dt] = { nm: 0, rs: 0 };
+              if (r._kind === 'حفظ جديد') maDt[dt].nm += Number(r.pages || 0);
+              else maDt[dt].rs += Number(r.pages || 0);
+            }
+            if (r._kind === 'حفظ جديد') maNmCnt++;
+            else if (r._kind === 'مراجعة') maRevCnt++;
+            else maTatCnt++;
+            const sName = getStudentName(r.studentId) || r.studentName || 'طالب';
+            maStuTotals[sName] = (maStuTotals[sName] || 0) + Number(r.pages || 0);
+          });
+          const maDates = Object.keys(maDt).sort().slice(-14);
+          const maTopStu = Object.entries(maStuTotals).sort((a, b) => b[1] - a[1]).slice(0, 7).map(([k, v]) => ({ label: k, value: Math.round(v * 10) / 10 }));
+          renderRafiqChartsPanel(maChWrap, {
+            title: 'رسومات ومنحنيات سجل الحفظ والمراجعة',
+            subtitle: 'تحليل بصري للسجلات المطابقة للبحث (' + filtered.length + ' سجل)',
+            charts: [
+              {
+                type: 'line',
+                title: 'منحنى الإنجاز اليومي (صفحات)',
+                labels: maDates,
+                series: [
+                  { label: 'حفظ جديد', data: maDates.map(d => maDt[d].nm), color: '#0B3D2E', fill: 'rgba(11,61,46,0.12)' },
+                  { label: 'مراجعة وتثبيت', data: maDates.map(d => maDt[d].rs), color: '#C89B2B', fill: 'rgba(200,155,43,0.12)' }
+                ],
+                legend: [{ label: 'حفظ جديد', color: '#0B3D2E' }, { label: 'مراجعة وتثبيت', color: '#C89B2B' }]
+              },
+              {
+                type: 'bar',
+                title: 'أعلى الطلاب إنجازاً (صفحات)',
+                unit: ' ص',
+                items: maTopStu
+              },
+              {
+                type: 'donut',
+                title: 'توزيع المجالات',
+                slices: [
+                  { label: 'حفظ جديد', value: maNmCnt, color: '#0B3D2E' },
+                  { label: 'مراجعة', value: maRevCnt, color: '#C89B2B' },
+                  { label: 'تثبيت وسرد', value: maTatCnt, color: '#2E86C1' }
+                ]
+              }
+            ]
+          });
             });
           });
           tbody.querySelectorAll('.btn-ma-edit').forEach((btn) => btn.addEventListener('click', function () {
@@ -12305,6 +12848,51 @@
               </div>
             `;
             enhanceLongTablesCollapse(achBody, 12);
+            const achChartWrap = document.createElement('div');
+            achBody.appendChild(achChartWrap);
+            const dtMap = {};
+            (ach.timeline || []).forEach((r) => {
+              if (!r.date) return;
+              if (!dtMap[r.date]) dtMap[r.date] = { nm: 0, rs: 0 };
+              if (r.type === 'حفظ جديد') dtMap[r.date].nm += Number(r.pages || 0);
+              else if (r.type === 'مراجعة' || r.type === 'تثبيت - سرد') dtMap[r.date].rs += Number(r.pages || 0);
+            });
+            const sortedDates = Object.keys(dtMap).sort().slice(-14);
+            renderRafiqChartsPanel(achChartWrap, {
+              title: 'منحنيات ورسومات إنجاز الطالب: ' + stu.fullName,
+              subtitle: (achFrom.value || achTo.value) ? ('الفترة: ' + (achFrom.value || 'البداية') + ' ← ' + (achTo.value || 'الآن')) : 'كل الفترة المسجلة',
+              charts: [
+                {
+                  type: 'line',
+                  title: 'منحنى تطور الحفظ والمراجعة (صفحات)',
+                  labels: sortedDates,
+                  series: [
+                    { label: 'حفظ جديد', data: sortedDates.map(d => dtMap[d].nm), color: '#0B3D2E', fill: 'rgba(11,61,46,0.12)' },
+                    { label: 'مراجعة وتثبيت', data: sortedDates.map(d => dtMap[d].rs), color: '#C89B2B', fill: 'rgba(200,155,43,0.12)' }
+                  ],
+                  legend: [{ label: 'حفظ جديد', color: '#0B3D2E' }, { label: 'مراجعة وتثبيت', color: '#C89B2B' }]
+                },
+                {
+                  type: 'bar',
+                  title: 'درجات الامتحانات (%)',
+                  maxValue: 100,
+                  unit: '%',
+                  items: (ach.exams || []).slice(-8).map((ex) => ({
+                    label: ex.title || ex.examType || ex.date,
+                    value: Number(ex.maxScore) > 0 ? Math.round((Number(ex.score) / Number(ex.maxScore)) * 1000) / 10 : 0,
+                    color: '#0B3D2E'
+                  }))
+                },
+                {
+                  type: 'donut',
+                  title: 'ملخص الحضور والغياب',
+                  slices: [
+                    { label: 'حضور', value: ach.presentCount || 0, color: '#0B3D2E' },
+                    { label: 'غياب/تأخر', value: ach.absentCount || 0, color: '#C0392B' }
+                  ]
+                }
+              ]
+            });
           };
 
           achStuSel?.addEventListener('change', refreshMaAch);
@@ -13049,7 +13637,58 @@
                 </div>
               </div>
             ` : ''}
+            <div id="rep-charts-wrap"></div>
           `;
+          const repChWrap = document.getElementById('rep-charts-wrap');
+          if (repChWrap) {
+            const repDt = {};
+            fNewMems.forEach(r => { if (r.date) { repDt[r.date] = repDt[r.date] || { nm: 0, rs: 0 }; repDt[r.date].nm += Number(r.pages || 0); } });
+            fRevSards.forEach(r => { if (r.date) { repDt[r.date] = repDt[r.date] || { nm: 0, rs: 0 }; repDt[r.date].rs += Number(r.pages || 0); } });
+            const repDates = Object.keys(repDt).sort().slice(-14);
+            const stuBar = {};
+            fNewMems.concat(fRevSards).forEach(r => {
+              const nm = getStudentName(r.studentId) || 'طالب';
+              stuBar[nm] = (stuBar[nm] || 0) + Number(r.pages || 0);
+            });
+            const topBars = Object.entries(stuBar).sort((a, b) => b[1] - a[1]).slice(0, 7).map(([k, v]) => ({ label: k, value: Math.round(v * 10) / 10 }));
+            let pCnt = 0, aCnt = 0, lCnt = 0;
+            fAtts.forEach(a => {
+              if (a.status === 'حاضر') pCnt++;
+              else if (a.status === 'متأخر') lCnt++;
+              else aCnt++;
+            });
+            renderRafiqChartsPanel(repChWrap, {
+              title: 'الرسومات والمنحنيات البيانية للتقرير — ' + scopeLabel,
+              subtitle: 'متاح التصدير بصيغ PDF و PNG و HTML تفاعلي',
+              charts: [
+                {
+                  type: 'line',
+                  title: 'منحنى الحفظ والمراجعة خلال الفترة',
+                  labels: repDates,
+                  series: [
+                    { label: 'حفظ جديد', data: repDates.map(d => repDt[d].nm), color: '#0B3D2E', fill: 'rgba(11,61,46,0.12)' },
+                    { label: 'مراجعة وتثبيت', data: repDates.map(d => repDt[d].rs), color: '#C89B2B', fill: 'rgba(200,155,43,0.12)' }
+                  ],
+                  legend: [{ label: 'حفظ جديد', color: '#0B3D2E' }, { label: 'مراجعة وتثبيت', color: '#C89B2B' }]
+                },
+                {
+                  type: 'bar',
+                  title: 'مقارنة إنجاز الطلاب (صفحات)',
+                  unit: ' ص',
+                  items: topBars
+                },
+                {
+                  type: 'donut',
+                  title: 'توزيع الحضور والغياب',
+                  slices: [
+                    { label: 'حاضر', value: pCnt, color: '#0B3D2E' },
+                    { label: 'متأخر', value: lCnt, color: '#C89B2B' },
+                    { label: 'غائب', value: aCnt, color: '#C0392B' }
+                  ]
+                }
+              ]
+            });
+          }
         }
 
         document.getElementById('rep-scope').addEventListener('change', () => { populateDynamicFilters(); buildReport(); });
