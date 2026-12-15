@@ -782,6 +782,42 @@
       .card-title { font-size: 1.04rem; }
       input[type="date"].form-control, input[type="month"].form-control { min-height: 40px; }
     }
+
+    /* v5.18 Tasteful Notification Popups */
+    #rafiq-notif-popup-wrap {
+      position: fixed;
+      top: 74px;
+      left: 18px;
+      z-index: 1200;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 360px;
+      width: calc(100vw - 32px);
+      pointer-events: none;
+    }
+    .rafiq-notif-popup {
+      pointer-events: auto;
+      background: rgba(255, 255, 255, 0.97);
+      backdrop-filter: blur(10px);
+      border: 1.5px solid #d4af37;
+      border-right: 5px solid #114b37;
+      border-radius: 14px;
+      padding: 12px 14px;
+      box-shadow: 0 12px 32px rgba(11, 61, 46, 0.18);
+      animation: rafiqPopIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      direction: rtl;
+    }
+    @keyframes rafiqPopIn {
+      from { opacity: 0; transform: translateY(-12px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @media (max-width: 600px) {
+      #rafiq-notif-popup-wrap { top: 66px; left: 10px; right: 10px; width: auto; max-width: none; }
+    }
+    @media print {
+      #rafiq-notif-popup-wrap { display: none !important; }
+    }
   </style>
   <script>
     (function () {
@@ -882,6 +918,7 @@
 
         <div class="topbar-left">
           <span class="badge badge-success" id="net-status-badge" style="font-size:0.78rem;">متصل</span>
+          <button type="button" id="btn-sound-toggle" class="btn btn-outline btn-sm hidden" title="تشغيل/كتم أصوات التنبيهات">🔔</button>
           <button type="button" id="btn-sync-cloud" class="btn btn-outline btn-sm">مزامنة السحابة</button>
           <button type="button" id="btn-install-pwa" class="btn btn-gold btn-sm">تثبيت على الهاتف</button>
           <span class="badge badge-emerald" id="current-user-badge"></span>
@@ -915,6 +952,7 @@
 
   <div id="modal-root" class="modal-backdrop hidden"></div>
   <div id="toast-container"></div>
+  <div id="rafiq-notif-popup-wrap" class="no-print"></div>
   <div id="rafiq-print-root" dir="rtl"></div>
 
   <script>
@@ -1334,7 +1372,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.17';
+      const APP_VERSION = '5.19';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -3205,6 +3243,7 @@
               }
             }
             _lastSyncedSnapshots = captureDbKeySnapshots(db);
+            setTimeout(() => checkNewActivityNotifications(false), 300);
             if (!silent) showToast('تمت المزامنة مع السحابة (' + (getActiveFirebaseSlot() === 'cloudflare' ? 'Cloudflare D1' : 'Firebase') + ') بنجاح');
             return true;
           } else if (remote === null) {
@@ -3692,12 +3731,228 @@
         }
       }
 
+
+      // =========================================================================
+      // v5.18 SOUND, POPUP & MOBILE NOTIFICATION ENGINE (GM CONTROLLED)
+      // =========================================================================
+      function getSoundNotifConfig() {
+        const cfg = (db && db.settings && db.settings.soundNotifConfig) ? db.settings.soundNotifConfig : {};
+        return {
+          enabled: cfg.enabled !== false,
+          soundsEnabled: cfg.soundsEnabled !== false,
+          soundTheme: cfg.soundTheme || 'calm',
+          popupsEnabled: cfg.popupsEnabled !== false,
+          browserNotifEnabled: cfg.browserNotifEnabled !== false,
+          onSave: cfg.onSave !== false,
+          onMessages: cfg.onMessages !== false,
+          onCirculars: cfg.onCirculars !== false,
+          onTasks: cfg.onTasks !== false,
+          onErrors: cfg.onErrors !== false,
+          accessMode: cfg.accessMode || 'all',
+          allowedUserIds: Array.isArray(cfg.allowedUserIds) ? cfg.allowedUserIds : []
+        };
+      }
+
+      function canUserUseSoundNotif() {
+        const cfg = getSoundNotifConfig();
+        if (!cfg.enabled) return false;
+        if (!currentUser) return false;
+        if (currentUser.role === 'general_manager') return true;
+        if (cfg.accessMode === 'specific') return cfg.allowedUserIds.includes(currentUser.id);
+        return true;
+      }
+
+      function isLocalSoundMuted() {
+        try { return localStorage.getItem('rafiq_sound_muted') === '1'; } catch (e) { return false; }
+      }
+
+      function syncSoundToggleButton() {
+        const btn = document.getElementById('btn-sound-toggle');
+        if (!btn) return;
+        const allowed = canUserUseSoundNotif();
+        btn.classList.toggle('hidden', !allowed);
+        if (allowed) {
+          const muted = isLocalSoundMuted();
+          btn.textContent = muted ? '🔕' : '🔔';
+          btn.title = muted ? 'الأصوات مكتومة — اضغط للتفعيل' : 'الأصوات مفعّلة — اضغط للكتم';
+        }
+      }
+
+      let _rafiqAudioCtx = null;
+      function playRafiqTone(kind, forceTest) {
+        try {
+          const cfg = getSoundNotifConfig();
+          if (!forceTest) {
+            if (!canUserUseSoundNotif() || !cfg.soundsEnabled || isLocalSoundMuted()) return;
+          }
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          if (!_rafiqAudioCtx) _rafiqAudioCtx = new AudioCtx();
+          if (_rafiqAudioCtx.state === 'suspended') _rafiqAudioCtx.resume().catch(() => {});
+          const ctx = _rafiqAudioCtx;
+          const now = ctx.currentTime;
+          const theme = cfg.soundTheme || 'calm';
+
+          const notesMap = {
+            calm: {
+              success: [[523.25, 0, 0.14, 0.08], [659.25, 0.09, 0.22, 0.09]],
+              notify:  [[587.33, 0, 0.14, 0.08], [739.99, 0.1, 0.16, 0.08], [880.0, 0.2, 0.26, 0.09]],
+              alert:   [[349.23, 0, 0.12, 0.08], [293.66, 0.11, 0.18, 0.07]],
+              chime:   [[523.25, 0, 0.12, 0.07], [659.25, 0.08, 0.14, 0.07], [783.99, 0.16, 0.24, 0.08]]
+            },
+            classic: {
+              success: [[440.0, 0, 0.11, 0.09], [554.37, 0.08, 0.2, 0.09]],
+              notify:  [[523.25, 0, 0.12, 0.09], [783.99, 0.11, 0.24, 0.09]],
+              alert:   [[329.63, 0, 0.12, 0.09], [261.63, 0.12, 0.2, 0.08]],
+              chime:   [[440.0, 0, 0.1, 0.08], [554.37, 0.08, 0.12, 0.08], [659.25, 0.16, 0.22, 0.09]]
+            },
+            chime: {
+              success: [[659.25, 0, 0.12, 0.07], [880.0, 0.08, 0.22, 0.08]],
+              notify:  [[659.25, 0, 0.12, 0.07], [783.99, 0.09, 0.14, 0.07], [1046.5, 0.18, 0.26, 0.08]],
+              alert:   [[392.0, 0, 0.12, 0.07], [329.63, 0.11, 0.18, 0.07]],
+              chime:   [[659.25, 0, 0.1, 0.06], [880.0, 0.08, 0.12, 0.07], [1046.5, 0.17, 0.25, 0.08]]
+            }
+          };
+          const seq = (notesMap[theme] || notesMap.calm)[kind || 'notify'] || notesMap.calm.notify;
+          seq.forEach(([freq, delay, dur, vol]) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = theme === 'classic' ? 'triangle' : 'sine';
+            osc.frequency.setValueAtTime(freq, now + delay);
+            gain.gain.setValueAtTime(0.0001, now + delay);
+            gain.gain.exponentialRampToValueAtTime(vol, now + delay + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + delay);
+            osc.stop(now + delay + dur + 0.02);
+          });
+        } catch (e) {}
+      }
+
+      function sendBrowserDeviceNotification(title, body) {
+        try {
+          const cfg = getSoundNotifConfig();
+          if (!canUserUseSoundNotif() || !cfg.browserNotifEnabled) return;
+          if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+          if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+            navigator.serviceWorker.ready.then((reg) => {
+              if (reg && reg.showNotification) {
+                reg.showNotification(title || 'رفيق الحافظ V4', {
+                  body: body || '',
+                  icon: 'icon-192.png',
+                  badge: 'icon-192.png',
+                  dir: 'rtl',
+                  lang: 'ar'
+                });
+              }
+            }).catch(() => {});
+          } else {
+            new Notification(title || 'رفيق الحافظ V4', { body: body || '', icon: 'icon-192.png' });
+          }
+        } catch (e) {}
+      }
+
+      function showRafiqPopup(opts) {
+        const cfg = getSoundNotifConfig();
+        if (!canUserUseSoundNotif() || !cfg.popupsEnabled) return;
+        const wrap = document.getElementById('rafiq-notif-popup-wrap');
+        if (!wrap) return;
+        while (wrap.children.length >= 3) wrap.firstElementChild.remove();
+        const card = document.createElement('div');
+        card.className = 'rafiq-notif-popup';
+        const title = escapeHtml(opts.title || 'تنبيه جديد');
+        const body = escapeHtml(opts.body || '');
+        const badge = opts.badge ? `<span class="badge badge-gold" style="font-size:0.72rem;">${escapeHtml(opts.badge)}</span>` : '';
+        card.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:5px;">
+            <div style="display:flex; align-items:center; gap:6px; font-weight:800; color:#114b37; font-size:0.92rem;">
+              <span>🔔</span><span>${title}</span>${badge}
+            </div>
+            <button type="button" class="rafiq-pop-close" style="background:none; border:none; cursor:pointer; font-size:1rem; color:#64748b; padding:0 4px;">✕</button>
+          </div>
+          ${body ? `<div style="font-size:0.84rem; color:#334155; line-height:1.45; margin-bottom:${opts.targetTab ? '8px' : '0'};">${body}</div>` : ''}
+          ${opts.targetTab ? `<div style="display:flex; justify-content:flex-end;"><button type="button" class="btn btn-primary btn-sm rafiq-pop-go">${escapeHtml(opts.actionLabel || 'فتح القسم ←')}</button></div>` : ''}
+        `;
+        card.querySelector('.rafiq-pop-close')?.addEventListener('click', () => card.remove());
+        card.querySelector('.rafiq-pop-go')?.addEventListener('click', () => {
+          card.remove();
+          if (opts.targetTab && typeof setActiveTab === 'function') setActiveTab(opts.targetTab);
+        });
+        wrap.appendChild(card);
+        playRafiqTone(opts.tone || 'notify');
+        if (opts.deviceNotify !== false) sendBrowserDeviceNotification(opts.title, opts.body);
+        setTimeout(() => { if (card.parentNode) card.remove(); }, 8500);
+      }
+
+      function checkNewActivityNotifications(isInitialLogin) {
+        try {
+          if (!currentUser || !canUserUseSoundNotif()) return;
+          const cfg = getSoundNotifConfig();
+          const seenKey = 'rafiq_seen_notifs_' + currentUser.id;
+          let seen = {};
+          try { seen = JSON.parse(localStorage.getItem(seenKey) || '{}'); } catch (e) { seen = {}; }
+          const markSeen = (id) => { seen[id] = Date.now(); };
+
+          const alerts = [];
+          if (cfg.onMessages) {
+            const priv = (db.privateMessages || []).filter((m) => m.toUserId === currentUser.id);
+            priv.slice(-5).forEach((m) => {
+              if (!seen[m.id]) {
+                alerts.push({ id: m.id, title: 'رسالة خاصة جديدة', body: (m.senderName || 'مستخدم') + ': ' + (m.subject || m.body || ''), badge: 'رسالة خاصة', targetTab: 'private_messages', tone: 'notify' });
+              }
+            });
+            const pub = (db.publicMessages || []).filter((m) => !m.roles || m.roles.includes(currentUser.role));
+            pub.slice(-3).forEach((m) => {
+              if (!seen[m.id] && m.senderId !== currentUser.id) {
+                alerts.push({ id: m.id, title: 'رسالة عامة', body: (m.senderName || '') + ': ' + (m.body || '').slice(0, 70), badge: 'إعلان', targetTab: 'public_messages', tone: 'notify' });
+              }
+            });
+          }
+          if (cfg.onCirculars) {
+            (db.circulars || []).slice(-3).forEach((c) => {
+              if (!seen[c.id]) {
+                alerts.push({ id: c.id, title: 'تعميم إداري جديد', body: c.title || '', badge: 'تعميم', targetTab: 'circulars', tone: 'chime' });
+              }
+            });
+          }
+          if (cfg.onTasks) {
+            (db.tasks || []).filter((t) => t.status !== 'مكتملة').slice(-3).forEach((t) => {
+              if (!seen[t.id]) {
+                alerts.push({ id: t.id, title: 'مهمة قيد التنفيذ', body: t.title || '', badge: t.priority || 'مهمة', targetTab: 'tasks', tone: 'notify' });
+              }
+            });
+          }
+
+          if (alerts.length) {
+            // On very first visit on a device, seed old history silently except the newest 1 item
+            const firstRun = Object.keys(seen).length === 0;
+            alerts.forEach((a) => markSeen(a.id));
+            const toShow = firstRun ? alerts.slice(-1) : alerts.slice(-2);
+            toShow.forEach((a, idx) => {
+              setTimeout(() => showRafiqPopup(a), idx * 450);
+            });
+          }
+          // Prune seen map to last 120 keys
+          const keys = Object.keys(seen);
+          if (keys.length > 120) {
+            keys.slice(0, keys.length - 120).forEach((k) => delete seen[k]);
+          }
+          localStorage.setItem(seenKey, JSON.stringify(seen));
+        } catch (e) {}
+      }
+
       function showToast(msg, isError) {
         const container = document.getElementById('toast-container');
         const t = document.createElement('div');
         t.className = 'toast' + (isError ? ' error' : '');
         t.textContent = msg;
         container.appendChild(t);
+        try {
+          const sCfg = getSoundNotifConfig();
+          if (isError && sCfg.onErrors) playRafiqTone('alert');
+          else if (!isError && sCfg.onSave && /✓|بنجاح|تم /.test(String(msg || ''))) playRafiqTone('success');
+        } catch (e) {}
         setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, 3500);
       }
 
@@ -4202,6 +4457,15 @@
         }
       });
 
+      document.getElementById('btn-sound-toggle')?.addEventListener('click', () => {
+        try {
+          const next = !isLocalSoundMuted();
+          localStorage.setItem('rafiq_sound_muted', next ? '1' : '0');
+          syncSoundToggleButton();
+          if (!next) playRafiqTone('chime', true);
+          showToast(next ? 'تم كتم أصوات التنبيه على هذا الجهاز 🔕' : 'تم تفعيل أصوات التنبيه 🔔');
+        } catch (e) {}
+      });
       document.getElementById('btn-logout').addEventListener('click', function () {
         updateMyPresence(false);
         logOperation('تسجيل خروج', 'خروج يدوي من النظام');
@@ -4857,6 +5121,8 @@
               winObj.el.style.zIndex = String(winObj.z);
             }
             syncWindowTaskbar();
+        syncSoundToggleButton();
+        setTimeout(() => checkNewActivityNotifications(true), 800);
           });
         });
         const minAll = document.getElementById('rafiq-tb-min-all');
@@ -16074,6 +16340,66 @@
               </form>
             </div>
 
+            ${(() => {
+              const snc = getSoundNotifConfig();
+              const staffAndAll = (db.users || []).filter((u) => u.role !== 'general_manager');
+              const devPerm = (typeof Notification !== 'undefined') ? Notification.permission : 'unsupported';
+              return `
+              <div class="card" style="border-right:4px solid var(--gold);">
+                <div class="card-header">
+                  <div>
+                    <div class="card-title">🔔 الأصوات والنغمات والانبثاقات والإشعارات (إدارة المدير العام)</div>
+                    <small style="color:var(--text-muted);">تحكم كامل في النغمات الصوتية المدمجة والانبثاقات التفاعلية وإشعارات الهاتف وصلاحياتها.</small>
+                  </div>
+                  <span class="badge ${snc.enabled ? 'badge-success' : 'badge-danger'}">${snc.enabled ? 'مفعّل ✓' : 'معطّل'}</span>
+                </div>
+                <form id="sound-notif-cfg-form">
+                  <div class="grid-3" style="margin-bottom:10px;">
+                    <div class="form-group">
+                      <label class="form-label">الحالة العامة للنظام</label>
+                      <select id="snc-enabled" class="form-control">
+                        <option value="on" ${snc.enabled ? 'selected' : ''}>مفعّل للمخولين</option>
+                        <option value="off" ${!snc.enabled ? 'selected' : ''}>معطّل تماماً</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">طابع النغمات</label>
+                      <select id="snc-theme" class="form-control">
+                        <option value="calm" ${snc.soundTheme === 'calm' ? 'selected' : ''}>نغمات هادئة ووقورة</option>
+                        <option value="classic" ${snc.soundTheme === 'classic' ? 'selected' : ''}>نغمات رسمية</option>
+                        <option value="chime" ${snc.soundTheme === 'chime' ? 'selected' : ''}>رنين ناعم وخفيف</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">من يحق له استخدام الميزة؟</label>
+                      <select id="snc-access" class="form-control">
+                        <option value="all" ${snc.accessMode === 'all' ? 'selected' : ''}>الجميع (كل المستخدمين)</option>
+                        <option value="specific" ${snc.accessMode === 'specific' ? 'selected' : ''}>مستخدمون محددون فقط</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:8px; margin-bottom:12px; background:#f8fbf9; padding:10px; border-radius:10px; border:1px solid var(--border);">
+                    <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="snc-sounds" ${snc.soundsEnabled ? 'checked' : ''} /> <span>تفعيل النغمات الصوتية</span></label>
+                    <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="snc-popups" ${snc.popupsEnabled ? 'checked' : ''} /> <span>تفعيل الانبثاقات التفاعلية</span></label>
+                    <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="snc-browser" ${snc.browserNotifEnabled ? 'checked' : ''} /> <span>إشعارات شريط الهاتف</span></label>
+                    <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="snc-save" ${snc.onSave ? 'checked' : ''} /> <span>نغمة عند الحفظ والاعتماد</span></label>
+                    <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="snc-msgs" ${snc.onMessages ? 'checked' : ''} /> <span>تنبيه الرسائل الجديدة</span></label>
+                    <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="snc-circ" ${snc.onCirculars ? 'checked' : ''} /> <span>تنبيه التعاميم والإعلانات</span></label>
+                    <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="snc-tasks" ${snc.onTasks ? 'checked' : ''} /> <span>تنبيه المهام الجارية</span></label>
+                    <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="snc-err" ${snc.onErrors ? 'checked' : ''} /> <span>نغمة عند التنبيه/الخطأ</span></label>
+                  </div>
+                  <div id="snc-users-wrap" class="perm-grid" style="display:${snc.accessMode === 'specific' ? 'grid' : 'none'}; max-height:160px; overflow-y:auto; padding:8px; margin-bottom:12px; background:#fff; border-radius:8px; border:1px solid var(--border);">
+                    ${staffAndAll.map((u) => `<label class="perm-item"><input type="checkbox" class="snc-user-cb" value="${escapeHtml(u.id)}" ${snc.allowedUserIds.includes(u.id) ? 'checked' : ''} /> ${escapeHtml(u.fullName)} (${escapeHtml(ROLE_LABELS[u.role] || u.role)})</label>`).join('')}
+                  </div>
+                  <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <button type="submit" class="btn btn-primary btn-sm">حفظ إعدادات الأصوات والإشعارات ✓</button>
+                    <button type="button" id="btn-test-sound-popup" class="btn btn-gold btn-sm">🔊 تجربة النغمة والانبثاق</button>
+                    <button type="button" id="btn-req-dev-notif" class="btn btn-outline btn-sm">📲 إذن إشعارات الهاتف (${devPerm === 'granted' ? 'مسموح ✓' : (devPerm === 'denied' ? 'مرفوض من المتصفح' : 'طلب الإذن')})</button>
+                  </div>
+                </form>
+              </div>`;
+            })()}
+
             <div class="card">
               <div class="card-header">
                 <div class="card-title">نظام النوافذ المتعددة والطبقات العائمة (للمدير العام)</div>
@@ -16902,6 +17228,64 @@
             });
           }
 
+          const sncAccessSel = document.getElementById('snc-access');
+          const sncUsersWrap = document.getElementById('snc-users-wrap');
+          sncAccessSel?.addEventListener('change', () => {
+            if (sncUsersWrap) sncUsersWrap.style.display = sncAccessSel.value === 'specific' ? 'grid' : 'none';
+          });
+          document.getElementById('btn-test-sound-popup')?.addEventListener('click', () => {
+            if (!db.settings) db.settings = {};
+            const themeSel = document.getElementById('snc-theme')?.value || 'calm';
+            if (!db.settings.soundNotifConfig) db.settings.soundNotifConfig = {};
+            db.settings.soundNotifConfig.soundTheme = themeSel;
+            playRafiqTone('chime', true);
+            showRafiqPopup({
+              title: 'معاينة التنبيه الصوتي والانبثاق',
+              body: 'هذا نموذج حي للانبثاق التفاعلي ونغمة الإشعارات في رفيق الحافظ.',
+              badge: 'تجربة',
+              tone: 'chime',
+              deviceNotify: false
+            });
+          });
+          document.getElementById('btn-req-dev-notif')?.addEventListener('click', async () => {
+            if (typeof Notification === 'undefined') return showToast('المتصفح لا يدعم إشعارات النظام', true);
+            const perm = await Notification.requestPermission();
+            if (perm === 'granted') {
+              playRafiqTone('success', true);
+              sendBrowserDeviceNotification('رفيق الحافظ V4', 'تم تفعيل إشعارات الهاتف بنجاح ✓');
+              showToast('تم منح إذن إشعارات الهاتف بنجاح ✓');
+              renderSettings(el);
+            } else {
+              showToast('لم يتم منح إذن الإشعارات من المتصفح', true);
+            }
+          });
+          document.getElementById('sound-notif-cfg-form')?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (!db.settings) db.settings = {};
+            const accessMode = document.getElementById('snc-access')?.value || 'all';
+            db.settings.soundNotifConfig = {
+              enabled: document.getElementById('snc-enabled')?.value === 'on',
+              soundTheme: document.getElementById('snc-theme')?.value || 'calm',
+              soundsEnabled: !!document.getElementById('snc-sounds')?.checked,
+              popupsEnabled: !!document.getElementById('snc-popups')?.checked,
+              browserNotifEnabled: !!document.getElementById('snc-browser')?.checked,
+              onSave: !!document.getElementById('snc-save')?.checked,
+              onMessages: !!document.getElementById('snc-msgs')?.checked,
+              onCirculars: !!document.getElementById('snc-circ')?.checked,
+              onTasks: !!document.getElementById('snc-tasks')?.checked,
+              onErrors: !!document.getElementById('snc-err')?.checked,
+              accessMode,
+              allowedUserIds: accessMode === 'specific'
+                ? Array.from(document.querySelectorAll('.snc-user-cb:checked')).map((c) => c.value)
+                : []
+            };
+            saveDB();
+            syncSoundToggleButton();
+            playRafiqTone('success', true);
+            showToast('تم حفظ إعدادات الأصوات والإشعارات ✓');
+            renderSettings(el);
+          });
+
           const mwToggleBtn = document.getElementById('btn-toggle-multi-window');
           if (mwToggleBtn) {
             mwToggleBtn.addEventListener('click', () => {
@@ -17173,32 +17557,105 @@
                 return;
               }
 
+              const repoShaMap = {};
+              try {
+                const dirRes = await fetchWithTimeout(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents?ref=${encodeURIComponent(branch)}&_t=${Date.now()}`, {
+                  cache: 'no-store',
+                  headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' }
+                }, 20000);
+                if (dirRes.ok) {
+                  const dirList = await dirRes.json();
+                  if (Array.isArray(dirList)) {
+                    dirList.forEach(entry => {
+                      if (entry && entry.path && entry.sha) repoShaMap[entry.path] = entry.sha;
+                    });
+                  }
+                }
+              } catch (eDir) {}
+
+              const ghHeaders = {
+                'Authorization': 'Bearer ' + token,
+                'Accept': 'application/vnd.github+json',
+                'Content-Type': 'application/json'
+              };
+
+              async function pushViaGitDataApi(fileItem) {
+                const baseApi = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+                const blobRes = await fetchWithTimeout(`${baseApi}/git/blobs`, {
+                  method: 'POST', cache: 'no-store', headers: ghHeaders,
+                  body: JSON.stringify({ content: fileItem.base64, encoding: 'base64' })
+                }, 120000);
+                if (!blobRes.ok) throw new Error('Blob ' + blobRes.status);
+                const blobData = await blobRes.json();
+
+                const refRes = await fetchWithTimeout(`${baseApi}/git/ref/heads/${encodeURIComponent(branch)}?_t=${Date.now()}`, {
+                  cache: 'no-store', headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' }
+                }, 20000);
+                if (!refRes.ok) throw new Error('Ref ' + refRes.status);
+                const refData = await refRes.json();
+                const headCommitSha = refData && refData.object ? refData.object.sha : '';
+                if (!headCommitSha) throw new Error('Missing head commit');
+
+                const commitRes = await fetchWithTimeout(`${baseApi}/git/commits/${headCommitSha}`, {
+                  cache: 'no-store', headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' }
+                }, 20000);
+                if (!commitRes.ok) throw new Error('Commit ' + commitRes.status);
+                const commitData = await commitRes.json();
+                const baseTreeSha = commitData && commitData.tree ? commitData.tree.sha : '';
+
+                const treeRes = await fetchWithTimeout(`${baseApi}/git/trees`, {
+                  method: 'POST', cache: 'no-store', headers: ghHeaders,
+                  body: JSON.stringify({
+                    base_tree: baseTreeSha,
+                    tree: [{ path: fileItem.name, mode: '100644', type: 'blob', sha: blobData.sha }]
+                  })
+                }, 30000);
+                if (!treeRes.ok) throw new Error('Tree ' + treeRes.status);
+                const treeData = await treeRes.json();
+
+                const newCommitRes = await fetchWithTimeout(`${baseApi}/git/commits`, {
+                  method: 'POST', cache: 'no-store', headers: ghHeaders,
+                  body: JSON.stringify({
+                    message: 'تحديث ' + fileItem.name + ' من داخل رفيق الحافظ V4',
+                    tree: treeData.sha,
+                    parents: [headCommitSha]
+                  })
+                }, 30000);
+                if (!newCommitRes.ok) throw new Error('NewCommit ' + newCommitRes.status);
+                const newCommitData = await newCommitRes.json();
+
+                const patchRes = await fetchWithTimeout(`${baseApi}/git/refs/heads/${encodeURIComponent(branch)}`, {
+                  method: 'PATCH', cache: 'no-store', headers: ghHeaders,
+                  body: JSON.stringify({ sha: newCommitData.sha, force: false })
+                }, 20000);
+                if (!patchRes.ok) throw new Error('UpdateRef ' + patchRes.status);
+              }
+
               let okCount = 0;
               for (let i = 0; i < uploadQueue.length; i++) {
                 const item = uploadQueue[i];
                 this.textContent = `جاري الرفع (${i + 1}/${uploadQueue.length})...`;
                 logEl.innerHTML = logs.join('') + `<div style="color:#8A6212;">⏳ جاري رفع ${escapeHtml(item.name)} (${i + 1} من ${uploadQueue.length})...</div>`;
                 try {
-                  const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeURIComponent(item.name)}`;
-                  let sha = '';
-                  try {
-                    const getRes = await fetchWithTimeout(apiUrl + '?ref=' + encodeURIComponent(branch) + '&_t=' + Date.now(), {
-                      cache: 'no-store',
-                      headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' }
-                    }, 20000);
-                    if (getRes.ok) {
-                      const meta = await getRes.json();
-                      sha = meta && meta.sha ? meta.sha : '';
-                    }
-                  } catch (e2) {}
+                  const encodedPath = item.name.split('/').map(encodeURIComponent).join('/');
+                  const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}`;
+                  let sha = repoShaMap[item.name] || '';
+                  if (!sha) {
+                    try {
+                      const getRes = await fetchWithTimeout(apiUrl + '?ref=' + encodeURIComponent(branch) + '&_t=' + Date.now(), {
+                        cache: 'no-store',
+                        headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' }
+                      }, 20000);
+                      if (getRes.ok) {
+                        const meta = await getRes.json();
+                        sha = meta && meta.sha ? meta.sha : '';
+                      }
+                    } catch (e2) {}
+                  }
                   const putRes = await fetchWithTimeout(apiUrl, {
                     method: 'PUT',
                     cache: 'no-store',
-                    headers: {
-                      'Authorization': 'Bearer ' + token,
-                      'Accept': 'application/vnd.github+json',
-                      'Content-Type': 'application/json'
-                    },
+                    headers: ghHeaders,
                     body: JSON.stringify({
                       message: 'تحديث ' + item.name + ' من داخل رفيق الحافظ V4',
                       content: item.base64,
@@ -17209,6 +17666,15 @@
                   if (putRes.ok) {
                     okCount += 1;
                     logs.push(`<div style="color:var(--emerald); font-weight:700;">✓ تم نشر ${escapeHtml(item.name)} بنجاح</div>`);
+                  } else if (putRes.status === 422 || putRes.status === 403 || putRes.status === 413) {
+                    try {
+                      await pushViaGitDataApi(item);
+                      okCount += 1;
+                      logs.push(`<div style="color:var(--emerald); font-weight:700;">✓ تم نشر ${escapeHtml(item.name)} بنجاح (Git Data API)</div>`);
+                    } catch (gitErr) {
+                      const errTxt = await putRes.text().catch(() => '');
+                      logs.push(`<div style="color:var(--danger); font-weight:700;">✗ فشل رفع ${escapeHtml(item.name)} (${putRes.status}): ${escapeHtml((gitErr && gitErr.message ? gitErr.message + ' | ' : '') + errTxt.slice(0, 110))}</div>`);
+                    }
                   } else {
                     const errTxt = await putRes.text();
                     logs.push(`<div style="color:var(--danger); font-weight:700;">✗ فشل رفع ${escapeHtml(item.name)} (${putRes.status}): ${escapeHtml(errTxt.slice(0, 140))}</div>`);
