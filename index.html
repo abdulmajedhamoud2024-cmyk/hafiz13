@@ -1389,7 +1389,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.22';
+      const APP_VERSION = '5.23';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -10498,38 +10498,48 @@
         const centerOptions = scopedCenters.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
         let newStuPhoto = '';
 
+        const knownCenterIds = new Set(scopedCenters.map((c) => c.id));
+        const hasUnassignedCenterStu = isGlobal && students.some((s) => !s.centerId || !knownCenterIds.has(s.centerId));
         el.innerHTML = `
           <div class="card no-collapse" style="border-right:4px solid var(--gold);">
             <div class="card-header">
               <div>
-                <div class="card-title">تصفية وعرض طلاب الحلقة (${students.length})</div>
-                <small style="color:var(--text-muted);">${isGlobal ? 'اختر المركز ثم الحلقة لعرض جميع طلابها مع الإضافة والتعديل والنقل والحذف.' : (isTeacherWithCircle ? ('الحلقة: ' + escapeHtml(teacherAssignedCir) + (defaultCenterId ? ' — ' + escapeHtml(getCenterName(defaultCenterId)) : '')) : ('المركز: ' + escapeHtml(getCenterName(defaultCenterId)) + ' — اختر الحلقة لعرض جميع طلابها.'))}</small>
+                <div class="card-title">إدارة وتصفية الطلاب (${students.length})</div>
+                <small style="color:var(--text-muted);">${isGlobal ? 'اختر المركز ثم الحلقة ثم الطالب للوصول السريع لبياناته وتعديلها أو نقلها أو حذفها.' : (isTeacherWithCircle ? ('الحلقة: ' + escapeHtml(teacherAssignedCir) + (defaultCenterId ? ' — ' + escapeHtml(getCenterName(defaultCenterId)) : '')) : ('المركز: ' + escapeHtml(getCenterName(defaultCenterId)) + ' — اختر الحلقة ثم الطالب.'))}</small>
               </div>
+              <button type="button" id="btn-stu-reset-filters" class="btn btn-outline btn-sm">عرض الكل (${students.length})</button>
             </div>
-            <div class="${isGlobal ? 'grid-3' : (isTeacherWithCircle ? 'grid-2' : 'grid-2')}" style="align-items:end; margin-bottom:14px;">
+            <div class="rafiq-compact-grid-2" style="margin-bottom:14px;">
               ${isGlobal ? `
-                <div class="form-group" style="margin-bottom:0;">
+                <div class="form-group">
                   <label class="form-label">1. المركز</label>
                   <select id="stu-view-center" class="form-control">
-                    <option value="">كل المراكز</option>
+                    <option value="">كل المراكز (${students.length})</option>
                     ${scopedCenters.map((c) => `<option value="${c.id}" ${c.id === defaultCenterId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                    ${hasUnassignedCenterStu ? `<option value="__unassigned__" ${defaultCenterId === '__unassigned__' ? 'selected' : ''}>طلاب غير مرتبطين بمركز</option>` : ''}
                   </select>
                 </div>
               ` : `<input type="hidden" id="stu-view-center" value="${escapeHtml(defaultCenterId)}" />`}
               ${isTeacherWithCircle ? `
                 <input type="hidden" id="stu-view-circle" value="${escapeHtml(getTeacherAssignedCircle(currentUser) || currentUser.circleName || '')}" />
-                <div class="form-group" style="margin-bottom:0;">
+                <div class="form-group">
                   <label class="form-label">الحلقة</label>
                   <input type="text" class="form-control" value="${escapeHtml(getTeacherAssignedCircle(currentUser) || currentUser.circleName || '')}" readonly style="background:var(--ivory); font-weight:700;" />
                 </div>
               ` : `
-                <div class="form-group" style="margin-bottom:0;">
-                  <label class="form-label">${isGlobal ? '2. الحلقة' : '1. حدد الحلقة'}</label>
+                <div class="form-group">
+                  <label class="form-label">${isGlobal ? '2. الحلقة' : '1. الحلقة'}</label>
                   <select id="stu-view-circle" class="form-control"></select>
                 </div>
               `}
-              <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label">${isGlobal ? '3. بحث سريع بالاسم أو الرقم' : (isTeacherWithCircle ? 'بحث سريع بالاسم أو الرقم' : '2. بحث سريع بالاسم أو الرقم')}</label>
+              <div class="form-group ${isGlobal ? '' : 'rafiq-span-2'}">
+                <label class="form-label">${isGlobal ? '3. الطالب' : (isTeacherWithCircle ? 'الطالب' : '2. الطالب')}</label>
+                <select id="stu-view-student" class="form-control">
+                  <option value="">كل طلاب الحلقة / المركز</option>
+                </select>
+              </div>
+              <div class="form-group ${isGlobal ? '' : 'rafiq-span-2'}">
+                <label class="form-label">${isGlobal ? '4. بحث سريع بالاسم أو الرقم' : 'بحث سريع بالاسم أو الرقم'}</label>
                 <input type="search" id="stu-search" class="form-control" placeholder="اكتب اسم الطالب أو رقمه..." value="${escapeHtml(window._stuSearchQuery || '')}" />
               </div>
             </div>
@@ -10600,15 +10610,46 @@
 
         const viewCenterSel = document.getElementById('stu-view-center');
         const viewCircleSel = document.getElementById('stu-view-circle');
+        const viewStudentSel = document.getElementById('stu-view-student');
+        function matchStudentCenter(s, selCid) {
+          if (!selCid) return true;
+          if (selCid === '__unassigned__') return !s.centerId || !knownCenterIds.has(s.centerId);
+          return s.centerId === selCid;
+        }
         function syncViewCircles(preserveVal) {
           if (!viewCircleSel || viewCircleSel.tagName !== 'SELECT') return;
           const cid = viewCenterSel ? viewCenterSel.value : '';
-          const circles = cid ? getActiveCirclesForCenter(cid) : getActiveCirclesForCenter('');
+          const activeList = (cid && cid !== '__unassigned__') ? getActiveCirclesForCenter(cid) : (cid === '__unassigned__' ? [] : getActiveCirclesForCenter(''));
+          const cirMap = new Map();
+          activeList.forEach((c) => { const k = normAr(c); if (k && !cirMap.has(k)) cirMap.set(k, c); });
+          students.filter((s) => matchStudentCenter(s, cid)).forEach((s) => {
+            const raw = String(s.circleName || '').trim();
+            const k = normAr(raw);
+            if (k && !cirMap.has(k)) cirMap.set(k, raw);
+          });
+          const circles = Array.from(cirMap.values());
           const targetCir = preserveVal !== undefined ? preserveVal : (window._stuSelectedCircle || '');
-          viewCircleSel.innerHTML = '<option value="">كل الحلقات</option>' + circles.map((cir) => `<option value="${escapeHtml(cir)}" ${cir === targetCir ? 'selected' : ''}>${escapeHtml(cir)}</option>`).join('');
-          if (targetCir && !circles.includes(targetCir)) viewCircleSel.value = '';
+          const normTarget = normAr(targetCir);
+          viewCircleSel.innerHTML = '<option value="">كل الحلقات</option>' + circles.map((cir) => `<option value="${escapeHtml(cir)}" ${normTarget && normAr(cir) === normTarget ? 'selected' : ''}>${escapeHtml(cir)}</option>`).join('');
+          if (targetCir && !circles.some((c) => normAr(c) === normTarget)) viewCircleSel.value = '';
+        }
+        function syncViewStudents(preserveStuId) {
+          if (!viewStudentSel || viewStudentSel.tagName !== 'SELECT') return;
+          const cid = viewCenterSel ? viewCenterSel.value : '';
+          const cir = viewCircleSel ? viewCircleSel.value : '';
+          const normCir = normAr(cir);
+          const list = sortArabicByName(students.filter((s) => {
+            const okC = matchStudentCenter(s, cid);
+            const okCir = !normCir || normAr(s.circleName) === normCir;
+            return okC && okCir;
+          }), (s) => s.fullName);
+          const targetSid = preserveStuId !== undefined ? preserveStuId : (window._stuSelectedStudentId || '');
+          viewStudentSel.innerHTML = `<option value="">كل الطلاب (${list.length})</option>` +
+            list.map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === targetSid ? 'selected' : ''}>${escapeHtml(s.fullName)} (${escapeHtml(s.id)})</option>`).join('');
+          if (targetSid && !list.some((s) => s.id === targetSid)) viewStudentSel.value = '';
         }
         syncViewCircles(isTeacherWithCircle ? teacherAssignedCir : (window._stuSelectedCircle || ''));
+        syncViewStudents(window._stuSelectedStudentId || '');
 
         if (canAdd) {
           const centerSel = document.getElementById('stu-center');
@@ -10681,14 +10722,18 @@
           window._stuSearchQuery = query;
           const selCid = viewCenterSel ? viewCenterSel.value : '';
           const selCir = viewCircleSel ? viewCircleSel.value : '';
+          const selSid = viewStudentSel ? viewStudentSel.value : '';
           window._stuSelectedCenterId = selCid;
           window._stuSelectedCircle = selCir;
+          window._stuSelectedStudentId = selSid;
 
+          const normSelCir = normAr(selCir);
           const filtered = students.filter((s) => {
-            const matchCenter = !selCid || s.centerId === selCid;
-            const matchCircle = !selCir || (s.circleName || '') === selCir;
+            const matchCenter = matchStudentCenter(s, selCid);
+            const matchCircle = !normSelCir || normAr(s.circleName) === normSelCir;
+            const matchStudent = !selSid || s.id === selSid;
             const matchQ = !query || arabicSearchMatch((s.fullName || '') + ' ' + (s.id || '') + ' ' + getCenterName(s.centerId) + ' ' + (s.circleName || '') + ' ' + (s.parentPhone || ''), query);
-            return matchCenter && matchCircle && matchQ;
+            return matchCenter && matchCircle && matchStudent && matchQ;
           });
           const groups = groupItemsByCircle(filtered, (s) => s.centerId, (s) => s.circleName, (s) => s.fullName);
           const wrap = document.getElementById('students-grouped-wrap');
@@ -10847,12 +10892,27 @@
           }
         }
         document.getElementById('stu-search').addEventListener('input', renderRows);
+        document.getElementById('btn-stu-reset-filters')?.addEventListener('click', () => {
+          if (isGlobal && viewCenterSel) viewCenterSel.value = '';
+          if (!isTeacherWithCircle) syncViewCircles('');
+          if (!isTeacherWithCircle && viewCircleSel) viewCircleSel.value = '';
+          syncViewStudents('');
+          if (viewStudentSel) viewStudentSel.value = '';
+          const sInp = document.getElementById('stu-search');
+          if (sInp) sInp.value = '';
+          window._stuSelectedCenterId = '';
+          window._stuSelectedCircle = '';
+          window._stuSelectedStudentId = '';
+          window._stuSearchQuery = '';
+          renderRows();
+        });
         if (isGlobal && viewCenterSel && viewCenterSel.tagName === 'SELECT') {
           viewCenterSel.addEventListener('change', () => {
             syncViewCircles('');
+            syncViewStudents('');
             if (canAdd) {
               const addC = document.getElementById('stu-center');
-              if (addC && addC.tagName === 'SELECT' && viewCenterSel.value) {
+              if (addC && addC.tagName === 'SELECT' && viewCenterSel.value && viewCenterSel.value !== '__unassigned__') {
                 addC.value = viewCenterSel.value;
                 addC.dispatchEvent(new Event('change'));
               }
@@ -10861,10 +10921,11 @@
           });
         }
         viewCircleSel.addEventListener('change', () => {
+          syncViewStudents('');
           if (canAdd) {
             const addCir = document.getElementById('stu-circle');
             const addC = document.getElementById('stu-center');
-            if (addC && addC.tagName === 'SELECT' && viewCenterSel.value) {
+            if (addC && addC.tagName === 'SELECT' && viewCenterSel.value && viewCenterSel.value !== '__unassigned__') {
               addC.value = viewCenterSel.value;
               addC.dispatchEvent(new Event('change'));
             }
@@ -10872,6 +10933,7 @@
           }
           renderRows();
         });
+        viewStudentSel?.addEventListener('change', renderRows);
         renderRows();
       }
 
