@@ -112,6 +112,11 @@
     .rafiq-compact-grid-2 .rafiq-span-2 { grid-column: 1 / -1; }
     .rafiq-compact-grid-2 .form-group { margin-bottom: 0; min-width: 0; }
     .settings-cat-bar { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+    .unified-periodic-only #exam-upload-form,
+    .unified-periodic-only #exam-results-table,
+    .unified-periodic-only #grades-charts-wrap { display: none !important; }
+    .unified-exams-tabs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .unified-exams-tabs .btn { border-radius: 20px; font-weight: 800; }
     .rafiq-charts-card { margin-top: 14px; border: 1.5px solid rgba(11,61,46,0.16); border-right: 4px solid var(--gold); background: #fff; border-radius: var(--radius); padding: 14px; }
     .rafiq-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 10px; }
     .rafiq-chart-box { background: #fbfdfb; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; position: relative; }
@@ -1389,7 +1394,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.24';
+      const APP_VERSION = '5.25';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -4750,8 +4755,7 @@
           { id: 'ai_assistant', group: 'التطوير والإدارة العليا', label: 'المساعد الذكي (Gemini)', show: hasPerm('use_ai_assistant') },
 
           { id: 'daily_session', group: 'الحفظ والتقييم والتقارير', label: 'التسميع والحضور الموحد', show: hasPerm('record_new_mem') || hasPerm('record_review_sard') || hasPerm('record_attendance') },
-          { id: 'grades', group: 'الحفظ والتقييم والتقارير', label: 'الدرجات والتقييم', show: true },
-          { id: 'exams', group: 'الحفظ والتقييم والتقارير', label: 'الاختبارات', show: true },
+          { id: 'grades', group: 'الحفظ والتقييم والتقارير', label: 'الاختبارات والنتائج', show: true },
           { id: 'mem_archive', group: 'الحفظ والتقييم والتقارير', label: 'سجل الحفظ والمراجعة والتثبيت', show: hasPerm('view_mem_archive') || currentUser.role === 'general_manager' },
           { id: 'educational_circles', group: 'الحفظ والتقييم والتقارير', label: 'الحلقات التربوية', show: hasPerm('manage_edu_circles') || currentUser.role === 'general_manager' },
           { id: 'reports', group: 'الحفظ والتقييم والتقارير', label: 'التقارير الدورية', show: hasPerm('view_reports') },
@@ -4851,8 +4855,7 @@
         { id: 'circles_teachers', label: 'إدارة الحلقات القرآنية و المعلمين' },
         { id: 'registration', label: 'شؤون التسجيل' },
         { id: 'centers', label: 'إدارة المراكز' },
-        { id: 'grades', label: 'الدرجات والتقييم' },
-        { id: 'exams', label: 'الاختبارات (أرشيف الدرجات)' },
+        { id: 'grades', label: 'الاختبارات والنتائج' },
         { id: 'plans', label: 'الخطط' },
         { id: 'supervision', label: 'الإشراف والتوجيه' },
         { id: 'competitions', label: 'المسابقات القرآنية' },
@@ -4871,13 +4874,9 @@
         ],
         grades: [
           { id: 'gr_periodic', label: 'فرع رصد الدرجات الدورية (من 200)', selectors: ['#grade-form'] },
-          { id: 'gr_exams', label: 'فرع درجات الامتحانات واختبارات الفئات', selectors: ['#exam-upload-form', '#exam-results-table'] },
-          { id: 'all_sub', label: 'نهاية قسم الدرجات (عام)' }
-        ],
-        exams: [
-          { id: 'exa_upload', label: 'فرع رفع درجة اختبار جديدة', selectors: ['#exa-upload-form'] },
-          { id: 'exa_archive', label: 'فرع أرشيف ومرجع الاختبارات', selectors: ['#exa-results-table'] },
-          { id: 'all_sub', label: 'نهاية قسم الاختبارات (عام)' }
+          { id: 'exa_upload', label: 'فرع رفع درجات الاختبارات والفئات', selectors: ['#exa-upload-form', '#exam-upload-form'] },
+          { id: 'exa_archive', label: 'فرع أرشيف ومرجع الاختبارات والنتائج', selectors: ['#exa-results-table', '#exam-results-table'] },
+          { id: 'all_sub', label: 'نهاية قسم الاختبارات والنتائج (عام)' }
         ],
         circles_teachers: [
           { id: 'ct_circle', label: 'فرع إضافة / بيانات الحلقة القرآنية', selectors: ['#ct-add-circle-form'] },
@@ -5146,8 +5145,8 @@
         circles_teachers: 'إدارة المعلمين والحلقات القرآنية (الموحدة)',
         teachers_circles: 'إدارة المعلمين والحلقات القرآنية (الموحدة)',
         teachers: 'إدارة المعلمين والحلقات القرآنية (الموحدة)',
-        grades: 'الدرجات الشهرية والربعية',
-        exams: 'الاختبارات — أرشيف ومرجع الدرجات والفئات',
+        grades: 'الاختبارات والنتائج',
+        exams: 'الاختبارات والنتائج',
         trash: 'سلة المهملات والاستعادة',
         circles: 'إدارة المعلمين والحلقات القرآنية (الموحدة)',
         registration: 'شؤون التسجيل والقبول',
@@ -5180,8 +5179,7 @@
         db = normalizeDB(db);
         if (tabKey === 'dashboard') renderDashboard(el);
         else if (tabKey === 'parent_portal') renderParentPortal(el);
-        else if (tabKey === 'grades') renderGrades(el);
-        else if (tabKey === 'exams') renderExamsArchive(el);
+        else if (tabKey === 'grades' || tabKey === 'exams') renderExamsAndResults(el, tabKey === 'exams' ? 'exams_archive' : null);
         else if (tabKey === 'trash') renderTrash(el);
         else if (tabKey === 'tasks') renderTasks(el);
         else if (tabKey === 'plans') renderPlans(el);
@@ -7061,6 +7059,93 @@
         }
       }
 
+      function renderExamsAndResults(el, forcedSubTab) {
+        const EXA_SUB_KEY = 'rafiq_exams_results_subtab';
+        let activeSub = forcedSubTab || window._unifiedExamsSubTab || '';
+        if (!activeSub) {
+          try { activeSub = sessionStorage.getItem(EXA_SUB_KEY) || 'exams_archive'; } catch (e) { activeSub = 'exams_archive'; }
+        }
+        if (!['exams_archive', 'periodic', 'all'].includes(activeSub)) activeSub = 'exams_archive';
+        window._unifiedExamsSubTab = activeSub;
+        try { sessionStorage.setItem(EXA_SUB_KEY, activeSub); } catch (e) {}
+
+        const periodicCount = getScopedList(db.grades || []).length;
+        const examsCount = getScopedList(db.examResults || []).length;
+        const scopedExamsList = getScopedList(db.examResults || []);
+        const avgExPct = scopedExamsList.length ? (scopedExamsList.reduce((s, x) => s + Number(x.pct || 0), 0) / scopedExamsList.length).toFixed(1) : '0.0';
+
+        el.innerHTML = `
+          <div class="card no-print no-collapse" style="border-right:4px solid var(--emerald); background:linear-gradient(135deg,#ffffff,#f4faf6); margin-bottom:14px; padding:14px 16px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+              <div>
+                <div style="font-size:1.15rem; font-weight:800; color:var(--emerald);">🎓 الاختبارات والنتائج (الأرشيف والتقييم الموحد)</div>
+                <small style="color:var(--text-muted);">قسم واحد يجمع بين أرشيف ورفع اختبارات الفئات (مع النسخ وكشوفات الطلاب والرسومات) ورصد الدرجات الدورية (من 200).</small>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <span class="badge badge-emerald">اختبارات مؤرشفة: ${examsCount}</span>
+                <span class="badge badge-gold">درجات دورية: ${periodicCount}</span>
+                <span class="badge badge-success">المعدل العام: ${avgExPct}%</span>
+              </div>
+            </div>
+            <div class="unified-exams-tabs">
+              <button type="button" class="btn btn-sm ${activeSub === 'exams_archive' ? 'btn-primary' : 'btn-outline'} uex-tab-btn" data-usub="exams_archive">🗂️ أرشيف ورفع الاختبارات والفئات (${examsCount})</button>
+              <button type="button" class="btn btn-sm ${activeSub === 'periodic' ? 'btn-primary' : 'btn-outline'} uex-tab-btn" data-usub="periodic">📊 الدرجات الدورية والتقييم من 200 (${periodicCount})</button>
+              <button type="button" class="btn btn-sm ${activeSub === 'all' ? 'btn-primary' : 'btn-outline'} uex-tab-btn" data-usub="all">📋 عرض القسمين معاً</button>
+            </div>
+          </div>
+          <div id="uex-pane-exams" class="${activeSub === 'periodic' ? 'hidden' : ''}"></div>
+          <div id="uex-pane-periodic" class="unified-periodic-only ${activeSub === 'exams_archive' ? 'hidden' : ''}"></div>
+        `;
+
+        const paneExams = document.getElementById('uex-pane-exams');
+        const panePeriodic = document.getElementById('uex-pane-periodic');
+
+        const mountActivePanes = (sub) => {
+          if (sub === 'exams_archive' || sub === 'all') {
+            if (paneExams) {
+              paneExams.classList.remove('hidden');
+              if (!paneExams.getAttribute('data-mounted')) {
+                renderExamsArchive(paneExams);
+                paneExams.setAttribute('data-mounted', '1');
+              }
+            }
+          } else if (paneExams) {
+            paneExams.classList.add('hidden');
+          }
+
+          if (sub === 'periodic' || sub === 'all') {
+            if (panePeriodic) {
+              panePeriodic.classList.remove('hidden');
+              if (!panePeriodic.getAttribute('data-mounted')) {
+                renderGrades(panePeriodic);
+                // Hide the duplicate legacy exam-upload card wrapper cleanly inside periodic tab
+                const dupCard = panePeriodic.querySelector('#exam-results-table')?.closest('.card');
+                if (dupCard) dupCard.style.display = 'none';
+                panePeriodic.setAttribute('data-mounted', '1');
+              }
+            }
+          } else if (panePeriodic) {
+            panePeriodic.classList.add('hidden');
+          }
+        };
+
+        mountActivePanes(activeSub);
+
+        el.querySelectorAll('.uex-tab-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const nextSub = btn.getAttribute('data-usub');
+            window._unifiedExamsSubTab = nextSub;
+            try { sessionStorage.setItem(EXA_SUB_KEY, nextSub); } catch (e) {}
+            el.querySelectorAll('.uex-tab-btn').forEach((b) => {
+              const isAct = b.getAttribute('data-usub') === nextSub;
+              b.classList.toggle('btn-primary', isAct);
+              b.classList.toggle('btn-outline', !isAct);
+            });
+            mountActivePanes(nextSub);
+          });
+        });
+      }
+
       function renderExamsArchive(el) {
         const students = getScopedStudents();
         const scopedCenters = isGlobalScopeUser() ? db.centers : getScopedCenters();
@@ -8137,6 +8222,7 @@
           </div>
         `;
         el.insertAdjacentHTML('beforeend', examSectionHtml);
+        if (el.id === 'uex-pane-periodic') { const _dup = el.querySelector('#exam-results-table')?.closest('.card'); if (_dup) _dup.style.display = 'none'; }
         attachCenterCircleStudentCascade('ex-stu');
 
         // Wire GM permissions for Exam Uploads & Category Exam Criteria
