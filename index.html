@@ -1394,7 +1394,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.28';
+      const APP_VERSION = '5.29';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1602,7 +1602,7 @@
           'attendance', 'grades', 'plans', 'supervisionRecords', 'circulars',
           'suggestions', 'publicMessages', 'privateMessages', 'tasks', 'registrations',
           'trash', 'auditLog', 'competitionRegistrations', 'appUpdates', 'circleDetails',
-          'aiChats', 'securityLog', 'customFieldRecords', 'eduCircles', 'eduStudents', 'eduLessons', 'eduAttendance', 'examResults', 'studentCardForms'
+          'aiChats', 'securityLog', 'customFieldRecords', 'eduCircles', 'eduStudents', 'eduLessons', 'eduAttendance', 'examResults', 'studentCardForms', 'categoryExamNominations', 'categoryExamResultSheets'
         ];
         if (!parsed.deletedIds || typeof parsed.deletedIds !== 'object') parsed.deletedIds = {};
         if (!parsed.settings || typeof parsed.settings !== 'object') parsed.settings = {};
@@ -7968,6 +7968,746 @@
         });
       }
 
+      
+      const CATEGORY_EXAM_LEVELS = [
+        '5 أجزاء',
+        '10 أجزاء',
+        '15 جزءاً',
+        '20 جزءاً',
+        'فئة آل عمران',
+        'المصحف كاملاً'
+      ];
+
+      function rafiqExportTableExcel(filename, title, subtitle, columns, rows) {
+        const safeCols = Array.isArray(columns) ? columns : [];
+        const safeRows = Array.isArray(rows) ? rows : [];
+        const colSpan = Math.max(1, safeCols.length);
+        const excelHtml = `\ufeff<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+          <head>
+            <meta charset="utf-8" />
+            <style>
+              body { font-family: Tahoma, Arial, sans-serif; direction: rtl; }
+              table { border-collapse: collapse; width: 100%; direction: rtl; }
+              .xls-title { background: #0B3D2E; color: #ffffff; font-size: 15pt; font-weight: bold; text-align: center; padding: 10px; border: 1px solid #0B3D2E; }
+              .xls-sub { background: #e8f5f0; color: #0B3D2E; font-size: 10pt; font-weight: bold; text-align: center; padding: 6px; border: 1px solid #9ec4b8; }
+              th { background: #145A44; color: #ffffff; font-weight: bold; font-size: 10pt; padding: 7px 8px; border: 1px solid #0B3D2E; text-align: center; }
+              td { font-size: 9.5pt; padding: 6px 8px; border: 1px solid #9ca3af; text-align: center; vertical-align: middle; }
+              tr:nth-child(even) td { background: #f8faf9; }
+            </style>
+          </head>
+          <body>
+            <table>
+              <tr><td class="xls-title" colspan="${colSpan}">${escapeHtml(title || 'تقرير')}</td></tr>
+              ${subtitle ? `<tr><td class="xls-sub" colspan="${colSpan}">${escapeHtml(subtitle)}</td></tr>` : ''}
+              <thead><tr>${safeCols.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
+              <tbody>
+                ${safeRows.map((r) => `<tr>${safeCols.map((_, ci) => `<td>${escapeHtml(r[ci] !== undefined && r[ci] !== null ? r[ci] : '')}</td>`).join('')}</tr>`).join('')}
+              </tbody>
+            </table>
+          </body>
+        </html>`;
+        const blob = new Blob([excelHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${String(filename || 'export').replace(/[^\w\u0600-\u06FF-]+/g, '_')}.xls`;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 400);
+        showToast('تم تصدير ملف Excel بنجاح ✓');
+      }
+
+      function printCategoryResultSheet(sheet, isPdf) {
+        if (!sheet) return;
+        const cols = Array.isArray(sheet.columns) && sheet.columns.length ? sheet.columns : ['م', 'اسم الطالب', 'الحلقة', 'الفئة', 'الدرجة', 'ملاحظات'];
+        const rows = Array.isArray(sheet.rows) ? sheet.rows : [];
+        const headerLines = (sheet.headerText || '').split(/\n+/).map((s) => s.trim()).filter(Boolean);
+        const centerLbl = sheet.centerName || (sheet.centerId ? getCenterName(sheet.centerId) : '') || '';
+        const logoUrl = typeof getCenterFormLogoUrl === 'function' ? getCenterFormLogoUrl(sheet.centerId || '__gm__', centerLbl) : '';
+        const htmlDoc = `
+          <style>
+            @page { size: A4 landscape; margin: 8mm; }
+            body { font-family: Tahoma, Arial, sans-serif; direction: rtl; color: #111; }
+            .crs-hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 2.5px solid #0B3D2E; padding-bottom: 8px; margin-bottom: 12px; gap: 12px; }
+            .crs-hdr-col { flex: 1; font-size: 10pt; line-height: 1.5; }
+            .crs-hdr-mid { flex: 1.6; text-align: center; }
+            .crs-title { font-size: 14pt; font-weight: 800; color: #0B3D2E; margin: 0 0 3px; }
+            .crs-meta { font-size: 9.5pt; color: #333; }
+            .crs-logo { max-height: 60px; max-width: 85px; object-fit: contain; }
+            table.crs-tbl { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 9.5pt; }
+            table.crs-tbl th { background: #0B3D2E; color: #fff; font-weight: 800; padding: 6px 5px; border: 1px solid #0B3D2E; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            table.crs-tbl td { padding: 5px 5px; border: 1px solid #555; text-align: center; vertical-align: middle; }
+            table.crs-tbl tr:nth-child(even) td { background: #f5f9f7; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          </style>
+          <div class="crs-hdr">
+            <div class="crs-hdr-col">
+              ${headerLines.map((l) => `<div><strong>${escapeHtml(l)}</strong></div>`).join('') || `<div><strong>${escapeHtml((db.settings && db.settings.appName) || 'رفيق الحافظ')}</strong></div>`}
+            </div>
+            <div class="crs-hdr-mid">
+              <div class="crs-title">${escapeHtml(sheet.title || 'كشف نتائج اختبارات الفئات')}</div>
+              <div class="crs-meta">
+                ${centerLbl ? `المركز: <strong>${escapeHtml(centerLbl)}</strong>` : ''}
+                ${sheet.examDate ? ` &nbsp;|&nbsp; التاريخ: <strong>${escapeHtml(sheet.examDate)}</strong>` : ''}
+                ${sheet.category ? ` &nbsp;|&nbsp; الفئة: <strong>${escapeHtml(sheet.category)}</strong>` : ''}
+              </div>
+            </div>
+            <div class="crs-hdr-col" style="text-align:left;">
+              ${logoUrl ? `<img src="${logoUrl}" alt="logo" class="crs-logo" />` : ''}
+            </div>
+          </div>
+          <table class="crs-tbl">
+            <thead><tr>${cols.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
+            <tbody>
+              ${rows.length ? rows.map((r) => `<tr>${cols.map((_, ci) => `<td>${escapeHtml(r[ci] !== undefined && r[ci] !== null ? r[ci] : '')}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}">لا توجد بيانات</td></tr>`}
+            </tbody>
+          </table>
+          ${sheet.notes ? `<div style="margin-top:10px; font-size:9.5pt;"><strong>ملاحظات:</strong> ${escapeHtml(sheet.notes)}</div>` : ''}
+        `;
+        rafiqPrintHtml(sheet.title || 'نتائج اختبارات الفئات', htmlDoc, !!isPdf);
+      }
+
+      async function extractCategoryResultSheetFromImage(file) {
+        const readAsDataUrl = (f) => new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(r.result);
+          r.onerror = () => reject(new Error('تعذر قراءة الصورة'));
+          r.readAsDataURL(f);
+        });
+        const resizeForOcr = (dataUrl) => new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1600;
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              const ratio = Math.min(maxDim / w, maxDim / h);
+              w = Math.max(1, Math.round(w * ratio));
+              h = Math.max(1, Math.round(h * ratio));
+            }
+            const cvs = document.createElement('canvas');
+            cvs.width = w; cvs.height = h;
+            const ctx = cvs.getContext('2d');
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            const fullJpg = cvs.toDataURL('image/jpeg', 0.86);
+            // Also compact thumbnail
+            const tRatio = Math.min(1, 320 / Math.max(w, h));
+            const tCvs = document.createElement('canvas');
+            tCvs.width = Math.max(1, Math.round(w * tRatio));
+            tCvs.height = Math.max(1, Math.round(h * tRatio));
+            tCvs.getContext('2d').drawImage(img, 0, 0, tCvs.width, tCvs.height);
+            resolve({ fullJpg, thumb: tCvs.toDataURL('image/jpeg', 0.65) });
+          };
+          img.onerror = () => resolve({ fullJpg: dataUrl, thumb: '' });
+          img.src = dataUrl;
+        });
+
+        const rawUrl = await readAsDataUrl(file);
+        const { fullJpg, thumb } = await resizeForOcr(rawUrl);
+        const b64 = fullJpg.split(',')[1] || '';
+        const mimeType = (fullJpg.match(/^data:([^;]+);/) || [])[1] || 'image/jpeg';
+
+        const prompt = `أنت خبير تحويل الصور إلى جداول إلكترونية عربية دقيقة.
+انظر إلى صورة كشف نتائج الاختبار المرفقة، واستخرج بدقة كاملة كل ما فيها من ترويسة وعنوان وبيانات وأعمدة وصفوف دون اختصار أو اختلاق.
+أعد النتيجة بصيغة JSON صالحة فقط بدون أي نص خارج JSON، بهذا الشكل الدقيق:
+{
+  "title": "عنوان الكشف كما في الصورة",
+  "headerText": "الترويسة الكاملة أعلى الصورة كل سطر مفصول بـ \\n (اسم الجهة، الجمعية، الإدارة، المركز، العام الهجري/الميلادي...)",
+  "centerName": "اسم المركز إن وجد في الصورة",
+  "examDate": "التاريخ إن وجد",
+  "category": "الفئة إن وجدت",
+  "columns": ["م", "العمود 2", "العمود 3", "..."],
+  "rows": [
+    ["1", "قيمة", "قيمة", "..."]
+  ],
+  "notes": "أي ملاحظات أو توقيعات أسفل الجدول إن وجدت"
+}`;
+
+        const savedKey = (db.settings && db.settings.geminiApiKey) ? String(db.settings.geminiApiKey).trim() : '';
+        const resp = await fetch('/api/gemini', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            apiKey: savedKey || undefined,
+            temperature: 0.1,
+            contents: [{
+              role: 'user',
+              parts: [
+                { text: prompt },
+                { inlineData: { mimeType, data: b64 } }
+              ]
+            }]
+          })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) {
+          return {
+            ok: false,
+            error: (data && data.error) || `تعذر الاتصال بمحرك التعرف الضوئي (HTTP ${resp.status})`,
+            thumb
+          };
+        }
+        const replyText = String(data.reply || '').trim();
+        const jsonMatch = replyText.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) {
+          return { ok: false, error: 'لم يُرجع المحرك جدولاً واضحاً، يمكنك المراجعة والإدخال اليدوي.', thumb };
+        }
+        let parsed;
+        try {
+          parsed = JSON.parse(jsonMatch[0]);
+        } catch (e) {
+          return { ok: false, error: 'تعذر قراءة بيانات الجدول المستخرجة تلقائياً.', thumb };
+        }
+        const cols = Array.isArray(parsed.columns) && parsed.columns.length ? parsed.columns.map(String) : ['م', 'اسم الطالب', 'الحلقة', 'الفئة', 'الدرجة', 'التقدير'];
+        const rows = Array.isArray(parsed.rows) ? parsed.rows.map((r) => Array.isArray(r) ? cols.map((_, i) => String(r[i] ?? '')) : cols.map(() => '')) : [];
+        return {
+          ok: true,
+          thumb,
+          sheet: {
+            id: 'crs_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            sourceType: 'photo',
+            title: String(parsed.title || 'كشف نتائج اختبارات الفئات').trim(),
+            headerText: String(parsed.headerText || '').trim(),
+            centerName: String(parsed.centerName || '').trim(),
+            centerId: '',
+            examDate: String(parsed.examDate || new Date().toISOString().split('T')[0]).trim(),
+            category: String(parsed.category || '').trim(),
+            columns: cols,
+            rows: rows,
+            notes: String(parsed.notes || '').trim(),
+            sourceThumb: thumb,
+            createdAt: Date.now()
+          }
+        };
+      }
+
+      function openCategoryResultSheetEditor(existingSheet, onSaved) {
+        const scopedCenters = isGlobalScopeUser() ? (db.centers || []) : getScopedCenters();
+        const s = existingSheet ? JSON.parse(JSON.stringify(existingSheet)) : {
+          id: '',
+          sourceType: 'manual',
+          title: 'كشف نتائج اختبارات الفئات',
+          headerText: `${(db.settings && db.settings.appName) || 'رفيق الحافظ'}\nإدارة التعليم والتوجيه`,
+          centerId: (currentUser && currentUser.centerId) || (scopedCenters[0] ? scopedCenters[0].id : ''),
+          centerName: '',
+          examDate: new Date().toISOString().split('T')[0],
+          category: '',
+          columns: ['م', 'اسم الطالب رباعياً', 'الحلقة', 'الفئة', 'الدرجة', 'التقدير', 'ملاحظات'],
+          rows: [['1', '', '', '', '', '', '']],
+          notes: '',
+          sourceThumb: ''
+        };
+        if (!Array.isArray(s.columns) || !s.columns.length) s.columns = ['م', 'اسم الطالب', 'الدرجة'];
+        if (!Array.isArray(s.rows) || !s.rows.length) s.rows = [s.columns.map((_, i) => i === 0 ? '1' : '')];
+
+        openModal(`
+          <h3 style="margin:0 0 8px; color:var(--emerald);">${existingSheet && existingSheet.id ? '✏️ مراجعة / تعديل كشف النتائج الإلكتروني' : '✍️ إنشاء كشف نتائج اختبار الفئات'}</h3>
+          ${s.sourceThumb ? `<div style="margin-bottom:8px; text-align:center; background:#f8faf9; border:1px solid #d5e3df; border-radius:8px; padding:6px;"><small style="display:block; color:var(--text-muted); margin-bottom:4px;">معاينة الصورة المصوّرة الأصلية</small><img src="${s.sourceThumb}" alt="scan" style="max-height:140px; border-radius:6px; object-fit:contain;" /></div>` : ''}
+          <div style="max-height:66vh; overflow:auto; padding-left:4px;">
+            <div class="rafiq-compact-grid-2" style="margin-bottom:8px;">
+              <div class="form-group rafiq-span-2">
+                <label class="form-label">عنوان الكشف *</label>
+                <input type="text" id="crs-ed-title" class="form-control" value="${escapeHtml(s.title)}" />
+              </div>
+              <div class="form-group rafiq-span-2">
+                <label class="form-label">الترويسة (أعلى الكشف — كل سطر مستقل)</label>
+                <textarea id="crs-ed-hdr" class="form-control" rows="2">${escapeHtml(s.headerText || '')}</textarea>
+              </div>
+              <div class="form-group">
+                <label class="form-label">المركز</label>
+                <select id="crs-ed-cid" class="form-control">
+                  <option value="">-- بدون تحديد / عام --</option>
+                  ${scopedCenters.map((c) => `<option value="${escapeHtml(c.id)}" ${s.centerId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">اسم المركز (كما في الصورة)</label>
+                <input type="text" id="crs-ed-cname" class="form-control" value="${escapeHtml(s.centerName || '')}" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">التاريخ</label>
+                <input type="text" id="crs-ed-date" class="form-control" value="${escapeHtml(s.examDate || '')}" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">الفئة (اختياري)</label>
+                <input type="text" id="crs-ed-cat" class="form-control" value="${escapeHtml(s.category || '')}" placeholder="مثال: 10 أجزاء" />
+              </div>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin:8px 0;">
+              <strong style="color:var(--emerald); font-size:0.86rem;">جدول النتائج الإلكتروني (قابل للتعديل بالكامل)</strong>
+              <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                <button type="button" id="crs-ed-add-col" class="btn btn-outline btn-sm">+ عمود</button>
+                <button type="button" id="crs-ed-add-row" class="btn btn-gold btn-sm">+ صف طالب</button>
+              </div>
+            </div>
+            <div id="crs-ed-grid-wrap" style="overflow-x:auto; border:1px solid var(--border); border-radius:8px; margin-bottom:10px;"></div>
+            <div class="form-group">
+              <label class="form-label">ملاحظات أسفل الكشف</label>
+              <textarea id="crs-ed-notes" class="form-control" rows="2">${escapeHtml(s.notes || '')}</textarea>
+            </div>
+          </div>
+          <div style="display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap; margin-top:10px;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="closeModal()">إلغاء</button>
+            <button type="button" id="crs-ed-save" class="btn btn-primary btn-sm">حفظ الكشف الإلكتروني ✓</button>
+          </div>
+        `);
+
+        const gridWrap = document.getElementById('crs-ed-grid-wrap');
+        const syncGridStateFromDOM = () => {
+          if (!gridWrap) return;
+          gridWrap.querySelectorAll('input[data-col-idx]').forEach((inp) => {
+            s.columns[Number(inp.getAttribute('data-col-idx'))] = inp.value;
+          });
+          gridWrap.querySelectorAll('input[data-row-idx]').forEach((inp) => {
+            const ri = Number(inp.getAttribute('data-row-idx'));
+            const ci = Number(inp.getAttribute('data-cell-idx'));
+            if (s.rows[ri]) s.rows[ri][ci] = inp.value;
+          });
+        };
+        const renderGrid = () => {
+          if (!gridWrap) return;
+          gridWrap.innerHTML = `
+            <table style="width:100%; border-collapse:collapse; min-width:520px;">
+              <thead>
+                <tr>
+                  ${s.columns.map((c, ci) => `<th style="background:#0B3D2E; padding:4px;"><input type="text" data-col-idx="${ci}" value="${escapeHtml(c)}" style="width:100%; min-width:70px; font-weight:700; text-align:center; padding:4px; border-radius:4px; border:1px solid #ccc; font-size:0.78rem;" /></th>`).join('')}
+                  <th style="background:#0B3D2E; color:#fff; width:40px;">حذف</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${s.rows.map((r, ri) => `
+                  <tr>
+                    ${s.columns.map((_, ci) => `<td style="padding:3px; border:1px solid #e5e7eb;"><input type="text" data-row-idx="${ri}" data-cell-idx="${ci}" value="${escapeHtml(r[ci] !== undefined ? r[ci] : '')}" style="width:100%; min-width:70px; text-align:center; padding:4px; border:1px solid #d1d5db; border-radius:4px; font-size:0.8rem;" /></td>`).join('')}
+                    <td style="padding:3px; border:1px solid #e5e7eb; text-align:center;"><button type="button" class="btn btn-danger btn-sm btn-crs-del-row" data-ri="${ri}" style="padding:2px 6px;">×</button></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>`;
+          gridWrap.querySelectorAll('.btn-crs-del-row').forEach((b) => {
+            b.addEventListener('click', () => {
+              syncGridStateFromDOM();
+              s.rows.splice(Number(b.getAttribute('data-ri')), 1);
+              renderGrid();
+            });
+          });
+        };
+        renderGrid();
+
+        document.getElementById('crs-ed-add-row')?.addEventListener('click', () => {
+          syncGridStateFromDOM();
+          s.rows.push(s.columns.map((_, i) => i === 0 ? String(s.rows.length + 1) : ''));
+          renderGrid();
+        });
+        document.getElementById('crs-ed-add-col')?.addEventListener('click', () => {
+          syncGridStateFromDOM();
+          s.columns.push('عمود جديد');
+          s.rows.forEach((r) => r.push(''));
+          renderGrid();
+        });
+        document.getElementById('crs-ed-save')?.addEventListener('click', () => {
+          syncGridStateFromDOM();
+          if (!Array.isArray(db.categoryExamResultSheets)) db.categoryExamResultSheets = [];
+          const cidVal = document.getElementById('crs-ed-cid')?.value || '';
+          const rec = {
+            id: s.id || ('crs_' + Date.now() + '_' + Math.floor(Math.random() * 1000)),
+            sourceType: s.sourceType || 'manual',
+            title: (document.getElementById('crs-ed-title')?.value || '').trim() || 'كشف نتائج اختبارات الفئات',
+            headerText: (document.getElementById('crs-ed-hdr')?.value || '').trim(),
+            centerId: cidVal,
+            centerName: (document.getElementById('crs-ed-cname')?.value || '').trim() || (cidVal ? getCenterName(cidVal) : ''),
+            examDate: (document.getElementById('crs-ed-date')?.value || '').trim(),
+            category: (document.getElementById('crs-ed-cat')?.value || '').trim(),
+            columns: s.columns.slice(),
+            rows: s.rows.slice(),
+            notes: (document.getElementById('crs-ed-notes')?.value || '').trim(),
+            sourceThumb: s.sourceThumb || '',
+            createdAt: s.createdAt || Date.now(),
+            updatedAt: Date.now()
+          };
+          const idx = db.categoryExamResultSheets.findIndex((x) => x.id === rec.id);
+          if (idx >= 0) db.categoryExamResultSheets[idx] = rec;
+          else db.categoryExamResultSheets.unshift(rec);
+          saveDB();
+          try { if (typeof pushToFirebase === 'function') pushToFirebase(true); } catch (e) {}
+          closeModal();
+          showToast('تم حفظ كشف النتائج الإلكتروني بنجاح ✓');
+          if (typeof onSaved === 'function') onSaved();
+        });
+      }
+
+      async function checkPublicCategoryExamFormView() {
+        const params = new URLSearchParams(location.search);
+        if (params.get('form') !== 'cat_exam') return false;
+        const preCenterId = params.get('center') || '';
+        try { if (getFirebaseUrl() && navigator.onLine) await pullFromFirebase(true); } catch (e) {}
+        document.getElementById('login-screen')?.classList.add('hidden');
+        document.getElementById('app-shell')?.classList.add('hidden');
+        document.documentElement.classList.remove('has-saved-session');
+        const centers = Array.isArray(db.centers) ? db.centers : [];
+        const preCenter = centers.find((c) => c.id === preCenterId);
+        const appName = (db.settings && db.settings.appName) || 'رفيق الحافظ';
+        const logoUrl = typeof getCenterFormLogoUrl === 'function' ? getCenterFormLogoUrl(preCenter ? preCenter.id : '__gm__', preCenter ? preCenter.name : '') : '';
+
+        const wrap = document.createElement('div');
+        wrap.id = 'public-cat-exam-view';
+        wrap.style.cssText = 'min-height:100vh; background:#f2f7f5; padding:16px 12px 40px; direction:rtl; font-family:Cairo,Tajawal,Tahoma,sans-serif;';
+        wrap.innerHTML = `
+          <div style="max-width:680px; margin:0 auto;">
+            <div style="background:linear-gradient(135deg,#0B3D2E,#00a896); color:#fff; border-radius:14px 14px 0 0; padding:14px 18px; display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:4px solid #D4AF37;">
+              <div style="flex:1; text-align:center;">
+                <h1 style="margin:0 0 4px; font-size:1.25rem; font-weight:800;">تسجيل طلاب اختبارات الفئات</h1>
+                <div style="font-size:0.88rem; opacity:0.95;">${escapeHtml(appName)}${preCenter ? ' — ' + escapeHtml(preCenter.name) : ''}</div>
+              </div>
+              ${logoUrl ? `<div style="background:#fff; border-radius:10px; padding:4px 7px; flex-shrink:0;"><img src="${logoUrl}" alt="logo" style="max-height:56px; max-width:74px; object-fit:contain;" /></div>` : ''}
+            </div>
+            <form id="pub-ce-form" style="background:#fff; border:1px solid #d5e3df; border-top:none; border-radius:0 0 14px 14px; padding:18px 16px; box-shadow:0 8px 24px rgba(0,0,0,0.06);">
+              <div class="rafiq-compact-grid-2" style="margin-bottom:10px;">
+                ${preCenter
+                  ? `<input type="hidden" id="pce-cid" value="${escapeHtml(preCenter.id)}" /><div class="form-group rafiq-span-2"><label class="form-label">المركز</label><input type="text" class="form-control" value="${escapeHtml(preCenter.name)}" readonly style="background:#f3f7f6; font-weight:700;" /></div>`
+                  : `<div class="form-group rafiq-span-2"><label class="form-label">المركز *</label><select id="pce-cid" class="form-control" required><option value="">-- اختر المركز --</option>${centers.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}</select></div>`}
+                <div class="form-group"><label class="form-label">اسم معلم الحلقة *</label><input type="text" id="pce-teacher" class="form-control" required placeholder="مثال: أ. محمد أحمد" /></div>
+                <div class="form-group"><label class="form-label">اسم الحلقة *</label><input type="text" id="pce-circle" class="form-control" required placeholder="مثال: حلقة الإتقان" /></div>
+                <div class="form-group rafiq-span-2"><label class="form-label">اسم الطالب رباعياً *</label><input type="text" id="pce-student" class="form-control" required placeholder="الاسم الرباعي كاملاً" /></div>
+                <div class="form-group rafiq-span-2">
+                  <label class="form-label">الفئة *</label>
+                  <select id="pce-cat" class="form-control" required>
+                    <option value="">-- اختر الفئة --</option>
+                    ${CATEGORY_EXAM_LEVELS.map((lv) => `<option value="${escapeHtml(lv)}">${escapeHtml(lv)}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-group rafiq-span-2"><label class="form-label">ملاحظات (اختياري)</label><input type="text" id="pce-notes" class="form-control" placeholder="أي ملاحظة إضافية..." /></div>
+              </div>
+              <div id="pce-msg" style="margin:8px 0; font-weight:700; text-align:center;"></div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+                <button type="submit" id="pce-submit-btn" class="btn btn-primary" style="flex:1; min-width:140px; padding:12px; font-weight:800;">إرسال ✓</button>
+                <button type="button" id="pce-submit-more" class="btn btn-gold" style="flex:1; min-width:160px; padding:12px; font-weight:800;">إرسال وإضافة طالب آخر +</button>
+              </div>
+              <div id="pce-sent-list" style="margin-top:14px; font-size:0.84rem;"></div>
+            </form>
+          </div>`;
+        document.body.appendChild(wrap);
+
+        const sentItems = [];
+        const doSaveNomination = async (keepHeader) => {
+          const cid = document.getElementById('pce-cid')?.value || '';
+          const teacher = (document.getElementById('pce-teacher')?.value || '').trim();
+          const circle = (document.getElementById('pce-circle')?.value || '').trim();
+          const student = (document.getElementById('pce-student')?.value || '').trim();
+          const category = (document.getElementById('pce-cat')?.value || '').trim();
+          const notes = (document.getElementById('pce-notes')?.value || '').trim();
+          const msg = document.getElementById('pce-msg');
+          if (!teacher || !circle || !student || !category) {
+            if (msg) { msg.style.color = '#b91c1c'; msg.textContent = 'يرجى تعبئة جميع الحقول المطلوبة (*)'; }
+            return;
+          }
+          if (!Array.isArray(db.categoryExamNominations)) db.categoryExamNominations = [];
+          const rec = {
+            id: 'cen_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            centerId: cid,
+            centerName: cid ? getCenterName(cid) : '',
+            teacherName: teacher,
+            circleName: circle,
+            studentName: student,
+            category,
+            notes,
+            createdAt: Date.now()
+          };
+          db.categoryExamNominations.push(rec);
+          saveDB();
+          try { if (getFirebaseUrl() && navigator.onLine) await pushToFirebase(true); } catch (e) {}
+          sentItems.push(rec);
+          if (msg) { msg.style.color = '#0B3D2E'; msg.textContent = `تم إرسال بيانات الطالب «${student}» بنجاح ✓`; }
+          const sl = document.getElementById('pce-sent-list');
+          if (sl) {
+            sl.innerHTML = `<div style="border-top:1px solid #d5e3df; padding-top:8px;"><strong>الطلاب المرسلون في هذه الجلسة (${sentItems.length}):</strong><ul style="margin:6px 0 0; padding-right:18px;">${sentItems.map((x) => `<li>${escapeHtml(x.studentName)} — <span style="color:#0B3D2E; font-weight:700;">${escapeHtml(x.category)}</span> (${escapeHtml(x.circleName)})</li>`).join('')}</ul></div>`;
+          }
+          document.getElementById('pce-student').value = '';
+          document.getElementById('pce-cat').value = '';
+          document.getElementById('pce-notes').value = '';
+          if (!keepHeader) {
+            document.getElementById('pce-teacher').value = '';
+            document.getElementById('pce-circle').value = '';
+          } else {
+            document.getElementById('pce-student')?.focus();
+          }
+        };
+
+        document.getElementById('pub-ce-form')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          doSaveNomination(false);
+        });
+        document.getElementById('pce-submit-more')?.addEventListener('click', () => doSaveNomination(true));
+        return true;
+      }
+
+      function renderCategoryExamsToolsBlock(containerEl) {
+        if (!containerEl) return;
+        if (!Array.isArray(db.categoryExamNominations)) db.categoryExamNominations = [];
+        if (!Array.isArray(db.categoryExamResultSheets)) db.categoryExamResultSheets = [];
+        const isGlobal = isGlobalScopeUser();
+        const scopedCenters = isGlobal ? (db.centers || []) : getScopedCenters();
+        const baseAppUrl = (location.origin && location.origin !== 'null' ? location.origin : 'https://rafiq-al-hafiz-v4.onrender.com') + location.pathname;
+        const makeCatUrl = (cid) => baseAppUrl + '?form=cat_exam' + (cid ? '&center=' + encodeURIComponent(cid) : '&scope=gm');
+
+        const allNoms = (db.categoryExamNominations || []).slice().sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+        const visibleNoms = isGlobal ? allNoms : allNoms.filter((x) => !currentUser.centerId || x.centerId === currentUser.centerId);
+        const allSheets = (db.categoryExamResultSheets || []).slice().sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+        const visibleSheets = isGlobal ? allSheets : allSheets.filter((x) => !currentUser.centerId || !x.centerId || x.centerId === currentUser.centerId);
+
+        containerEl.innerHTML = `
+          <details class="card no-print" style="border-right:4px solid #00a896; margin-bottom:12px;" open>
+            <summary style="cursor:pointer; font-weight:800; color:var(--emerald); font-size:0.98rem; list-style:none; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+              <span>🔗 روابط تسجيل طلاب الفئات حسب المراكز (${visibleNoms.length} مسجل)</span>
+              <small style="color:var(--text-muted); font-weight:600;">اضغط للطي أو الفتح ▾</small>
+            </summary>
+            <div style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
+              ${isGlobal ? `
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:8px 10px; border:1.5px solid #00a896; border-radius:9px; background:#f2fbfa;">
+                  <div><strong style="color:var(--emerald);">🌐 رابط المدير العام (جميع المراكز)</strong><div style="font-size:0.74rem; color:var(--text-muted); word-break:break-all;">${escapeHtml(makeCatUrl(''))}</div></div>
+                  <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-gold btn-sm btn-ce-copy" data-url="${escapeHtml(makeCatUrl(''))}">نسخ 📋</button>
+                    <a class="btn btn-primary btn-sm" href="${escapeHtml(makeCatUrl(''))}" target="_blank" rel="noopener">فتح 🌐</a>
+                    <a class="btn btn-outline btn-sm" href="https://wa.me/?text=${encodeURIComponent('يرجى تسجيل طلاب اختبارات الفئات عبر الرابط التالي:\n' + makeCatUrl(''))}" target="_blank" rel="noopener">واتساب 💬</a>
+                  </div>
+                </div>` : ''}
+              ${scopedCenters.map((c) => {
+                const u = makeCatUrl(c.id);
+                return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:8px 10px; border:1px solid var(--border); border-radius:9px; background:#fff;">
+                  <div><strong style="color:var(--emerald);">🏫 رابط مركز: ${escapeHtml(c.name)}</strong><div style="font-size:0.74rem; color:var(--text-muted); word-break:break-all;">${escapeHtml(u)}</div></div>
+                  <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-gold btn-sm btn-ce-copy" data-url="${escapeHtml(u)}">نسخ 📋</button>
+                    <a class="btn btn-primary btn-sm" href="${escapeHtml(u)}" target="_blank" rel="noopener">فتح 🌐</a>
+                    <a class="btn btn-outline btn-sm" href="https://wa.me/?text=${encodeURIComponent('يرجى تسجيل طلاب اختبارات الفئات لمركز ' + c.name + ' عبر الرابط التالي:\n' + u)}" target="_blank" rel="noopener">واتساب 💬</a>
+                  </div>
+                </div>`;
+              }).join('')}
+
+              <div style="border-top:1px solid #d5e3df; padding-top:10px; margin-top:4px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                  <strong style="color:var(--emerald);">📋 طلاب الفئات المسجلون عبر الروابط (${visibleNoms.length})</strong>
+                  <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                    <button type="button" id="cen-btn-del-sel" class="btn btn-danger btn-sm">حذف المحدد 🗑️</button>
+                    <button type="button" id="cen-btn-print" class="btn btn-primary btn-sm">طباعة 🖨️</button>
+                    <button type="button" id="cen-btn-pdf" class="btn btn-gold btn-sm">PDF 📄</button>
+                    <button type="button" id="cen-btn-xls" class="btn btn-outline btn-sm">Excel 📊</button>
+                  </div>
+                </div>
+                <div class="rafiq-compact-grid-2" style="margin-bottom:8px;">
+                  <div class="form-group"><label class="form-label">الفئة</label><select id="cen-f-cat" class="form-control"><option value="">جميع الفئات</option>${CATEGORY_EXAM_LEVELS.map((lv) => `<option value="${escapeHtml(lv)}">${escapeHtml(lv)}</option>`).join('')}</select></div>
+                  <div class="form-group"><label class="form-label">بحث (طالب / معلم / حلقة)</label><input type="search" id="cen-f-q" class="form-control" placeholder="ابحث هنا..." /></div>
+                </div>
+                <div class="table-responsive">
+                  <table>
+                    <thead><tr><th style="width:32px;"><input type="checkbox" id="cen-chk-all" /></th><th>اسم الطالب رباعياً</th><th>الفئة</th><th>اسم الحلقة</th><th>اسم معلم الحلقة</th><th>المركز</th><th>إجراء</th></tr></thead>
+                    <tbody id="cen-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details class="card no-print" style="border-right:4px solid var(--gold); margin-bottom:12px;" open>
+            <summary style="cursor:pointer; font-weight:800; color:var(--emerald); font-size:0.98rem; list-style:none; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+              <span>🧾 نتائج اختبار الفئات (يدوي أو تصوير صورة وتحويلها لملف إلكتروني) (${visibleSheets.length})</span>
+              <small style="color:var(--text-muted); font-weight:600;">اضغط للطي أو الفتح ▾</small>
+            </summary>
+            <div style="margin-top:10px;">
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+                <button type="button" id="crs-btn-manual" class="btn btn-primary btn-sm">✍️ إدخال نتائج يدوياً (نصوص وأرقام)</button>
+                <label class="btn btn-gold btn-sm" style="cursor:pointer; margin:0; display:inline-flex; align-items:center; gap:5px;">
+                  📷 تصوير / رفع صورة النتيجة وتحويلها لملف إلكتروني
+                  <input type="file" id="crs-inp-scan" accept="image/*" capture="environment" style="display:none;" />
+                </label>
+              </div>
+              <div id="crs-scan-status" style="font-size:0.84rem; font-weight:700; margin-bottom:8px;"></div>
+              <div class="table-responsive">
+                <table>
+                  <thead><tr><th>عنوان الكشف / الترويسة</th><th>المركز</th><th>التاريخ</th><th>المصدر</th><th>الصفوف</th><th>تصدير وطباعة وإجراء</th></tr></thead>
+                  <tbody>
+                    ${visibleSheets.length ? visibleSheets.map((sh) => `
+                      <tr>
+                        <td><strong>${escapeHtml(sh.title || '-')}</strong>${sh.headerText ? `<br><small style="color:var(--text-muted);">${escapeHtml(String(sh.headerText).split('\n')[0])}</small>` : ''}</td>
+                        <td><small>${escapeHtml(sh.centerName || (sh.centerId ? getCenterName(sh.centerId) : 'عام'))}</small></td>
+                        <td><small>${escapeHtml(sh.examDate || '-')}</small></td>
+                        <td><span class="badge ${sh.sourceType === 'photo' ? 'badge-gold' : 'badge-emerald'}">${sh.sourceType === 'photo' ? 'صورة 📷' : 'يدوي ✍️'}</span></td>
+                        <td>${Array.isArray(sh.rows) ? sh.rows.length : 0}</td>
+                        <td style="white-space:nowrap;">
+                          <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                            <button type="button" class="btn btn-outline btn-sm btn-crs-edit" data-sid="${escapeHtml(sh.id)}">عرض/تعديل ✏️</button>
+                            <button type="button" class="btn btn-primary btn-sm btn-crs-print" data-sid="${escapeHtml(sh.id)}">طباعة 🖨️</button>
+                            <button type="button" class="btn btn-gold btn-sm btn-crs-pdf" data-sid="${escapeHtml(sh.id)}">PDF 📄</button>
+                            <button type="button" class="btn btn-outline btn-sm btn-crs-xls" data-sid="${escapeHtml(sh.id)}">Excel 📊</button>
+                            <button type="button" class="btn btn-danger btn-sm btn-crs-del" data-sid="${escapeHtml(sh.id)}">حذف 🗑️</button>
+                          </div>
+                        </td>
+                      </tr>`).join('') : '<tr><td colspan="6" style="text-align:center;">لا توجد كشوفات نتائج إلكترونية بعد. ابدأ بالإدخال اليدوي أو تصوير صورة الكشف.</td></tr>'}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+        `;
+
+        containerEl.querySelectorAll('.btn-ce-copy').forEach((b) => {
+          b.addEventListener('click', () => rafiqCopyText(b.getAttribute('data-url'), 'تم نسخ رابط تسجيل طلاب الفئات ✓'));
+        });
+
+        const cenTbody = containerEl.querySelector('#cen-tbody');
+        const cenFCat = containerEl.querySelector('#cen-f-cat');
+        const cenFQ = containerEl.querySelector('#cen-f-q');
+        const cenChkAll = containerEl.querySelector('#cen-chk-all');
+        const cenSel = new Set();
+        let cenFiltered = [];
+
+        const refreshNoms = () => {
+          const cat = cenFCat ? cenFCat.value : '';
+          const q = (cenFQ ? cenFQ.value : '').trim();
+          cenFiltered = visibleNoms.filter((x) => {
+            if (cat && x.category !== cat) return false;
+            if (q && !arabicSearchMatch([x.studentName, x.teacherName, x.circleName, x.centerName, x.category].join(' '), q)) return false;
+            return true;
+          });
+          if (!cenTbody) return;
+          cenTbody.innerHTML = cenFiltered.length ? cenFiltered.map((x) => `
+            <tr>
+              <td><input type="checkbox" class="cen-r-chk" data-nid="${escapeHtml(x.id)}" ${cenSel.has(x.id) ? 'checked' : ''} /></td>
+              <td><strong>${escapeHtml(x.studentName)}</strong></td>
+              <td><span class="badge badge-gold">${escapeHtml(x.category)}</span></td>
+              <td>${escapeHtml(x.circleName)}</td>
+              <td>${escapeHtml(x.teacherName)}</td>
+              <td><small>${escapeHtml(x.centerName || (x.centerId ? getCenterName(x.centerId) : '-'))}</small></td>
+              <td><button type="button" class="btn btn-danger btn-sm btn-cen-del" data-nid="${escapeHtml(x.id)}">حذف 🗑️</button></td>
+            </tr>`).join('') : '<tr><td colspan="7" style="text-align:center;">لا توجد تسجيلات مطابقة</td></tr>';
+
+          cenTbody.querySelectorAll('.cen-r-chk').forEach((c) => {
+            c.addEventListener('change', () => {
+              const id = c.getAttribute('data-nid');
+              if (c.checked) cenSel.add(id); else cenSel.delete(id);
+            });
+          });
+          cenTbody.querySelectorAll('.btn-cen-del').forEach((b) => {
+            b.addEventListener('click', () => {
+              const id = b.getAttribute('data-nid');
+              if (typeof confirm === 'function' && !confirm('حذف هذا الطالب من قائمة الفئات؟')) return;
+              if (!db.deletedIds) db.deletedIds = {};
+              db.deletedIds[id] = 1;
+              db.categoryExamNominations = (db.categoryExamNominations || []).filter((x) => x.id !== id);
+              saveDB();
+              try { if (typeof pushToFirebase === 'function') pushToFirebase(true); } catch (e) {}
+              showToast('تم الحذف بنجاح ✓');
+              renderCategoryExamsToolsBlock(containerEl);
+            });
+          });
+        };
+        cenFCat?.addEventListener('change', refreshNoms);
+        cenFQ?.addEventListener('input', refreshNoms);
+        cenChkAll?.addEventListener('change', () => {
+          if (cenChkAll.checked) cenFiltered.forEach((x) => cenSel.add(x.id));
+          else cenSel.clear();
+          cenTbody?.querySelectorAll('.cen-r-chk').forEach((c) => { c.checked = !!cenChkAll.checked; });
+        });
+        containerEl.querySelector('#cen-btn-del-sel')?.addEventListener('click', () => {
+          if (!cenSel.size) return showToast('حدد طالباً واحداً على الأقل للحذف', true);
+          if (typeof confirm === 'function' && !confirm(`حذف (${cenSel.size}) طلاب محددين؟`)) return;
+          if (!db.deletedIds) db.deletedIds = {};
+          cenSel.forEach((id) => { db.deletedIds[id] = 1; });
+          db.categoryExamNominations = (db.categoryExamNominations || []).filter((x) => !cenSel.has(x.id));
+          saveDB();
+          try { if (typeof pushToFirebase === 'function') pushToFirebase(true); } catch (e) {}
+          showToast('تم حذف المحددين بنجاح ✓');
+          renderCategoryExamsToolsBlock(containerEl);
+        });
+        const getNomExport = () => cenSel.size ? cenFiltered.filter((x) => cenSel.has(x.id)) : cenFiltered;
+        const nomCols = ['م', 'اسم الطالب رباعياً', 'الفئة', 'اسم الحلقة', 'اسم معلم الحلقة', 'المركز', 'ملاحظات'];
+        const nomToRow = (x, i) => [i + 1, x.studentName, x.category, x.circleName, x.teacherName, x.centerName || (x.centerId ? getCenterName(x.centerId) : ''), x.notes || ''];
+        containerEl.querySelector('#cen-btn-xls')?.addEventListener('click', () => {
+          const list = getNomExport();
+          if (!list.length) return showToast('لا توجد بيانات للتصدير', true);
+          rafiqExportTableExcel('طلاب_اختبارات_الفئات', 'كشف طلاب اختبارات الفئات المسجلين', `العدد: ${list.length}`, nomCols, list.map(nomToRow));
+        });
+        const printNoms = (isPdf) => {
+          const list = getNomExport();
+          if (!list.length) return showToast('لا توجد بيانات للطباعة', true);
+          printCategoryResultSheet({
+            title: 'كشف طلاب اختبارات الفئات المسجلين',
+            headerText: `${(db.settings && db.settings.appName) || 'رفيق الحافظ'}\nإدارة التعليم والتوجيه`,
+            examDate: new Date().toISOString().split('T')[0],
+            columns: nomCols,
+            rows: list.map(nomToRow)
+          }, isPdf);
+        };
+        containerEl.querySelector('#cen-btn-print')?.addEventListener('click', () => printNoms(false));
+        containerEl.querySelector('#cen-btn-pdf')?.addEventListener('click', () => printNoms(true));
+        refreshNoms();
+
+        // Result sheets actions
+        containerEl.querySelector('#crs-btn-manual')?.addEventListener('click', () => {
+          openCategoryResultSheetEditor(null, () => renderCategoryExamsToolsBlock(containerEl));
+        });
+        containerEl.querySelector('#crs-inp-scan')?.addEventListener('change', async (ev) => {
+          const file = ev.target.files && ev.target.files[0];
+          ev.target.value = '';
+          if (!file) return;
+          const st = containerEl.querySelector('#crs-scan-status');
+          if (st) { st.style.color = '#0B3D2E'; st.textContent = '⏳ جاري قراءة الصورة والتعرف على الترويسة والجدول وتحويله إلى ملف إلكتروني...'; }
+          try {
+            const res = await extractCategoryResultSheetFromImage(file);
+            if (res.ok && res.sheet) {
+              if (st) { st.style.color = '#0B3D2E'; st.textContent = '✓ تم تحويل الصورة بنجاح! راجع البيانات ثم اضغط حفظ.'; }
+              openCategoryResultSheetEditor(res.sheet, () => renderCategoryExamsToolsBlock(containerEl));
+            } else {
+              if (st) { st.style.color = '#b45309'; st.textContent = `تنبيه: ${res.error || 'تعذر التحويل التلقائي'} — فُتح المحرر اليدوي مع معاينة الصورة.`; }
+              openCategoryResultSheetEditor({
+                id: '', sourceType: 'photo', title: 'كشف نتائج اختبارات الفئات',
+                headerText: `${(db.settings && db.settings.appName) || 'رفيق الحافظ'}\nإدارة التعليم والتوجيه`,
+                columns: ['م', 'اسم الطالب رباعياً', 'الحلقة', 'الفئة', 'الدرجة', 'التقدير', 'ملاحظات'],
+                rows: [['1', '', '', '', '', '', '']],
+                sourceThumb: res.thumb || ''
+              }, () => renderCategoryExamsToolsBlock(containerEl));
+            }
+          } catch (e) {
+            if (st) { st.style.color = '#b91c1c'; st.textContent = 'تعذر تحليل الصورة: ' + (e.message || e); }
+          }
+        });
+        containerEl.querySelectorAll('.btn-crs-edit').forEach((b) => {
+          b.addEventListener('click', () => {
+            const sh = allSheets.find((x) => x.id === b.getAttribute('data-sid'));
+            if (sh) openCategoryResultSheetEditor(sh, () => renderCategoryExamsToolsBlock(containerEl));
+          });
+        });
+        containerEl.querySelectorAll('.btn-crs-print').forEach((b) => {
+          b.addEventListener('click', () => {
+            const sh = allSheets.find((x) => x.id === b.getAttribute('data-sid'));
+            if (sh) printCategoryResultSheet(sh, false);
+          });
+        });
+        containerEl.querySelectorAll('.btn-crs-pdf').forEach((b) => {
+          b.addEventListener('click', () => {
+            const sh = allSheets.find((x) => x.id === b.getAttribute('data-sid'));
+            if (sh) printCategoryResultSheet(sh, true);
+          });
+        });
+        containerEl.querySelectorAll('.btn-crs-xls').forEach((b) => {
+          b.addEventListener('click', () => {
+            const sh = allSheets.find((x) => x.id === b.getAttribute('data-sid'));
+            if (sh) rafiqExportTableExcel(sh.title || 'نتائج_الفئات', sh.title || 'نتائج اختبارات الفئات', [sh.headerText, sh.centerName, sh.examDate].filter(Boolean).join(' — '), sh.columns || [], sh.rows || []);
+          });
+        });
+        containerEl.querySelectorAll('.btn-crs-del').forEach((b) => {
+          b.addEventListener('click', () => {
+            const id = b.getAttribute('data-sid');
+            if (typeof confirm === 'function' && !confirm('حذف كشف النتائج الإلكتروني هذا؟')) return;
+            if (!db.deletedIds) db.deletedIds = {};
+            db.deletedIds[id] = 1;
+            db.categoryExamResultSheets = (db.categoryExamResultSheets || []).filter((x) => x.id !== id);
+            saveDB();
+            try { if (typeof pushToFirebase === 'function') pushToFirebase(true); } catch (e) {}
+            showToast('تم حذف الكشف بنجاح ✓');
+            renderCategoryExamsToolsBlock(containerEl);
+          });
+        });
+      }
+
       function renderExamsArchive(el) {
         const students = getScopedStudents();
         const scopedCenters = isGlobalScopeUser() ? db.centers : getScopedCenters();
@@ -8747,6 +9487,10 @@
         });
 
         refreshArchive();
+        const catToolsHost = document.createElement('div');
+        catToolsHost.id = 'cat-exams-tools-host';
+        el.insertBefore(catToolsHost, el.firstChild);
+        renderCategoryExamsToolsBlock(catToolsHost);
       }
 
       function renderGrades(el) {
@@ -21096,6 +21840,10 @@ window.addEventListener('resize', () => {
       if (initParams.get('form') === 'student_card') {
         checkPublicStudentCardFormView().then((isCardForm) => {
           if (!isCardForm) restoreSessionOnLoad();
+        });
+      } else if (initParams.get('form') === 'cat_exam') {
+        checkPublicCategoryExamFormView().then((isCatForm) => {
+          if (!isCatForm) restoreSessionOnLoad();
         });
       } else if (initParams.get('report')) {
         checkPublicParentReportView().then((isSharedReport) => {

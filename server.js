@@ -305,7 +305,8 @@ const server = http.createServer(async (req, res) => {
       const contents = Array.isArray(body.contents) && body.contents.length
         ? body.contents
         : [{ role: 'user', parts: [{ text: body.prompt || '' }] }];
-      const payload = { contents, generationConfig: { temperature: 0.6 } };
+      const tempVal = typeof body.temperature === 'number' ? body.temperature : 0.6;
+      const payload = { contents, generationConfig: { temperature: tempVal } };
       if (body.systemInstruction) {
         payload.systemInstruction = { parts: [{ text: String(body.systemInstruction) }] };
       }
