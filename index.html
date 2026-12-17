@@ -1394,7 +1394,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.30';
+      const APP_VERSION = '5.32';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -8017,53 +8017,192 @@
         showToast('تم تصدير ملف Excel بنجاح ✓');
       }
 
+      function rafiqNormalizeSheetSignatures(sheet) {
+        if (Array.isArray(sheet && sheet.signatures) && sheet.signatures.length) {
+          return sheet.signatures.map((sg) => ({
+            role: String((sg && sg.role) || '').trim(),
+            name: String((sg && sg.name) || '').trim()
+          })).filter((sg) => sg.role || sg.name);
+        }
+        return [];
+      }
+
+      function rafiqGetSheetLayout(sheet) {
+        const l = (sheet && sheet.layout && typeof sheet.layout === 'object') ? sheet.layout : {};
+        const colCount = Array.isArray(sheet && sheet.columns) ? sheet.columns.length : 0;
+        const orientation = l.orientation === 'portrait' || l.orientation === 'landscape'
+          ? l.orientation
+          : (colCount > 7 ? 'landscape' : 'portrait');
+        const headerBg = /^#[0-9a-fA-F]{3,8}$/.test(String(l.headerBg || '')) ? String(l.headerBg) : '#e9eef0';
+        const headerTextColor = /^#[0-9a-fA-F]{3,8}$/.test(String(l.headerTextColor || '')) ? String(l.headerTextColor) : '#000000';
+        const borderColor = /^#[0-9a-fA-F]{3,8}$/.test(String(l.borderColor || '')) ? String(l.borderColor) : '#000000';
+        const logoPosition = ['right', 'center', 'left'].includes(l.logoPosition) ? l.logoPosition : 'center';
+        const showLogo = typeof l.showLogo === 'boolean' ? l.showLogo : true;
+        return { orientation, headerBg, headerTextColor, borderColor, logoPosition, showLogo };
+      }
+
+      function rafiqExportResultSheetExcel(sheet) {
+        if (!sheet) return;
+        const cols = Array.isArray(sheet.columns) && sheet.columns.length ? sheet.columns : ['م', 'اسم الطالب', 'الدرجة'];
+        const rows = Array.isArray(sheet.rows) ? sheet.rows : [];
+        const lay = rafiqGetSheetLayout(sheet);
+        const totalCols = Math.max(3, cols.length);
+        const rightSpan = Math.floor(totalCols / 3);
+        const leftSpan = Math.floor(totalCols / 3);
+        const midSpan = totalCols - rightSpan - leftSpan;
+        const hRight = String(sheet.headerRight || sheet.headerText || '').split(/\n+/).map((x) => x.trim()).filter(Boolean);
+        const hCenter = String(sheet.headerCenter || '').split(/\n+/).map((x) => x.trim()).filter(Boolean);
+        const hLeft = String(sheet.headerLeft || '').split(/\n+/).map((x) => x.trim()).filter(Boolean);
+        const centerLbl = sheet.centerName || (sheet.centerId ? getCenterName(sheet.centerId) : '') || '';
+        const metaParts = String(sheet.subtitleMeta || '').trim() || [
+          centerLbl ? `المركز: ${centerLbl}` : '',
+          sheet.examDate ? `التاريخ: ${sheet.examDate}` : '',
+          sheet.category ? `الفئة: ${sheet.category}` : ''
+        ].filter(Boolean).join('   |   ');
+        const sigs = rafiqNormalizeSheetSignatures(sheet);
+
+        let sigRowHtml = '';
+        if (sigs.length) {
+          const per = Math.max(1, Math.floor(totalCols / sigs.length));
+          let used = 0;
+          const cellsRole = sigs.map((sg, i) => {
+            const sp = i === sigs.length - 1 ? (totalCols - used) : per;
+            used += sp;
+            return `<td colspan="${sp}" style="border:none; text-align:center; font-weight:bold; font-size:10pt; padding-top:14px;">${escapeHtml(sg.role || '')}</td>`;
+          }).join('');
+          used = 0;
+          const cellsName = sigs.map((sg, i) => {
+            const sp = i === sigs.length - 1 ? (totalCols - used) : per;
+            used += sp;
+            return `<td colspan="${sp}" style="border:none; text-align:center; font-size:10pt; padding-top:4px; padding-bottom:16px;">${escapeHtml(sg.name || '....................')}</td>`;
+          }).join('');
+          sigRowHtml = `<tr><td colspan="${totalCols}" style="border:none; height:10px;"></td></tr><tr>${cellsRole}</tr><tr>${cellsName}</tr>`;
+        }
+
+        const excelHtml = `\ufeff<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+          <head>
+            <meta charset="utf-8" />
+            <style>
+              body { font-family: Tahoma, Arial, sans-serif; direction: rtl; color: #000; }
+              table { border-collapse: collapse; width: 100%; direction: rtl; }
+              .hdr-cell { border: none; font-size: 9.5pt; font-weight: bold; vertical-align: middle; padding: 3px 6px; }
+              .title-cell { border: none; font-size: 13pt; font-weight: bold; text-align: center; padding: 6px 6px 2px; }
+              .meta-cell { border: none; font-size: 9.5pt; text-align: center; padding: 2px 6px 8px; }
+              th { background: ${lay.headerBg}; color: ${lay.headerTextColor}; font-weight: bold; font-size: 9.5pt; padding: 7px 6px; border: 1px solid ${lay.borderColor}; text-align: center; }
+              td.data-cell { font-size: 9.5pt; padding: 6px 6px; border: 1px solid ${lay.borderColor}; text-align: center; vertical-align: middle; }
+            </style>
+          </head>
+          <body>
+            <table>
+              ${(hRight.length || hCenter.length || hLeft.length) ? `
+              <tr>
+                <td class="hdr-cell" colspan="${rightSpan}" style="text-align:right;">${hRight.map(escapeHtml).join('<br/>')}</td>
+                <td class="hdr-cell" colspan="${midSpan}" style="text-align:center;">${hCenter.map(escapeHtml).join('<br/>')}</td>
+                <td class="hdr-cell" colspan="${leftSpan}" style="text-align:left;">${hLeft.map(escapeHtml).join('<br/>')}</td>
+              </tr>` : ''}
+              ${sheet.title ? `<tr><td class="title-cell" colspan="${totalCols}">${escapeHtml(sheet.title)}</td></tr>` : ''}
+              ${metaParts ? `<tr><td class="meta-cell" colspan="${totalCols}">${escapeHtml(metaParts)}</td></tr>` : ''}
+              <thead><tr>${cols.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
+              <tbody>
+                ${rows.map((r) => `<tr>${cols.map((_, ci) => `<td class="data-cell">${escapeHtml(r[ci] !== undefined && r[ci] !== null ? r[ci] : '')}</td>`).join('')}</tr>`).join('')}
+              </tbody>
+              ${sheet.notes ? `<tr><td colspan="${totalCols}" style="border:none; text-align:right; padding-top:8px; font-size:9.5pt;">${escapeHtml(sheet.notes)}</td></tr>` : ''}
+              ${sigRowHtml}
+            </table>
+          </body>
+        </html>`;
+        const blob = new Blob([excelHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${String(sheet.title || 'كشف_نتائج').replace(/[^\w\u0600-\u06FF-]+/g, '_')}.xls`;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 400);
+        showToast('تم تصدير ملف Excel مطابقاً لتخطيط الكشف ✓');
+      }
+
       function printCategoryResultSheet(sheet, isPdf) {
         if (!sheet) return;
-        const cols = Array.isArray(sheet.columns) && sheet.columns.length ? sheet.columns : ['م', 'اسم الطالب', 'الحلقة', 'الفئة', 'الدرجة', 'ملاحظات'];
+        const cols = Array.isArray(sheet.columns) && sheet.columns.length ? sheet.columns : ['م', 'اسم الطالب', 'الدرجة'];
         const rows = Array.isArray(sheet.rows) ? sheet.rows : [];
-        const headerLines = (sheet.headerText || '').split(/\n+/).map((s) => s.trim()).filter(Boolean);
+        const lay = rafiqGetSheetLayout(sheet);
+        const hRightLines = String(sheet.headerRight || sheet.headerText || '').split(/\n+/).map((s) => s.trim()).filter(Boolean);
+        const hCenterLines = String(sheet.headerCenter || '').split(/\n+/).map((s) => s.trim()).filter(Boolean);
+        const hLeftLines = String(sheet.headerLeft || '').split(/\n+/).map((s) => s.trim()).filter(Boolean);
         const centerLbl = sheet.centerName || (sheet.centerId ? getCenterName(sheet.centerId) : '') || '';
-        const logoUrl = typeof getCenterFormLogoUrl === 'function' ? getCenterFormLogoUrl(sheet.centerId || '__gm__', centerLbl) : '';
+        const logoUrl = lay.showLogo && typeof getCenterFormLogoUrl === 'function'
+          ? getCenterFormLogoUrl(sheet.centerId || '__gm__', centerLbl)
+          : '';
+        const logoTag = logoUrl ? `<img src="${logoUrl}" alt="logo" class="crs-logo" />` : '';
+        const sigs = rafiqNormalizeSheetSignatures(sheet);
+        const metaLine = (sheet.subtitleMeta || '').trim() || [
+          centerLbl ? `المركز: ${centerLbl}` : '',
+          sheet.examDate ? `التاريخ: ${sheet.examDate}` : '',
+          sheet.category ? `الفئة: ${sheet.category}` : ''
+        ].filter(Boolean).join('   |   ');
+
+        const rightBlock = `${lay.logoPosition === 'right' ? logoTag : ''}${hRightLines.map((l) => `<div>${escapeHtml(l)}</div>`).join('')}`;
+        const centerBlock = `${lay.logoPosition === 'center' ? logoTag : ''}${hCenterLines.map((l) => `<div style="font-size:9.2pt; font-weight:700;">${escapeHtml(l)}</div>`).join('')}${sheet.title ? `<div class="crs-title">${escapeHtml(sheet.title)}</div>` : ''}${metaLine ? `<div class="crs-meta">${escapeHtml(metaLine)}</div>` : ''}`;
+        const leftBlock = `${lay.logoPosition === 'left' ? logoTag : ''}${hLeftLines.map((l) => `<div>${escapeHtml(l)}</div>`).join('')}`;
+
+        const sigHtml = sigs.length ? `
+          <table class="crs-sig-tbl" cellpadding="0" cellspacing="0">
+            <tr>
+              ${sigs.map((sg) => `
+                <td class="crs-sig-cell">
+                  <div class="crs-sig-role">${escapeHtml(sg.role || '')}</div>
+                  <div class="crs-sig-name">${escapeHtml(sg.name || '')}</div>
+                  <div class="crs-sig-line">........................</div>
+                </td>
+              `).join('')}
+            </tr>
+          </table>` : '';
+
         const htmlDoc = `
           <style>
-            @page { size: A4 landscape; margin: 8mm; }
-            body { font-family: Tahoma, Arial, sans-serif; direction: rtl; color: #111; }
-            .crs-hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 2.5px solid #0B3D2E; padding-bottom: 8px; margin-bottom: 12px; gap: 12px; }
-            .crs-hdr-col { flex: 1; font-size: 10pt; line-height: 1.5; }
-            .crs-hdr-mid { flex: 1.6; text-align: center; }
-            .crs-title { font-size: 14pt; font-weight: 800; color: #0B3D2E; margin: 0 0 3px; }
-            .crs-meta { font-size: 9.5pt; color: #333; }
-            .crs-logo { max-height: 60px; max-width: 85px; object-fit: contain; }
-            table.crs-tbl { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 9.5pt; }
-            table.crs-tbl th { background: #0B3D2E; color: #fff; font-weight: 800; padding: 6px 5px; border: 1px solid #0B3D2E; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-            table.crs-tbl td { padding: 5px 5px; border: 1px solid #555; text-align: center; vertical-align: middle; }
-            table.crs-tbl tr:nth-child(even) td { background: #f5f9f7; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            @page { size: A4 ${lay.orientation}; margin: 9mm; }
+            html, body { margin: 0; padding: 0; background: #fff; font-family: Tahoma, Arial, "Traditional Arabic", sans-serif; direction: rtl; color: #000; }
+            table.crs-hdr-tbl { width: 100%; border-collapse: collapse; margin-bottom: 6px; table-layout: fixed; }
+            table.crs-hdr-tbl td { border: none; vertical-align: middle; padding: 2px 6px; }
+            .crs-hright { width: 30%; text-align: right; font-size: 9.2pt; font-weight: 700; line-height: 1.5; }
+            .crs-hmid { width: 40%; text-align: center; }
+            .crs-hleft { width: 30%; text-align: left; font-size: 9pt; font-weight: 700; line-height: 1.5; }
+            .crs-logo { max-height: 54px; max-width: 78px; object-fit: contain; display: inline-block; margin-bottom: 2px; }
+            .crs-title { font-size: 12.5pt; font-weight: 800; color: #000; margin: 2px 0; }
+            .crs-meta { font-size: 9pt; font-weight: 700; color: #111; margin-top: 3px; text-align: center; }
+            table.crs-tbl { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 8.8pt; }
+            table.crs-tbl th { background: ${lay.headerBg}; color: ${lay.headerTextColor}; font-weight: 800; padding: 6px 4px; border: 1px solid ${lay.borderColor}; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            table.crs-tbl td { padding: 5px 4px; border: 1px solid ${lay.borderColor}; text-align: center; vertical-align: middle; color: #000; }
+            table.crs-tbl td.crs-name-col { text-align: right; padding-right: 7px; font-weight: 600; }
+            table.crs-tbl tr:nth-child(even) td { background: #fafafa; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .crs-notes { margin-top: 8px; font-size: 9pt; color: #000; text-align: right; }
+            table.crs-sig-tbl { width: 100%; border-collapse: collapse; margin-top: 14px; page-break-inside: avoid; }
+            .crs-sig-cell { border: none; text-align: center; vertical-align: top; padding: 4px 10px; }
+            .crs-sig-role { font-size: 9.5pt; font-weight: 800; color: #000; margin-bottom: 3px; }
+            .crs-sig-name { font-size: 9.2pt; font-weight: 700; color: #000; min-height: 14px; margin-bottom: 10px; }
+            .crs-sig-line { font-size: 8.5pt; color: #333; }
           </style>
-          <div class="crs-hdr">
-            <div class="crs-hdr-col">
-              ${headerLines.map((l) => `<div><strong>${escapeHtml(l)}</strong></div>`).join('') || `<div><strong>${escapeHtml((db.settings && db.settings.appName) || 'رفيق الحافظ')}</strong></div>`}
-            </div>
-            <div class="crs-hdr-mid">
-              <div class="crs-title">${escapeHtml(sheet.title || 'كشف نتائج اختبارات الفئات')}</div>
-              <div class="crs-meta">
-                ${centerLbl ? `المركز: <strong>${escapeHtml(centerLbl)}</strong>` : ''}
-                ${sheet.examDate ? ` &nbsp;|&nbsp; التاريخ: <strong>${escapeHtml(sheet.examDate)}</strong>` : ''}
-                ${sheet.category ? ` &nbsp;|&nbsp; الفئة: <strong>${escapeHtml(sheet.category)}</strong>` : ''}
-              </div>
-            </div>
-            <div class="crs-hdr-col" style="text-align:left;">
-              ${logoUrl ? `<img src="${logoUrl}" alt="logo" class="crs-logo" />` : ''}
-            </div>
-          </div>
+          <table class="crs-hdr-tbl" cellpadding="0" cellspacing="0">
+            <tr>
+              <td class="crs-hright">${rightBlock}</td>
+              <td class="crs-hmid">${centerBlock}</td>
+              <td class="crs-hleft">${leftBlock}</td>
+            </tr>
+          </table>
           <table class="crs-tbl">
             <thead><tr>${cols.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
             <tbody>
-              ${rows.length ? rows.map((r) => `<tr>${cols.map((_, ci) => `<td>${escapeHtml(r[ci] !== undefined && r[ci] !== null ? r[ci] : '')}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}">لا توجد بيانات</td></tr>`}
+              ${rows.length ? rows.map((r) => `<tr>${cols.map((colLbl, ci) => {
+                const isNameCol = /اسم|طالب/.test(String(colLbl || ''));
+                return `<td class="${isNameCol ? 'crs-name-col' : ''}">${escapeHtml(r[ci] !== undefined && r[ci] !== null ? r[ci] : '')}</td>`;
+              }).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}">لا توجد بيانات</td></tr>`}
             </tbody>
           </table>
-          ${sheet.notes ? `<div style="margin-top:10px; font-size:9.5pt;"><strong>ملاحظات:</strong> ${escapeHtml(sheet.notes)}</div>` : ''}
+          ${sheet.notes ? `<div class="crs-notes">${escapeHtml(sheet.notes)}</div>` : ''}
+          ${sigHtml}
         `;
-        rafiqPrintHtml(sheet.title || 'نتائج اختبارات الفئات', htmlDoc, !!isPdf);
+        rafiqPrintHtml(sheet.title || 'كشف النتائج', htmlDoc, !!isPdf);
       }
 
       async function extractCategoryResultSheetFromImage(file) {
@@ -8072,7 +8211,6 @@
         const isCsvOrTxt = ftype.includes('csv') || ftype.includes('text/plain') || fname.endsWith('.csv') || fname.endsWith('.txt');
         const isPdf = ftype === 'application/pdf' || fname.endsWith('.pdf');
 
-        // 1. Auto-handle CSV / TXT locally without needing internet or Gemini
         if (isCsvOrTxt) {
           const text = await file.text();
           const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -8090,14 +8228,27 @@
             sheet: {
               id: 'crs_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
               sourceType: 'file',
-              title: String(file.name || 'كشف نتائج اختبارات الفئات').replace(/\.(csv|txt)$/i, ''),
-              headerText: `${(db.settings && db.settings.appName) || 'رفيق الحافظ'}\nإدارة التعليم والتوجيه`,
+              title: String(file.name || '').replace(/\.(csv|txt)$/i, ''),
+              headerRight: '',
+              headerCenter: '',
+              headerLeft: '',
+              subtitleMeta: '',
+              headerText: '',
               centerName: '',
               centerId: '',
-              examDate: new Date().toISOString().split('T')[0],
+              examDate: '',
               category: '',
               columns: cols,
               rows,
+              signatures: [],
+              layout: {
+                orientation: cols.length > 7 ? 'landscape' : 'portrait',
+                headerBg: '#e9eef0',
+                headerTextColor: '#000000',
+                borderColor: '#000000',
+                logoPosition: 'center',
+                showLogo: false
+              },
               notes: '',
               sourceThumb: '',
               createdAt: Date.now()
@@ -8127,7 +8278,7 @@
             ctx.fillStyle = '#fff';
             ctx.fillRect(0, 0, w, h);
             ctx.drawImage(img, 0, 0, w, h);
-            const fullJpg = cvs.toDataURL('image/jpeg', 0.86);
+            const fullJpg = cvs.toDataURL('image/jpeg', 0.88);
             const tRatio = Math.min(1, 320 / Math.max(w, h));
             const tCvs = document.createElement('canvas');
             tCvs.width = Math.max(1, Math.round(w * tRatio));
@@ -8153,21 +8304,30 @@
           thumb = resized.thumb;
         }
 
-        const prompt = `أنت خبير تحويل الصور وملفات PDF إلى جداول إلكترونية عربية دقيقة.
-انظر إلى كشف نتائج الاختبار المرفق، واستخرج بدقة كاملة كل ما فيه من ترويسة وعنوان وبيانات وأعمدة وصفوف دون اختصار أو اختلاق.
-أعد النتيجة بصيغة JSON صالحة فقط بدون أي نص خارج JSON، بهذا الشكل الدقيق:
-{
-  "title": "عنوان الكشف كما في الملف",
-  "headerText": "الترويسة الكاملة أعلى الكشف كل سطر مفصول بـ \\n (اسم الجهة، الجمعية، الإدارة، المركز، العام الهجري/الميلادي...)",
-  "centerName": "اسم المركز إن وجد",
-  "examDate": "التاريخ إن وجد",
-  "category": "الفئة إن وجدت",
-  "columns": ["م", "العمود 2", "العمود 3", "..."],
-  "rows": [
-    ["1", "قيمة", "قيمة", "..."]
-  ],
-  "notes": "أي ملاحظات أو توقيعات أسفل الجدول إن وجدت"
-}`;
+        const prompt = `أنت محرك تحليل واستنساخ إلكتروني تلقائي لأي صورة جدول أو كشف عربي تُرفع إليك — لا تفترض أي قالب مسبق، بل اقرأ تصميم ومحتوى **هذه الصورة تحديداً** فقط.
+استخرج كل ما يوجد في هذه الصورة بدقة كاملة، دون إضافة أي نصوص أو أعمدة أو توقيعات غير موجودة فيها:
+1. layout:
+   - orientation: "landscape" إذا كانت الصورة/الورقة عريضة (أفقية)، أو "portrait" إذا كانت طولية (عمودية).
+   - headerBg: اللون السائد لخلفية صف رؤوس الأعمدة بصيغة hex (مثل "#e9eef0" للرمادي الفاتح، أو "#0B3D2E" للأخضر الداكن، أو "#dbeafe" للأزرق الفاتح).
+   - headerTextColor: لون نص رؤوس الأعمدة بصيغة hex ("#000000" للخلفيات الفاتحة، أو "#ffffff" للداكنة).
+   - borderColor: لون حدود الجدول بصيغة hex (غالباً "#000000" أو لون أغمق).
+   - showLogo: true فقط إذا كان في الصورة شعار فعلي، وإلا false.
+   - logoPosition: مكان الشعار إن وجد ("right" أو "center" أو "left").
+2. النصوص حرفياً كما في الصورة (اترك الحقل "" إذا لم يكن موجوداً في الصورة):
+   - headerRight: السطور الموجودة أعلى يمين الصورة مفصولة بـ \\n
+   - headerCenter: السطور الموجودة أعلى وسط الصورة فوق العنوان مفصولة بـ \\n
+   - headerLeft: السطور الموجودة أعلى يسار الصورة مفصولة بـ \\n
+   - title: عنوان الكشف الرئيسي حرفياً
+   - subtitleMeta: السطر الفرعي أسفل العنوان حرفياً (يوم/تاريخ/فئة/مركز...)
+   - centerName: اسم المركز إن وُجد
+   - examDate: التاريخ إن وُجد
+   - category: الفئة إن وُجدت
+3. columns: جميع عناوين الأعمدة من اليمين إلى اليسار حرفياً كما في الصورة (مع الدرجات العظمى إن وُجدت).
+4. rows: جميع صفوف البيانات من الأعلى للأسفل حرفياً (والخلية الفارغة "").
+5. signatures: فقط التوقيعات والأسماء الموجودة أسفل الجدول في هذه الصورة [{ "role": "...", "name": "..." }]، وإذا لم توجد توقيعات أرجع [].
+6. notes: أي نص أو ملاحظة أخرى أسفل الجدول فقط إن وجدت، وإلا "".
+
+أعد JSON صالحاً فقط بدون أي نص خارج JSON.`;
 
         const savedKey = (db.settings && db.settings.geminiApiKey) ? String(db.settings.geminiApiKey).trim() : '';
         const resp = await fetch('/api/gemini', {
@@ -8204,22 +8364,40 @@
         } catch (e) {
           return { ok: false, error: 'تعذر قراءة بيانات الجدول المستخرجة تلقائياً.', thumb };
         }
-        const cols = Array.isArray(parsed.columns) && parsed.columns.length ? parsed.columns.map(String) : ['م', 'اسم الطالب', 'الحلقة', 'الفئة', 'الدرجة', 'التقدير'];
+        const cols = Array.isArray(parsed.columns) && parsed.columns.length ? parsed.columns.map(String) : ['م', 'البيان', 'القيمة'];
         const rows = Array.isArray(parsed.rows) ? parsed.rows.map((r) => Array.isArray(r) ? cols.map((_, i) => String(r[i] ?? '')) : cols.map(() => '')) : [];
+        const sigs = Array.isArray(parsed.signatures)
+          ? parsed.signatures.map((sg) => ({ role: String((sg && sg.role) || '').trim(), name: String((sg && sg.name) || '').trim() })).filter((sg) => sg.role || sg.name)
+          : [];
+        const hRight = String(parsed.headerRight || parsed.headerText || '').trim();
+        const rawLay = (parsed.layout && typeof parsed.layout === 'object') ? parsed.layout : {};
         return {
           ok: true,
           thumb,
           sheet: {
             id: 'crs_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
             sourceType: isPdf ? 'pdf' : 'photo',
-            title: String(parsed.title || 'كشف نتائج اختبارات الفئات').trim(),
-            headerText: String(parsed.headerText || '').trim(),
+            title: String(parsed.title || '').trim(),
+            headerRight: hRight,
+            headerCenter: String(parsed.headerCenter || '').trim(),
+            headerLeft: String(parsed.headerLeft || '').trim(),
+            headerText: hRight,
+            subtitleMeta: String(parsed.subtitleMeta || '').trim(),
             centerName: String(parsed.centerName || '').trim(),
             centerId: '',
-            examDate: String(parsed.examDate || new Date().toISOString().split('T')[0]).trim(),
+            examDate: String(parsed.examDate || '').trim(),
             category: String(parsed.category || '').trim(),
             columns: cols,
-            rows: rows,
+            rows,
+            signatures: sigs,
+            layout: {
+              orientation: rawLay.orientation === 'portrait' || rawLay.orientation === 'landscape' ? rawLay.orientation : (cols.length > 7 ? 'landscape' : 'portrait'),
+              headerBg: /^#[0-9a-fA-F]{3,8}$/.test(String(rawLay.headerBg || '')) ? String(rawLay.headerBg) : '#e9eef0',
+              headerTextColor: /^#[0-9a-fA-F]{3,8}$/.test(String(rawLay.headerTextColor || '')) ? String(rawLay.headerTextColor) : '#000000',
+              borderColor: /^#[0-9a-fA-F]{3,8}$/.test(String(rawLay.borderColor || '')) ? String(rawLay.borderColor) : '#000000',
+              showLogo: typeof rawLay.showLogo === 'boolean' ? rawLay.showLogo : false,
+              logoPosition: ['right', 'center', 'left'].includes(rawLay.logoPosition) ? rawLay.logoPosition : 'center'
+            },
             notes: String(parsed.notes || '').trim(),
             sourceThumb: thumb,
             createdAt: Date.now()
@@ -8233,36 +8411,84 @@
           id: '',
           sourceType: 'manual',
           title: 'كشف نتائج اختبارات الفئات',
-          headerText: `${(db.settings && db.settings.appName) || 'رفيق الحافظ'}\nإدارة التعليم والتوجيه`,
+          headerRight: `${(db.settings && db.settings.appName) || 'رفيق الحافظ'}\nإدارة التعليم والتوجيه`,
+          headerCenter: '',
+          headerLeft: '',
+          subtitleMeta: '',
+          headerText: '',
           centerId: (currentUser && currentUser.centerId) || (scopedCenters[0] ? scopedCenters[0].id : ''),
           centerName: '',
           examDate: new Date().toISOString().split('T')[0],
           category: '',
-          columns: ['م', 'اسم الطالب رباعياً', 'الحلقة', 'الفئة', 'الدرجة', 'التقدير', 'ملاحظات'],
+          columns: ['م', 'اسم الطالب رباعياً', 'المركز', 'الفئة', 'الدرجة', 'المعدل', 'ملاحظات'],
           rows: [['1', '', '', '', '', '', '']],
+          signatures: [],
+          layout: {
+            orientation: 'landscape',
+            headerBg: '#e9eef0',
+            headerTextColor: '#000000',
+            borderColor: '#000000',
+            showLogo: true,
+            logoPosition: 'center'
+          },
           notes: '',
           sourceThumb: ''
         };
+        if (!s.headerRight && s.headerText) s.headerRight = s.headerText;
         if (!Array.isArray(s.columns) || !s.columns.length) s.columns = ['م', 'اسم الطالب', 'الدرجة'];
         if (!Array.isArray(s.rows) || !s.rows.length) s.rows = [s.columns.map((_, i) => i === 0 ? '1' : '')];
+        if (!Array.isArray(s.signatures)) s.signatures = [];
+        const lay = rafiqGetSheetLayout(s);
 
         openModal(`
-          <h3 style="margin:0 0 8px; color:var(--emerald);">${existingSheet && existingSheet.id ? '✏️ مراجعة / تعديل كشف النتائج الإلكتروني' : '✍️ إنشاء كشف نتائج اختبار الفئات'}</h3>
-          ${s.sourceThumb ? `<div style="margin-bottom:8px; text-align:center; background:#f8faf9; border:1px solid #d5e3df; border-radius:8px; padding:6px;"><small style="display:block; color:var(--text-muted); margin-bottom:4px;">معاينة الصورة المصوّرة الأصلية</small><img src="${s.sourceThumb}" alt="scan" style="max-height:140px; border-radius:6px; object-fit:contain;" /></div>` : ''}
+          <h3 style="margin:0 0 8px; color:var(--emerald);">${existingSheet && existingSheet.id ? '✏️ مراجعة / تعديل كشف النتائج الإلكتروني' : '✍️ إنشاء كشف نتائج إلكتروني'}</h3>
+          ${s.sourceThumb ? `<div style="margin-bottom:8px; text-align:center; background:#f8faf9; border:1px solid #d5e3df; border-radius:8px; padding:6px;"><small style="display:block; color:var(--text-muted); margin-bottom:4px;">معاينة الصورة المرفوعة (تم اكتشاف التخطيط والترويسة والألوان تلقائياً)</small><img src="${s.sourceThumb}" alt="scan" style="max-height:140px; border-radius:6px; object-fit:contain;" /></div>` : ''}
           <div style="max-height:66vh; overflow:auto; padding-left:4px;">
             <div class="rafiq-compact-grid-2" style="margin-bottom:8px;">
               <div class="form-group rafiq-span-2">
-                <label class="form-label">عنوان الكشف *</label>
-                <input type="text" id="crs-ed-title" class="form-control" value="${escapeHtml(s.title)}" />
-              </div>
-              <div class="form-group rafiq-span-2">
-                <label class="form-label">الترويسة (أعلى الكشف — كل سطر مستقل)</label>
-                <textarea id="crs-ed-hdr" class="form-control" rows="2">${escapeHtml(s.headerText || '')}</textarea>
+                <label class="form-label">عنوان الكشف الرئيسي</label>
+                <input type="text" id="crs-ed-title" class="form-control" value="${escapeHtml(s.title || '')}" />
               </div>
               <div class="form-group">
-                <label class="form-label">المركز</label>
+                <label class="form-label">الترويسة اليمنى (كما في الصورة)</label>
+                <textarea id="crs-ed-hright" class="form-control" rows="3">${escapeHtml(s.headerRight || '')}</textarea>
+              </div>
+              <div class="form-group">
+                <label class="form-label">الترويسة اليسرى (كما في الصورة)</label>
+                <textarea id="crs-ed-hleft" class="form-control" rows="3">${escapeHtml(s.headerLeft || '')}</textarea>
+              </div>
+              <div class="form-group rafiq-span-2">
+                <label class="form-label">السطر الفرعي أسفل العنوان</label>
+                <input type="text" id="crs-ed-submeta" class="form-control" value="${escapeHtml(s.subtitleMeta || '')}" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">اتجاه الصفحة (مكتشف تلقائياً)</label>
+                <select id="crs-ed-orient" class="form-control">
+                  <option value="landscape" ${lay.orientation === 'landscape' ? 'selected' : ''}>أفقي (Landscape)</option>
+                  <option value="portrait" ${lay.orientation === 'portrait' ? 'selected' : ''}>عمودي (Portrait)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">لون خلفية رأس الجدول</label>
+                <input type="color" id="crs-ed-hbg" class="form-control" value="${escapeHtml(lay.headerBg)}" style="height:38px; padding:2px;" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">لون نص رأس الجدول</label>
+                <input type="color" id="crs-ed-htxt" class="form-control" value="${escapeHtml(lay.headerTextColor)}" style="height:38px; padding:2px;" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">إظهار الشعار وموقعه</label>
+                <select id="crs-ed-logopos" class="form-control">
+                  <option value="none" ${!lay.showLogo ? 'selected' : ''}>بدون شعار (حسب الصورة)</option>
+                  <option value="center" ${lay.showLogo && lay.logoPosition === 'center' ? 'selected' : ''}>في الوسط</option>
+                  <option value="right" ${lay.showLogo && lay.logoPosition === 'right' ? 'selected' : ''}>في اليمين</option>
+                  <option value="left" ${lay.showLogo && lay.logoPosition === 'left' ? 'selected' : ''}>في اليسار</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">المركز (لربط الشعار تلقائياً)</label>
                 <select id="crs-ed-cid" class="form-control">
-                  <option value="">-- بدون تحديد / عام --</option>
+                  <option value="">-- عام / بدون تحديد --</option>
                   ${scopedCenters.map((c) => `<option value="${escapeHtml(c.id)}" ${s.centerId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
                 </select>
               </div>
@@ -8275,10 +8501,11 @@
                 <input type="text" id="crs-ed-date" class="form-control" value="${escapeHtml(s.examDate || '')}" />
               </div>
               <div class="form-group">
-                <label class="form-label">الفئة (اختياري)</label>
-                <input type="text" id="crs-ed-cat" class="form-control" value="${escapeHtml(s.category || '')}" placeholder="مثال: 10 أجزاء" />
+                <label class="form-label">الفئة (إن وجدت)</label>
+                <input type="text" id="crs-ed-cat" class="form-control" value="${escapeHtml(s.category || '')}" />
               </div>
             </div>
+
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin:8px 0;">
               <strong style="color:var(--emerald); font-size:0.86rem;">جدول النتائج الإلكتروني (قابل للتعديل بالكامل)</strong>
               <div style="display:flex; gap:5px; flex-wrap:wrap;">
@@ -8287,8 +8514,15 @@
               </div>
             </div>
             <div id="crs-ed-grid-wrap" style="overflow-x:auto; border:1px solid var(--border); border-radius:8px; margin-bottom:10px;"></div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin:8px 0 4px;">
+              <strong style="color:var(--emerald); font-size:0.86rem;">توقيعات وأسماء أعضاء اللجنة (إن وجدت في الصورة)</strong>
+              <button type="button" id="crs-ed-add-sig" class="btn btn-outline btn-sm">+ إضافة توقيع</button>
+            </div>
+            <div id="crs-ed-sigs-wrap" style="display:flex; flex-direction:column; gap:5px; margin-bottom:10px;"></div>
+
             <div class="form-group">
-              <label class="form-label">ملاحظات أسفل الكشف</label>
+              <label class="form-label">ملاحظات أخرى أسفل الجدول</label>
               <textarea id="crs-ed-notes" class="form-control" rows="2">${escapeHtml(s.notes || '')}</textarea>
             </div>
           </div>
@@ -8299,16 +8533,28 @@
         `);
 
         const gridWrap = document.getElementById('crs-ed-grid-wrap');
+        const sigsWrap = document.getElementById('crs-ed-sigs-wrap');
         const syncGridStateFromDOM = () => {
-          if (!gridWrap) return;
-          gridWrap.querySelectorAll('input[data-col-idx]').forEach((inp) => {
-            s.columns[Number(inp.getAttribute('data-col-idx'))] = inp.value;
-          });
-          gridWrap.querySelectorAll('input[data-row-idx]').forEach((inp) => {
-            const ri = Number(inp.getAttribute('data-row-idx'));
-            const ci = Number(inp.getAttribute('data-cell-idx'));
-            if (s.rows[ri]) s.rows[ri][ci] = inp.value;
-          });
+          if (gridWrap) {
+            gridWrap.querySelectorAll('input[data-col-idx]').forEach((inp) => {
+              s.columns[Number(inp.getAttribute('data-col-idx'))] = inp.value;
+            });
+            gridWrap.querySelectorAll('input[data-row-idx]').forEach((inp) => {
+              const ri = Number(inp.getAttribute('data-row-idx'));
+              const ci = Number(inp.getAttribute('data-cell-idx'));
+              if (s.rows[ri]) s.rows[ri][ci] = inp.value;
+            });
+          }
+          if (sigsWrap) {
+            sigsWrap.querySelectorAll('input[data-sig-role]').forEach((inp) => {
+              const idx = Number(inp.getAttribute('data-sig-role'));
+              if (s.signatures[idx]) s.signatures[idx].role = inp.value;
+            });
+            sigsWrap.querySelectorAll('input[data-sig-name]').forEach((inp) => {
+              const idx = Number(inp.getAttribute('data-sig-name'));
+              if (s.signatures[idx]) s.signatures[idx].name = inp.value;
+            });
+          }
         };
         const renderGrid = () => {
           if (!gridWrap) return;
@@ -8337,7 +8583,25 @@
             });
           });
         };
+        const renderSigs = () => {
+          if (!sigsWrap) return;
+          sigsWrap.innerHTML = s.signatures.length ? s.signatures.map((sg, i) => `
+            <div style="display:flex; gap:6px; align-items:center;">
+              <input type="text" class="form-control" data-sig-role="${i}" value="${escapeHtml(sg.role || '')}" placeholder="الصفة" style="flex:1;" />
+              <input type="text" class="form-control" data-sig-name="${i}" value="${escapeHtml(sg.name || '')}" placeholder="الاسم" style="flex:1.3;" />
+              <button type="button" class="btn btn-danger btn-sm btn-crs-del-sig" data-si="${i}" style="padding:4px 8px;">×</button>
+            </div>
+          `).join('') : '<small style="color:var(--text-muted);">لا توجد توقيعات.</small>';
+          sigsWrap.querySelectorAll('.btn-crs-del-sig').forEach((b) => {
+            b.addEventListener('click', () => {
+              syncGridStateFromDOM();
+              s.signatures.splice(Number(b.getAttribute('data-si')), 1);
+              renderSigs();
+            });
+          });
+        };
         renderGrid();
+        renderSigs();
 
         document.getElementById('crs-ed-add-row')?.addEventListener('click', () => {
           syncGridStateFromDOM();
@@ -8350,21 +8614,41 @@
           s.rows.forEach((r) => r.push(''));
           renderGrid();
         });
+        document.getElementById('crs-ed-add-sig')?.addEventListener('click', () => {
+          syncGridStateFromDOM();
+          s.signatures.push({ role: '', name: '' });
+          renderSigs();
+        });
         document.getElementById('crs-ed-save')?.addEventListener('click', () => {
           syncGridStateFromDOM();
           if (!Array.isArray(db.categoryExamResultSheets)) db.categoryExamResultSheets = [];
           const cidVal = document.getElementById('crs-ed-cid')?.value || '';
+          const hRightVal = (document.getElementById('crs-ed-hright')?.value || '').trim();
+          const logoSel = document.getElementById('crs-ed-logopos')?.value || 'none';
           const rec = {
             id: s.id || ('crs_' + Date.now() + '_' + Math.floor(Math.random() * 1000)),
             sourceType: s.sourceType || 'manual',
-            title: (document.getElementById('crs-ed-title')?.value || '').trim() || 'كشف نتائج اختبارات الفئات',
-            headerText: (document.getElementById('crs-ed-hdr')?.value || '').trim(),
+            title: (document.getElementById('crs-ed-title')?.value || '').trim(),
+            headerRight: hRightVal,
+            headerCenter: s.headerCenter || '',
+            headerLeft: (document.getElementById('crs-ed-hleft')?.value || '').trim(),
+            headerText: hRightVal,
+            subtitleMeta: (document.getElementById('crs-ed-submeta')?.value || '').trim(),
             centerId: cidVal,
             centerName: (document.getElementById('crs-ed-cname')?.value || '').trim() || (cidVal ? getCenterName(cidVal) : ''),
             examDate: (document.getElementById('crs-ed-date')?.value || '').trim(),
             category: (document.getElementById('crs-ed-cat')?.value || '').trim(),
             columns: s.columns.slice(),
             rows: s.rows.slice(),
+            signatures: s.signatures.filter((sg) => (sg.role || '').trim() || (sg.name || '').trim()),
+            layout: {
+              orientation: document.getElementById('crs-ed-orient')?.value || 'landscape',
+              headerBg: document.getElementById('crs-ed-hbg')?.value || '#e9eef0',
+              headerTextColor: document.getElementById('crs-ed-htxt')?.value || '#000000',
+              borderColor: lay.borderColor || '#000000',
+              showLogo: logoSel !== 'none',
+              logoPosition: logoSel === 'none' ? 'center' : logoSel
+            },
             notes: (document.getElementById('crs-ed-notes')?.value || '').trim(),
             sourceThumb: s.sourceThumb || '',
             createdAt: s.createdAt || Date.now(),
@@ -8376,7 +8660,7 @@
           saveDB();
           try { if (typeof pushToFirebase === 'function') pushToFirebase(true); } catch (e) {}
           closeModal();
-          showToast('تم حفظ كشف النتائج الإلكتروني بنجاح ✓');
+          showToast('تم حفظ الكشف الإلكتروني بنجاح ✓');
           if (typeof onSaved === 'function') onSaved();
         });
       }
@@ -8736,7 +9020,7 @@
         containerEl.querySelectorAll('.btn-crs-xls').forEach((b) => {
           b.addEventListener('click', () => {
             const sh = allSheets.find((x) => x.id === b.getAttribute('data-sid'));
-            if (sh) rafiqExportTableExcel(sh.title || 'نتائج_الفئات', sh.title || 'نتائج اختبارات الفئات', [sh.headerText, sh.centerName, sh.examDate].filter(Boolean).join(' — '), sh.columns || [], sh.rows || []);
+            if (sh) rafiqExportResultSheetExcel(sh);
           });
         });
         containerEl.querySelectorAll('.btn-crs-del').forEach((b) => {
