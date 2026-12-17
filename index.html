@@ -1394,7 +1394,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.34';
+      const APP_VERSION = '5.35';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -7858,11 +7858,30 @@
         return true;
       }
 
+      function applyExamsBranchVisibility(paneExams, activeBranch) {
+        if (!paneExams) return;
+        const branch = activeBranch || paneExams.getAttribute('data-branch') || window._unifiedExamsSubTab || 'cat_links';
+        paneExams.setAttribute('data-branch', branch);
+        paneExams.querySelectorAll('[data-uex-branch]').forEach((node) => {
+          const nodeBranch = node.getAttribute('data-uex-branch');
+          const show = (branch === 'all' || nodeBranch === branch);
+          if (show) {
+            node.classList.remove('uex-branch-hidden');
+            node.style.display = '';
+            // Auto-open the branch's <details> so the user immediately sees the content without an extra tap
+            if (branch !== 'all' && node.tagName === 'DETAILS') node.open = true;
+          } else {
+            node.classList.add('uex-branch-hidden');
+            node.style.display = 'none';
+          }
+        });
+      }
+
       function tagExamsArchiveBranches(paneExams) {
         if (!paneExams) return;
         const catHost = paneExams.querySelector('#cat-exams-tools-host');
         if (catHost) {
-          const detailsList = catHost.querySelectorAll(':scope > details.card');
+          const detailsList = catHost.querySelectorAll('details.card');
           if (detailsList[0]) detailsList[0].setAttribute('data-uex-branch', 'cat_links');
           if (detailsList[1]) detailsList[1].setAttribute('data-uex-branch', 'cat_results');
         }
@@ -7872,6 +7891,7 @@
           else if (ch.querySelector('#exa-upload-form')) ch.setAttribute('data-uex-branch', 'upload_grades');
           else ch.setAttribute('data-uex-branch', 'archive');
         });
+        applyExamsBranchVisibility(paneExams, paneExams.getAttribute('data-branch') || window._unifiedExamsSubTab || 'cat_links');
       }
 
       function renderExamsAndResults(el, forcedSubTab) {
@@ -7906,12 +7926,7 @@
 
         el.innerHTML = `
           <style>
-            #uex-pane-exams[data-branch]:not([data-branch="all"]) [data-uex-branch] { display: none !important; }
-            #uex-pane-exams[data-branch="cat_links"] [data-uex-branch="cat_links"],
-            #uex-pane-exams[data-branch="cat_results"] [data-uex-branch="cat_results"],
-            #uex-pane-exams[data-branch="upload_grades"] [data-uex-branch="upload_grades"],
-            #uex-pane-exams[data-branch="criteria"] [data-uex-branch="criteria"],
-            #uex-pane-exams[data-branch="archive"] [data-uex-branch="archive"] { display: block !important; }
+            .uex-branch-hidden { display: none !important; }
             .uex-branch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 7px; }
             .uex-tab-btn { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:9px 7px; text-align:center; border-radius:10px; line-height:1.25; }
           </style>
@@ -7955,6 +7970,7 @@
                 paneExams.setAttribute('data-mounted', '1');
               }
               tagExamsArchiveBranches(paneExams);
+              applyExamsBranchVisibility(paneExams, sub);
             }
           } else if (paneExams) {
             paneExams.classList.add('hidden');
