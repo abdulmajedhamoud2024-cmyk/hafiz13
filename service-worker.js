@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rafiq-al-hafiz-v4-cache-132';
+const CACHE_NAME = 'rafiq-al-hafiz-v4-cache-133';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

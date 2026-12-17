@@ -1394,7 +1394,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.32';
+      const APP_VERSION = '5.33';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -8127,6 +8127,16 @@
         const cols = Array.isArray(sheet.columns) && sheet.columns.length ? sheet.columns : ['م', 'اسم الطالب', 'الدرجة'];
         const rows = Array.isArray(sheet.rows) ? sheet.rows : [];
         const lay = rafiqGetSheetLayout(sheet);
+        const rowCnt = rows.length;
+        // Adaptive compact sizing so sheets with 10..30+ rows always fit cleanly on 1 A4 page
+        const cellFont = rowCnt > 24 ? '6.7pt' : (rowCnt > 16 ? '7.5pt' : (rowCnt > 11 ? '8.1pt' : '8.8pt'));
+        const headFont = rowCnt > 24 ? '6.9pt' : (rowCnt > 16 ? '7.6pt' : (rowCnt > 11 ? '8.2pt' : '8.8pt'));
+        const cellPad = rowCnt > 24 ? '1.3px 2.5px' : (rowCnt > 16 ? '2px 3px' : (rowCnt > 11 ? '3px 3.5px' : '4.5px 4px'));
+        const headPad = rowCnt > 24 ? '2.5px 2.5px' : (rowCnt > 16 ? '3.5px 3px' : '4.5px 4px');
+        const logoMaxH = rowCnt > 20 ? '36px' : (rowCnt > 14 ? '44px' : '52px');
+        const sigGap = rowCnt > 20 ? '6px' : '10px';
+        const maxH_mm = lay.orientation === 'landscape' ? 196 : 282;
+
         const hRightLines = String(sheet.headerRight || sheet.headerText || '').split(/\n+/).map((s) => s.trim()).filter(Boolean);
         const hCenterLines = String(sheet.headerCenter || '').split(/\n+/).map((s) => s.trim()).filter(Boolean);
         const hLeftLines = String(sheet.headerLeft || '').split(/\n+/).map((s) => s.trim()).filter(Boolean);
@@ -8143,7 +8153,7 @@
         ].filter(Boolean).join('   |   ');
 
         const rightBlock = `${lay.logoPosition === 'right' ? logoTag : ''}${hRightLines.map((l) => `<div>${escapeHtml(l)}</div>`).join('')}`;
-        const centerBlock = `${lay.logoPosition === 'center' ? logoTag : ''}${hCenterLines.map((l) => `<div style="font-size:9.2pt; font-weight:700;">${escapeHtml(l)}</div>`).join('')}${sheet.title ? `<div class="crs-title">${escapeHtml(sheet.title)}</div>` : ''}${metaLine ? `<div class="crs-meta">${escapeHtml(metaLine)}</div>` : ''}`;
+        const centerBlock = `${lay.logoPosition === 'center' ? logoTag : ''}${hCenterLines.map((l) => `<div style="font-size:8.6pt; font-weight:700;">${escapeHtml(l)}</div>`).join('')}${sheet.title ? `<div class="crs-title">${escapeHtml(sheet.title)}</div>` : ''}${metaLine ? `<div class="crs-meta">${escapeHtml(metaLine)}</div>` : ''}`;
         const leftBlock = `${lay.logoPosition === 'left' ? logoTag : ''}${hLeftLines.map((l) => `<div>${escapeHtml(l)}</div>`).join('')}`;
 
         const sigHtml = sigs.length ? `
@@ -8152,7 +8162,7 @@
               ${sigs.map((sg) => `
                 <td class="crs-sig-cell">
                   <div class="crs-sig-role">${escapeHtml(sg.role || '')}</div>
-                  <div class="crs-sig-name">${escapeHtml(sg.name || '')}</div>
+                  ${sg.name ? `<div class="crs-sig-name">${escapeHtml(sg.name)}</div>` : ''}
                   <div class="crs-sig-line">........................</div>
                 </td>
               `).join('')}
@@ -8161,46 +8171,72 @@
 
         const htmlDoc = `
           <style>
-            @page { size: A4 ${lay.orientation}; margin: 9mm; }
+            @page { size: A4 ${lay.orientation}; margin: 5mm 6mm; }
             html, body { margin: 0; padding: 0; background: #fff; font-family: Tahoma, Arial, "Traditional Arabic", sans-serif; direction: rtl; color: #000; }
-            table.crs-hdr-tbl { width: 100%; border-collapse: collapse; margin-bottom: 6px; table-layout: fixed; }
-            table.crs-hdr-tbl td { border: none; vertical-align: middle; padding: 2px 6px; }
-            .crs-hright { width: 30%; text-align: right; font-size: 9.2pt; font-weight: 700; line-height: 1.5; }
+            .crs-one-page { width: 100%; box-sizing: border-box; page-break-inside: avoid; break-inside: avoid; page-break-after: avoid; break-after: avoid; transform-origin: top center; }
+            table.crs-hdr-tbl { width: 100%; border-collapse: collapse; margin-bottom: 3px; table-layout: fixed; }
+            table.crs-hdr-tbl td { border: none; vertical-align: middle; padding: 1px 4px; }
+            .crs-hright { width: 30%; text-align: right; font-size: 8.4pt; font-weight: 700; line-height: 1.35; }
             .crs-hmid { width: 40%; text-align: center; }
-            .crs-hleft { width: 30%; text-align: left; font-size: 9pt; font-weight: 700; line-height: 1.5; }
-            .crs-logo { max-height: 54px; max-width: 78px; object-fit: contain; display: inline-block; margin-bottom: 2px; }
-            .crs-title { font-size: 12.5pt; font-weight: 800; color: #000; margin: 2px 0; }
-            .crs-meta { font-size: 9pt; font-weight: 700; color: #111; margin-top: 3px; text-align: center; }
-            table.crs-tbl { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 8.8pt; }
-            table.crs-tbl th { background: ${lay.headerBg}; color: ${lay.headerTextColor}; font-weight: 800; padding: 6px 4px; border: 1px solid ${lay.borderColor}; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-            table.crs-tbl td { padding: 5px 4px; border: 1px solid ${lay.borderColor}; text-align: center; vertical-align: middle; color: #000; }
-            table.crs-tbl td.crs-name-col { text-align: right; padding-right: 7px; font-weight: 600; }
+            .crs-hleft { width: 30%; text-align: left; font-size: 8.2pt; font-weight: 700; line-height: 1.35; }
+            .crs-logo { max-height: ${logoMaxH}; max-width: 72px; object-fit: contain; display: inline-block; margin-bottom: 1px; }
+            .crs-title { font-size: 11.5pt; font-weight: 800; color: #000; margin: 1px 0; line-height: 1.25; }
+            .crs-meta { font-size: 8.3pt; font-weight: 700; color: #111; margin-top: 2px; text-align: center; line-height: 1.25; }
+            table.crs-tbl { width: 100%; border-collapse: collapse; margin-top: 3px; font-size: ${cellFont}; line-height: 1.22; }
+            table.crs-tbl th { background: ${lay.headerBg}; color: ${lay.headerTextColor}; font-weight: 800; font-size: ${headFont}; padding: ${headPad}; border: 1px solid ${lay.borderColor}; text-align: center; vertical-align: middle; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            table.crs-tbl td { padding: ${cellPad}; border: 1px solid ${lay.borderColor}; text-align: center; vertical-align: middle; color: #000; }
+            table.crs-tbl td.crs-name-col { text-align: right; padding-right: 5px; font-weight: 600; white-space: nowrap; }
             table.crs-tbl tr:nth-child(even) td { background: #fafafa; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-            .crs-notes { margin-top: 8px; font-size: 9pt; color: #000; text-align: right; }
-            table.crs-sig-tbl { width: 100%; border-collapse: collapse; margin-top: 14px; page-break-inside: avoid; }
-            .crs-sig-cell { border: none; text-align: center; vertical-align: top; padding: 4px 10px; }
-            .crs-sig-role { font-size: 9.5pt; font-weight: 800; color: #000; margin-bottom: 3px; }
-            .crs-sig-name { font-size: 9.2pt; font-weight: 700; color: #000; min-height: 14px; margin-bottom: 10px; }
-            .crs-sig-line { font-size: 8.5pt; color: #333; }
+            .crs-notes { margin-top: 4px; font-size: 7.8pt; color: #000; text-align: right; line-height: 1.3; }
+            table.crs-sig-tbl { width: 100%; border-collapse: collapse; margin-top: ${sigGap}; page-break-inside: avoid; break-inside: avoid; }
+            .crs-sig-cell { border: none; text-align: center; vertical-align: top; padding: 2px 8px; }
+            .crs-sig-role { font-size: 8.5pt; font-weight: 800; color: #000; margin-bottom: 2px; }
+            .crs-sig-name { font-size: 8.3pt; font-weight: 700; color: #000; margin-bottom: 6px; }
+            .crs-sig-line { font-size: 7.8pt; color: #333; }
+            @media print {
+              html, body { height: auto !important; overflow: hidden !important; }
+              .crs-one-page { page-break-inside: avoid !important; break-inside: avoid !important; }
+            }
           </style>
-          <table class="crs-hdr-tbl" cellpadding="0" cellspacing="0">
-            <tr>
-              <td class="crs-hright">${rightBlock}</td>
-              <td class="crs-hmid">${centerBlock}</td>
-              <td class="crs-hleft">${leftBlock}</td>
-            </tr>
-          </table>
-          <table class="crs-tbl">
-            <thead><tr>${cols.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
-            <tbody>
-              ${rows.length ? rows.map((r) => `<tr>${cols.map((colLbl, ci) => {
-                const isNameCol = /اسم|طالب/.test(String(colLbl || ''));
-                return `<td class="${isNameCol ? 'crs-name-col' : ''}">${escapeHtml(r[ci] !== undefined && r[ci] !== null ? r[ci] : '')}</td>`;
-              }).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}">لا توجد بيانات</td></tr>`}
-            </tbody>
-          </table>
-          ${sheet.notes ? `<div class="crs-notes">${escapeHtml(sheet.notes)}</div>` : ''}
-          ${sigHtml}
+          <div class="crs-one-page" id="crs-one-page-wrap">
+            <table class="crs-hdr-tbl" cellpadding="0" cellspacing="0">
+              <tr>
+                <td class="crs-hright">${rightBlock}</td>
+                <td class="crs-hmid">${centerBlock}</td>
+                <td class="crs-hleft">${leftBlock}</td>
+              </tr>
+            </table>
+            <table class="crs-tbl">
+              <thead><tr>${cols.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
+              <tbody>
+                ${rows.length ? rows.map((r) => `<tr>${cols.map((colLbl, ci) => {
+                  const isNameCol = /اسم|طالب/.test(String(colLbl || ''));
+                  return `<td class="${isNameCol ? 'crs-name-col' : ''}">${escapeHtml(r[ci] !== undefined && r[ci] !== null ? r[ci] : '')}</td>`;
+                }).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}">لا توجد بيانات</td></tr>`}
+              </tbody>
+            </table>
+            ${sheet.notes ? `<div class="crs-notes">${escapeHtml(sheet.notes)}</div>` : ''}
+            ${sigHtml}
+          </div>
+          <script>
+            (function(){
+              function fitOnePage(){
+                var el = document.getElementById('crs-one-page-wrap');
+                if(!el) return;
+                el.style.zoom = '';
+                el.style.transform = '';
+                var maxPx = ${maxH_mm} * 3.7795275591;
+                var h = el.scrollHeight || el.getBoundingClientRect().height || 0;
+                if(h > maxPx && h > 0){
+                  var s = Math.max(0.55, (maxPx - 8) / h);
+                  el.style.zoom = String(s);
+                }
+              }
+              if(document.readyState === 'complete') fitOnePage();
+              else window.addEventListener('load', fitOnePage);
+              window.addEventListener('beforeprint', fitOnePage);
+            })();
+          <` + `/script>
         `;
         rafiqPrintHtml(sheet.title || 'كشف النتائج', htmlDoc, !!isPdf);
       }
