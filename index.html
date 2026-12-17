@@ -1394,7 +1394,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.26';
+      const APP_VERSION = '5.27';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1602,9 +1602,12 @@
           'attendance', 'grades', 'plans', 'supervisionRecords', 'circulars',
           'suggestions', 'publicMessages', 'privateMessages', 'tasks', 'registrations',
           'trash', 'auditLog', 'competitionRegistrations', 'appUpdates', 'circleDetails',
-          'aiChats', 'securityLog', 'customFieldRecords', 'eduCircles', 'eduStudents', 'eduLessons', 'eduAttendance', 'examResults'
+          'aiChats', 'securityLog', 'customFieldRecords', 'eduCircles', 'eduStudents', 'eduLessons', 'eduAttendance', 'examResults', 'studentCardForms'
         ];
         if (!parsed.deletedIds || typeof parsed.deletedIds !== 'object') parsed.deletedIds = {};
+        if (!parsed.settings || typeof parsed.settings !== 'object') parsed.settings = {};
+        if (!parsed.settings.centerFormLogos || typeof parsed.settings.centerFormLogos !== 'object') parsed.settings.centerFormLogos = {};
+        if (!parsed.settings.centerFormDepts || typeof parsed.settings.centerFormDepts !== 'object') parsed.settings.centerFormDepts = {};
         if (!parsed.deletedCircles || typeof parsed.deletedCircles !== 'object') parsed.deletedCircles = {};
         // Sync tombstones from existing trash items so previously-deleted items never resurrect
         (parsed.trash || []).forEach((tr) => {
@@ -7062,72 +7065,233 @@
       // =========================================================================
       // STUDENT CARD FORMS ("استمارة طالب") — PUBLIC LINKS, BUNDLE 3/PAGE & CRUD
       // =========================================================================
+      const MUADH_LOGO_DATA_URL = 'data:image/jpeg;base64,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';
+
+      function isAlSalamCenterName(name) {
+        const s = String(name || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/[\u064B-\u0652]/g, '').trim();
+        return s.includes('السلام') || s.includes('سلام');
+      }
+
+      function ensureCenterFormSettings() {
+        if (!db.settings || typeof db.settings !== 'object') db.settings = {};
+        if (!db.settings.centerFormLogos || typeof db.settings.centerFormLogos !== 'object') db.settings.centerFormLogos = {};
+        if (!db.settings.centerFormDepts || typeof db.settings.centerFormDepts !== 'object') db.settings.centerFormDepts = {};
+      }
+
+      function getCenterFormLogoUrl(centerId, centerName) {
+        ensureCenterFormSettings();
+        const cid = String(centerId || '').trim();
+        const customMap = db.settings.centerFormLogos || {};
+        if (cid && customMap[cid]) return customMap[cid];
+        const resolvedName = centerName || (cid && cid !== '__gm__' ? (getCenterName(cid) || '') : '');
+        if (isAlSalamCenterName(resolvedName)) return MUADH_LOGO_DATA_URL;
+        if (customMap.__gm__) return customMap.__gm__;
+        if (db.settings && db.settings.logoDataUrl) return db.settings.logoDataUrl;
+        return '';
+      }
+
+      function getCenterFormDeptText(centerId) {
+        ensureCenterFormSettings();
+        const cid = String(centerId || '').trim();
+        const dMap = db.settings.centerFormDepts || {};
+        if (cid && dMap[cid]) return dMap[cid];
+        if (dMap.__gm__) return dMap.__gm__;
+        return 'إدارة التعليم\nوالتوجيه';
+      }
+
+      function openCenterFormLogoModal(targetKey, displayName, onSaved) {
+        ensureCenterFormSettings();
+        const key = String(targetKey || '__gm__').trim() || '__gm__';
+        let pendingLogo = db.settings.centerFormLogos[key] || '';
+        const isSalam = isAlSalamCenterName(displayName);
+        const currentEffective = getCenterFormLogoUrl(key, displayName);
+        const currentDept = (db.settings.centerFormDepts && db.settings.centerFormDepts[key]) || 'إدارة التعليم\nوالتوجيه';
+
+        openModal(`
+          <h3 style="margin:0 0 8px; color:var(--emerald);">🖼️ شعار الاستمارة — ${escapeHtml(displayName || 'المدير العام')}</h3>
+          <p style="font-size:0.8rem; color:var(--text-muted); margin:0 0 12px;">
+            اختر شعار المركز الذي يظهر داخل رابط التعبئة وعند طباعة الاستمارة وتجميعها (3 في الصفحة).
+            ${isSalam ? '<br/><strong style="color:#00897b;">ملاحظة: مركز السلام يستخدم شعار جمعية معاذ العلمية تلقائياً كشعار افتراضي.</strong>' : ''}
+          </p>
+          <div style="display:flex; align-items:center; justify-content:center; padding:12px; border:1.5px dashed #00b4a2; border-radius:10px; background:#f7fcfb; margin-bottom:12px; min-height:110px;">
+            <img id="stf-logo-preview" src="${currentEffective || MUADH_LOGO_DATA_URL}" alt="preview" style="max-height:92px; max-width:140px; object-fit:contain; border-radius:6px; ${currentEffective ? '' : 'opacity:0.25;'}" />
+          </div>
+          <div class="form-group" style="margin-bottom:10px;">
+            <label class="form-label">رفع شعار مخصص من الجهاز (صورة)</label>
+            <input type="file" id="stf-logo-file" class="form-control" accept="image/*" />
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">
+            <button type="button" id="stf-logo-use-muadh" class="btn btn-outline btn-sm">شعار جمعية معاذ العلمية</button>
+            ${db.settings.logoDataUrl ? `<button type="button" id="stf-logo-use-app" class="btn btn-outline btn-sm">شعار التطبيق الرئيسي</button>` : ''}
+            <button type="button" id="stf-logo-clear" class="btn btn-outline btn-sm" style="color:#b91c1c; border-color:#fca5a5;">استعادة الافتراضي</button>
+          </div>
+          <div class="form-group" style="margin-bottom:12px;">
+            <label class="form-label">نص الإدارة أسفل الشعار (سطرين)</label>
+            <textarea id="stf-logo-dept" class="form-control" rows="2" placeholder="إدارة التعليم&#10;والتوجيه">${escapeHtml(currentDept)}</textarea>
+          </div>
+          <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="closeModal()">إلغاء</button>
+            <button type="button" id="stf-logo-save" class="btn btn-primary btn-sm">حفظ الشعار ومزامنة ✓</button>
+          </div>
+        `);
+
+        const prevEl = document.getElementById('stf-logo-preview');
+        const setPreview = (url, dim) => {
+          if (!prevEl) return;
+          prevEl.src = url || MUADH_LOGO_DATA_URL;
+          prevEl.style.opacity = dim ? '0.25' : '1';
+        };
+
+        document.getElementById('stf-logo-file')?.addEventListener('change', (ev) => {
+          const file = ev.target.files && ev.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const maxDim = 240;
+              let w = img.width, h = img.height;
+              if (w > maxDim || h > maxDim) {
+                const ratio = Math.min(maxDim / w, maxDim / h);
+                w = Math.max(1, Math.round(w * ratio));
+                h = Math.max(1, Math.round(h * ratio));
+              }
+              const cvs = document.createElement('canvas');
+              cvs.width = w; cvs.height = h;
+              const ctx = cvs.getContext('2d');
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, w, h);
+              ctx.drawImage(img, 0, 0, w, h);
+              pendingLogo = cvs.toDataURL('image/png');
+              setPreview(pendingLogo, false);
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        });
+
+        document.getElementById('stf-logo-use-muadh')?.addEventListener('click', () => {
+          pendingLogo = MUADH_LOGO_DATA_URL;
+          setPreview(pendingLogo, false);
+        });
+        document.getElementById('stf-logo-use-app')?.addEventListener('click', () => {
+          pendingLogo = db.settings.logoDataUrl || '';
+          setPreview(pendingLogo, !pendingLogo);
+        });
+        document.getElementById('stf-logo-clear')?.addEventListener('click', () => {
+          pendingLogo = '';
+          const fallback = isSalam ? MUADH_LOGO_DATA_URL : (db.settings.logoDataUrl || '');
+          setPreview(fallback, !fallback);
+        });
+        document.getElementById('stf-logo-save')?.addEventListener('click', () => {
+          ensureCenterFormSettings();
+          if (pendingLogo) db.settings.centerFormLogos[key] = pendingLogo;
+          else delete db.settings.centerFormLogos[key];
+          const deptVal = (document.getElementById('stf-logo-dept')?.value || '').trim();
+          if (deptVal && deptVal !== 'إدارة التعليم\nوالتوجيه') db.settings.centerFormDepts[key] = deptVal;
+          else delete db.settings.centerFormDepts[key];
+          saveDB();
+          try { pushToFirebase && pushToFirebase(true); } catch (e) {}
+          closeModal();
+          showToast('تم حفظ شعار الاستمارة وتحديثه بنجاح ✓');
+          if (typeof onSaved === 'function') onSaved();
+        });
+      }
+
       function buildStudentFormPrintCardHtml(rec) {
-        const logoUrl = (db && db.settings && db.settings.logoDataUrl) ? db.settings.logoDataUrl : '';
-        const orgName = (db && db.settings && db.settings.appName) ? db.settings.appName : 'رفيق الحافظ';
+        const centerLbl = rec.centerName || (rec.centerId ? getCenterName(rec.centerId) : '') || '';
+        const logoUrl = getCenterFormLogoUrl(rec.centerId || '__gm__', centerLbl);
+        const deptText = getCenterFormDeptText(rec.centerId || '__gm__');
+        const deptHtml = escapeHtml(deptText).replace(/\n/g, '<br/>');
         const gender = String(rec.gender || '');
         const isMale = gender === 'ذكر';
         const isFemale = gender === 'أنثى';
-        const centerLbl = rec.centerName || (rec.centerId ? getCenterName(rec.centerId) : '') || '';
-        const dotVal = (v, min) => escapeHtml(v && String(v).trim() ? String(v).trim() : '.'.repeat(min || 18));
+        const dotVal = (v, dots) => {
+          const s = (v !== undefined && v !== null) ? String(v).trim() : '';
+          return s ? `<span class="stf-val">${escapeHtml(s)}</span>` : `<span class="stf-dots">${'.'.repeat(dots || 22)}</span>`;
+        };
+        const dateVal = (v, yearPrefix) => {
+          const s = (v !== undefined && v !== null) ? String(v).trim() : '';
+          if (s) return `<span class="stf-val">${escapeHtml(s)}</span>`;
+          return `<span class="stf-date-blank">&nbsp;&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;${yearPrefix || ''}م</span>`;
+        };
+        const addrRaw = (rec.address || '').trim();
+        const addrHtml = addrRaw
+          ? `<div class="stf-addr-filled">${escapeHtml(addrRaw).replace(/\n/g, '<br/>')}</div>`
+          : `<div class="stf-addr-dots">................<br/>................<br/>................<br/>................</div>`;
+
         return `
         <div class="stf-card">
-          <div class="stf-banner">استمارة طالب</div>
-          <div class="stf-body">
-            <div class="stf-side-brand">
-              ${logoUrl ? `<img src="${logoUrl}" alt="logo" class="stf-logo" />` : `<div class="stf-logo-ph">۞</div>`}
-              <div class="stf-org-name">${escapeHtml(orgName)}</div>
-              <div class="stf-dept">إدارة التعليم<br/>والتوجيه</div>
-            </div>
-            <div class="stf-main">
-              <div class="stf-top-row">
-                <div class="stf-pill stf-pill-name"><strong>الاسم:</strong> <span>${dotVal(rec.fullName, 26)}</span></div>
-                <div class="stf-pill stf-pill-num"><strong>الرقم:</strong> <span>${dotVal(rec.studentNumber, 10)}</span></div>
+          <div class="stf-banner-row">
+            <div class="stf-banner">استمارة طالب</div>
+          </div>
+          <div class="stf-outer">
+            <div class="stf-ribbon-wrap">
+              <div class="stf-ribbon">
+                <div class="stf-ribbon-logo-box">
+                  ${logoUrl ? `<img src="${logoUrl}" alt="logo" class="stf-logo" />` : `<div class="stf-logo-ph">۞</div>`}
+                </div>
+                <div class="stf-dept">${deptHtml}</div>
               </div>
-              <div class="stf-grid-wrap">
+            </div>
+            <div class="stf-form-area">
+              <div class="stf-top-row">
+                <div class="stf-pill stf-pill-name"><span class="stf-lbl-strong">الاسم:</span> ${dotVal(rec.fullName, 0)}</div>
+                <div class="stf-pill stf-pill-num"><span class="stf-lbl-strong">الرقم:</span> ${dotVal(rec.studentNumber, 0)}</div>
+              </div>
+              <div class="stf-content-row">
                 <div class="stf-sections">
                   <div class="stf-sec-row">
-                    <div class="stf-sec-vlabel">بيانات الطالب</div>
-                    <div class="stf-sec-box">
-                      <div class="stf-col">
-                        <div>• <strong>النوع:</strong> <span class="stf-chk">${isMale ? '●' : '○'} ذكر</span> &nbsp; <span class="stf-chk">${isFemale ? '●' : '○'} أنثى</span></div>
-                        <div>• <strong>تاريخ الميلاد:</strong> ${dotVal(rec.birthDate, 12)} م</div>
-                        <div>• <strong>تاريخ التسجيل:</strong> ${dotVal(rec.regDate, 12)} م</div>
-                        <div>• <strong>المؤهل الدراسي:</strong> ${dotVal(rec.qualification, 14)}</div>
-                        <div>• <strong>المركـــــز:</strong> ${dotVal(centerLbl, 16)}</div>
+                    <div class="stf-vlabel-wrap">
+                      <svg class="stf-arrow-top" viewBox="0 0 18 14" width="14" height="11" aria-hidden="true"><path d="M16 1 C8 1, 8 6, 8 13" fill="none" stroke="#222" stroke-width="1.2"/></svg>
+                      <div class="stf-sec-vlabel">بيانات الطالب</div>
+                    </div>
+                    <div class="stf-sec-cols">
+                      <div class="stf-sec-box">
+                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>النوع:</strong> <span class="stf-gender-opt"><span class="stf-circ">${isMale ? '●' : '○'}</span> ذكر</span> <span class="stf-gender-opt"><span class="stf-circ">${isFemale ? '●' : '○'}</span> أنثى</span></div>
+                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>تاريخ الميلاد:</strong> ${dateVal(rec.birthDate, '')}</div>
+                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>تاريخ التسجيل:</strong> ${dateVal(rec.regDate, '20')}</div>
+                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>المؤهل الدراسي:</strong> ${dotVal(rec.qualification, 18)}</div>
+                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>المركـــــــز:</strong> ${dotVal(centerLbl, 21)}</div>
                       </div>
-                      <div class="stf-col">
-                        <div>• <strong>محل الميلاد:</strong> ${dotVal(rec.birthPlace, 14)}</div>
-                        <div>• <strong>الجنسية:</strong> ${dotVal(rec.nationality, 14)}</div>
-                        <div>• <strong>هاتف الطالب:</strong> ${dotVal(rec.studentPhone, 14)}</div>
-                        <div>• <strong>مقدار الحفظ بالسور:</strong> ${dotVal(rec.memAmount, 12)}</div>
-                        <div>• <strong>الحلقة:</strong> ${dotVal(rec.circleName, 16)}</div>
+                      <div class="stf-sec-box">
+                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>محل الميلاد:</strong> ${dotVal(rec.birthPlace, 20)}</div>
+                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>الجنسية:</strong> ${dotVal(rec.nationality, 24)}</div>
+                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>هاتف الطالب:</strong> ${dotVal(rec.studentPhone, 19)}</div>
+                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>مقدار الحفظ بالسور:</strong> ${dotVal(rec.memAmount, 13)}</div>
+                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>الحلقة:</strong> ${dotVal(rec.circleName, 25)}</div>
                       </div>
                     </div>
                   </div>
                   <div class="stf-sec-row">
-                    <div class="stf-sec-vlabel">بيانات ولي الأمر</div>
-                    <div class="stf-sec-box">
-                      <div class="stf-col">
-                        <div>• <strong>اسم ولي الأمر:</strong> ${dotVal(rec.guardianName, 14)}</div>
-                        <div>• <strong>عمل ولي الأمر:</strong> ${dotVal(rec.guardianJob, 14)}</div>
-                        <div>• <strong>هاتف ولي الأمر:</strong> ${dotVal(rec.guardianPhone, 14)}</div>
+                    <div class="stf-vlabel-wrap">
+                      <div class="stf-sec-vlabel stf-sec-vlabel-g">بيانات ولي الأمر</div>
+                    </div>
+                    <div class="stf-sec-cols">
+                      <div class="stf-sec-box">
+                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>اسم ولي الأمر:</strong> ${dotVal(rec.guardianName, 19)}</div>
+                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>عمل ولي الأمر:</strong> ${dotVal(rec.guardianJob, 19)}</div>
+                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>هاتف ولي الأمر:</strong> ${dotVal(rec.guardianPhone, 18)}</div>
                       </div>
-                      <div class="stf-col">
-                        <div>• <strong>نوع القرابة:</strong> ${dotVal(rec.guardianRelation, 14)}</div>
-                        <div>• <strong>مكان عمله:</strong> ${dotVal(rec.guardianWorkPlace, 14)}</div>
-                        <div>• <strong>رقم المنزل:</strong> ${dotVal(rec.homePhone, 14)}</div>
+                      <div class="stf-sec-box">
+                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>نوع القرابة:</strong> ${dotVal(rec.guardianRelation, 20)}</div>
+                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>مكان عمله:</strong> ${dotVal(rec.guardianWorkPlace, 21)}</div>
+                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>رقم المنزل:</strong> ${dotVal(rec.homePhone, 22)}</div>
                       </div>
                     </div>
                   </div>
                 </div>
-                <div class="stf-addr-box">
-                  <div class="stf-addr-title">عنوان السكن</div>
-                  <div class="stf-addr-lines">${escapeHtml(rec.address || '..............\n..............\n..............').replace(/\n/g, '<br/>')}</div>
+                <div class="stf-addr-col">
+                  <svg class="stf-arrow-left" viewBox="0 0 18 14" width="14" height="11" aria-hidden="true"><path d="M2 1 C10 1, 10 6, 10 13" fill="none" stroke="#222" stroke-width="1.2"/></svg>
+                  <div class="stf-addr-box">
+                    <div class="stf-addr-title">عنوان السكن</div>
+                    ${addrHtml}
+                  </div>
                 </div>
               </div>
             </div>
           </div>
+          <div class="stf-bottom-bar"></div>
         </div>`;
       }
 
@@ -7135,33 +7299,52 @@
         if (!Array.isArray(list) || !list.length) return showToast('لا توجد استمارات للطباعة', true);
         const styles = `
           <style>
-            .stf-page { page-break-after: always; padding: 4mm 0; }
+            @page { size: A4 portrait; margin: 6mm 6mm; }
+            body { margin: 0; padding: 0; background: #fff; font-family: "Traditional Arabic", "Amiri", "Tahoma", Arial, sans-serif; direction: rtl; color: #111; }
+            .stf-page { page-break-after: always; display: flex; flex-direction: column; justify-content: space-between; min-height: 282mm; box-sizing: border-box; gap: 3mm; }
             .stf-page:last-child { page-break-after: auto; }
-            .stf-card { border: 1.8px solid #222; border-radius: 6px; margin-bottom: 10px; overflow: hidden; background: #fff; page-break-inside: avoid; font-family: Tahoma, Arial, sans-serif; direction: rtl; color: #111; }
-            .stf-banner { background: linear-gradient(90deg, #00c9b7, #00b4a2); color: #fff; text-align: center; font-weight: 800; font-size: 16px; padding: 5px 10px; letter-spacing: 0.3px; }
-            .stf-body { display: flex; flex-direction: row; }
-            .stf-side-brand { width: 92px; min-width: 92px; border-left: 1.4px solid #333; background: #f3f7f6; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px 4px; text-align: center; gap: 6px; }
-            .stf-logo { width: 54px; height: 54px; object-fit: contain; border-radius: 8px; }
-            .stf-logo-ph { font-size: 32px; color: #0B3D2E; line-height: 1; }
-            .stf-org-name { font-size: 11px; font-weight: 800; color: #0B3D2E; }
-            .stf-dept { font-size: 11px; font-weight: 800; color: #111; line-height: 1.35; }
-            .stf-main { flex: 1; padding: 7px 9px; display: flex; flex-direction: column; gap: 6px; }
-            .stf-top-row { display: flex; gap: 8px; }
-            .stf-pill { border: 1.4px solid #333; border-radius: 8px; padding: 4px 10px; font-size: 12.5px; background: #fff; }
-            .stf-pill-name { flex: 2.2; }
+            .stf-card { position: relative; height: 91mm; box-sizing: border-box; background: #fff; page-break-inside: avoid; overflow: hidden; border-bottom: 1.5px solid #222; padding-bottom: 2mm; }
+            .stf-banner-row { position: relative; height: 9.5mm; margin-top: 2mm; width: 100%; }
+            .stf-banner { background: linear-gradient(180deg, #00e6d6 0%, #00c9bc 100%); color: #fff; text-align: center; font-weight: 800; font-size: 13.5pt; line-height: 9.5mm; height: 9.5mm; padding-left: 16%; letter-spacing: 0.2px; text-shadow: 0 1px 1px rgba(0,0,0,0.08); }
+            .stf-outer { position: relative; display: flex; flex-direction: row; align-items: stretch; height: 77mm; margin-top: 0; border-right: 1px solid #d4d4d4; }
+            .stf-ribbon-wrap { position: relative; width: 32mm; min-width: 32mm; margin-top: -11.5mm; z-index: 3; display: flex; flex-direction: column; align-items: center; padding: 0 1.5mm; box-sizing: border-box; }
+            .stf-ribbon { width: 100%; height: 86mm; background: linear-gradient(180deg, #f7f7f7 0%, #ededed 100%); border: 1px solid #dcdcdc; border-top: none; clip-path: polygon(0 0, 100% 0, 100% 88%, 50% 99%, 0 88%); display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 3mm 2mm 6mm; box-sizing: border-box; text-align: center; gap: 3mm; }
+            .stf-ribbon-logo-box { width: 100%; display: flex; align-items: center; justify-content: center; min-height: 39mm; }
+            .stf-logo { max-width: 26mm; max-height: 41mm; width: auto; height: auto; object-fit: contain; display: block; }
+            .stf-logo-ph { font-size: 28pt; color: #0B3D2E; line-height: 1; }
+            .stf-dept { font-size: 10.5pt; font-weight: 800; color: #111; line-height: 1.45; margin-top: 1mm; }
+            .stf-form-area { flex: 1; padding: 2mm 2.5mm 1mm 1.5mm; display: flex; flex-direction: column; justify-content: flex-start; border-left: 1.2px solid #333; border-bottom: 1.2px solid #333; border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; margin-bottom: 1mm; box-sizing: border-box; }
+            .stf-top-row { display: flex; flex-direction: row; gap: 2mm; align-items: stretch; margin-bottom: 2mm; padding-right: 0; }
+            .stf-pill { border: 1.2px solid #222; border-radius: 7px; padding: 1.5mm 3mm; font-size: 10pt; font-weight: 700; background: #fff; min-height: 8mm; display: flex; align-items: center; gap: 2mm; box-sizing: border-box; }
+            .stf-pill-name { flex: 2.6; }
             .stf-pill-num { flex: 1; }
-            .stf-grid-wrap { display: flex; gap: 8px; }
-            .stf-sections { flex: 1; display: flex; flex-direction: column; gap: 6px; }
-            .stf-sec-row { display: flex; gap: 5px; align-items: stretch; }
-            .stf-sec-vlabel { width: 22px; min-width: 22px; border: 1.3px solid #333; border-radius: 6px; writing-mode: vertical-rl; text-orientation: mixed; display: flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 800; background: #f8fbfa; padding: 3px 0; }
-            .stf-sec-box { flex: 1; border: 1.3px solid #333; border-radius: 6px; padding: 5px 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: 11.2px; line-height: 1.65; }
-            .stf-addr-box { width: 108px; min-width: 108px; border: 1.3px solid #333; border-radius: 6px; padding: 6px; display: flex; flex-direction: column; align-items: center; text-align: center; }
-            .stf-addr-title { font-weight: 800; font-size: 11.5px; border-bottom: 1px solid #999; width: 100%; padding-bottom: 3px; margin-bottom: 5px; }
-            .stf-addr-lines { font-size: 10.5px; line-height: 1.7; word-break: break-word; }
-            .stf-cut-line { border-top: 1px dashed #666; margin: 4px 0 8px; }
+            .stf-lbl-strong { font-weight: 800; white-space: nowrap; font-size: 10pt; }
+            .stf-content-row { display: flex; flex-direction: row; gap: 2mm; align-items: stretch; flex: 1; }
+            .stf-sections { flex: 1; display: flex; flex-direction: column; gap: 2.2mm; }
+            .stf-sec-row { display: flex; flex-direction: row; gap: 1.6mm; align-items: stretch; }
+            .stf-vlabel-wrap { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 7.2mm; min-width: 7.2mm; }
+            .stf-arrow-top { position: absolute; top: -3mm; right: -2.2mm; }
+            .stf-sec-vlabel { width: 7mm; min-width: 7mm; height: 100%; border: 1.2px solid #222; border-radius: 6px; writing-mode: vertical-rl; text-orientation: mixed; display: flex; align-items: center; justify-content: center; font-size: 8.8pt; font-weight: 800; background: #fff; color: #111; padding: 1mm 0; box-sizing: border-box; }
+            .stf-sec-vlabel-g { font-size: 8.2pt; }
+            .stf-sec-cols { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 1.6mm; }
+            .stf-sec-box { border: 1.2px solid #222; border-radius: 2px; padding: 1.4mm 2.2mm; display: flex; flex-direction: column; justify-content: space-around; font-size: 9pt; line-height: 1.35; box-sizing: border-box; }
+            .stf-line { white-space: nowrap; overflow: hidden; text-overflow: clip; display: flex; align-items: baseline; gap: 1mm; }
+            .stf-sq { font-size: 6pt; line-height: 1; color: #111; margin-left: 0.5mm; }
+            .stf-gender-opt { display: inline-flex; align-items: center; gap: 0.8mm; margin: 0 2mm; font-weight: 700; }
+            .stf-circ { font-size: 9pt; line-height: 1; }
+            .stf-dots { letter-spacing: 0.4px; color: #222; font-weight: 400; font-size: 8.5pt; }
+            .stf-date-blank { font-weight: 700; font-size: 8.8pt; letter-spacing: 0.5px; margin-right: 1mm; }
+            .stf-val { font-weight: 700; color: #0b3d2e; font-size: 9.2pt; padding: 0 1mm; }
+            .stf-addr-col { position: relative; width: 29mm; min-width: 29mm; display: flex; flex-direction: column; }
+            .stf-arrow-left { position: absolute; top: -3mm; left: -1.6mm; }
+            .stf-addr-box { border: 1.2px solid #222; border-radius: 2px; padding: 2mm 1.8mm; height: 34mm; margin-top: 2.5mm; display: flex; flex-direction: column; align-items: center; text-align: center; box-sizing: border-box; }
+            .stf-addr-title { font-weight: 800; font-size: 9.2pt; margin-bottom: 2mm; color: #111; }
+            .stf-addr-dots { font-size: 8.8pt; line-height: 1.65; letter-spacing: 0.3px; color: #222; }
+            .stf-addr-filled { font-size: 8.8pt; line-height: 1.45; font-weight: 700; color: #0b3d2e; word-break: break-word; }
+            .stf-bottom-bar { height: 0; }
+            .stf-cut-line { border-top: 1px dashed #888; margin: 0; }
             @media print {
-              .stf-banner { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-              .stf-side-brand, .stf-sec-vlabel { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+              .stf-banner, .stf-ribbon { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
             }
           </style>`;
         let pagesHtml = '';
@@ -7206,11 +7389,15 @@
               <div style="display:flex; flex-direction:column; gap:8px;">
                 ${isGlobalScopeUser() ? `
                   <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 12px; border:1.5px solid #00b4a2; border-radius:10px; background:#f2fbfa;">
-                    <div>
-                      <strong style="color:var(--emerald);">🌐 رابط المدير العام (جميع المراكز)</strong>
-                      <div style="font-size:0.76rem; color:var(--text-muted); word-break:break-all;">${escapeHtml(makeFormUrl(''))}</div>
+                    <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:200px;">
+                      ${getCenterFormLogoUrl('__gm__', 'المدير العام') ? `<img src="${getCenterFormLogoUrl('__gm__', 'المدير العام')}" alt="logo" style="width:40px; height:48px; object-fit:contain; border-radius:6px; background:#fff; border:1px solid #cce6e3; padding:2px;" />` : `<div style="width:40px; height:48px; display:flex; align-items:center; justify-content:center; background:#fff; border:1px solid #cce6e3; border-radius:6px; font-size:1.3rem;">🌐</div>`}
+                      <div>
+                        <strong style="color:var(--emerald);">🌐 رابط المدير العام (جميع المراكز)</strong>
+                        <div style="font-size:0.76rem; color:var(--text-muted); word-break:break-all;">${escapeHtml(makeFormUrl(''))}</div>
+                      </div>
                     </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <button type="button" class="btn btn-outline btn-sm btn-stf-edit-logo" data-key="__gm__" data-name="المدير العام (افتراضي)">تغيير الشعار 🖼️</button>
                       <button type="button" class="btn btn-gold btn-sm btn-stf-copy-link" data-url="${escapeHtml(makeFormUrl(''))}">نسخ 📋</button>
                       <a class="btn btn-primary btn-sm" href="${escapeHtml(makeFormUrl(''))}" target="_blank" rel="noopener">فتح 🌐</a>
                       <a class="btn btn-outline btn-sm" href="https://wa.me/?text=${encodeURIComponent('يرجى تعبئة استمارة الطالب عبر الرابط التالي:\n' + makeFormUrl(''))}" target="_blank" rel="noopener">واتساب 💬</a>
@@ -7219,13 +7406,18 @@
                 ` : ''}
                 ${scopedCenters.map((c) => {
                   const u = makeFormUrl(c.id);
+                  const cLogo = getCenterFormLogoUrl(c.id, c.name);
                   return `
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:9px 12px; border:1px solid var(--border); border-radius:10px; background:#fff;">
-                      <div>
-                        <strong style="color:var(--emerald);">🏫 رابط مركز: ${escapeHtml(c.name)}</strong>
-                        <div style="font-size:0.75rem; color:var(--text-muted); word-break:break-all;">${escapeHtml(u)}</div>
+                      <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:200px;">
+                        ${cLogo ? `<img src="${cLogo}" alt="logo" style="width:40px; height:48px; object-fit:contain; border-radius:6px; background:#fff; border:1px solid #d9e4e2; padding:2px;" />` : `<div style="width:40px; height:48px; display:flex; align-items:center; justify-content:center; background:#f3f7f6; border:1px solid #d9e4e2; border-radius:6px; font-size:1.2rem;">🏫</div>`}
+                        <div>
+                          <strong style="color:var(--emerald);">🏫 رابط مركز: ${escapeHtml(c.name)}${isAlSalamCenterName(c.name) && !(db.settings.centerFormLogos && db.settings.centerFormLogos[c.id]) ? ' <span class="badge" style="background:#e0f7f4; color:#00695c; font-size:0.68rem;">شعار جمعية معاذ</span>' : ''}</strong>
+                          <div style="font-size:0.75rem; color:var(--text-muted); word-break:break-all;">${escapeHtml(u)}</div>
+                        </div>
                       </div>
                       <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-outline btn-sm btn-stf-edit-logo" data-key="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}">تغيير الشعار 🖼️</button>
                         <button type="button" class="btn btn-gold btn-sm btn-stf-copy-link" data-url="${escapeHtml(u)}">نسخ 📋</button>
                         <a class="btn btn-primary btn-sm" href="${escapeHtml(u)}" target="_blank" rel="noopener">فتح 🌐</a>
                         <a class="btn btn-outline btn-sm" href="https://wa.me/?text=${encodeURIComponent('يرجى تعبئة استمارة الطالب لمركز ' + c.name + ' عبر الرابط التالي:\n' + u)}" target="_blank" rel="noopener">واتساب 💬</a>
@@ -7286,6 +7478,11 @@
 
         el.querySelectorAll('.btn-stf-copy-link').forEach((btn) => {
           btn.addEventListener('click', () => rafiqCopyText(btn.getAttribute('data-url'), 'تم نسخ رابط الاستمارة ✓'));
+        });
+        el.querySelectorAll('.btn-stf-edit-logo').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            openCenterFormLogoModal(btn.getAttribute('data-key'), btn.getAttribute('data-name'), () => renderStudentFormsTab(el));
+          });
         });
 
         // GM permissions modal
@@ -7513,9 +7710,12 @@
         wrap.style.cssText = 'min-height:100vh; background:#f2f7f5; padding:16px 12px 40px; direction:rtl; font-family:Cairo,Tajawal,Tahoma,sans-serif;';
         wrap.innerHTML = `
           <div style="max-width:760px; margin:0 auto;">
-            <div style="background:linear-gradient(135deg,#00c9b7,#0B3D2E); color:#fff; border-radius:14px 14px 0 0; padding:16px 20px; text-align:center; border-bottom:4px solid #D4AF37;">
-              <h1 style="margin:0 0 4px; font-size:1.35rem;">استمارة طالب</h1>
-              <div style="font-size:0.9rem; opacity:0.95;">${escapeHtml(appName)} — إدارة التعليم والتوجيه${preCenter ? ' — ' + escapeHtml(preCenter.name) : ''}</div>
+            <div style="background:linear-gradient(180deg,#00e6d6 0%,#00c9bc 100%); color:#fff; border-radius:14px 14px 0 0; padding:12px 18px; display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:3px solid #0B3D2E;">
+              <div style="flex:1; text-align:center;">
+                <h1 style="margin:0 0 4px; font-size:1.45rem; font-weight:800;">استمارة طالب</h1>
+                <div style="font-size:0.9rem; opacity:0.98; font-weight:700;">${escapeHtml(getCenterFormDeptText(preCenter ? preCenter.id : '__gm__').replace(/\n/g, ' '))}${preCenter ? ' — ' + escapeHtml(preCenter.name) : ' — ' + escapeHtml(appName)}</div>
+              </div>
+              ${getCenterFormLogoUrl(preCenter ? preCenter.id : '__gm__', preCenter ? preCenter.name : '') ? `<div style="background:#f7f7f7; border-radius:10px; padding:5px 8px; border:1px solid #d5e3df; display:flex; align-items:center; justify-content:center; flex-shrink:0;"><img src="${getCenterFormLogoUrl(preCenter ? preCenter.id : '__gm__', preCenter ? preCenter.name : '')}" alt="logo" style="max-height:66px; max-width:90px; object-fit:contain;" /></div>` : ''}
             </div>
             <form id="pub-stf-form" style="background:#fff; border:1px solid #d5e3df; border-top:none; border-radius:0 0 14px 14px; padding:18px 16px; box-shadow:0 8px 24px rgba(0,0,0,0.06);">
               <div class="rafiq-compact-grid-2" style="margin-bottom:12px;">
