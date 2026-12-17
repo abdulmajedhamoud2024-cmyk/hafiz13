@@ -1394,7 +1394,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.29';
+      const APP_VERSION = '5.30';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -8067,10 +8067,48 @@
       }
 
       async function extractCategoryResultSheetFromImage(file) {
+        const fname = String((file && file.name) || '').toLowerCase();
+        const ftype = String((file && file.type) || '').toLowerCase();
+        const isCsvOrTxt = ftype.includes('csv') || ftype.includes('text/plain') || fname.endsWith('.csv') || fname.endsWith('.txt');
+        const isPdf = ftype === 'application/pdf' || fname.endsWith('.pdf');
+
+        // 1. Auto-handle CSV / TXT locally without needing internet or Gemini
+        if (isCsvOrTxt) {
+          const text = await file.text();
+          const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+          if (!lines.length) return { ok: false, error: 'الملف فارغ.', thumb: '' };
+          const delim = lines[0].includes('\t') ? '\t' : (lines[0].includes(';') && !lines[0].includes(',') ? ';' : ',');
+          const splitLine = (l) => l.split(delim).map((c) => c.trim().replace(/^"|"$/g, ''));
+          const cols = splitLine(lines[0]);
+          const rows = lines.slice(1).map((l) => {
+            const cells = splitLine(l);
+            return cols.map((_, i) => cells[i] !== undefined ? cells[i] : '');
+          });
+          return {
+            ok: true,
+            thumb: '',
+            sheet: {
+              id: 'crs_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+              sourceType: 'file',
+              title: String(file.name || 'كشف نتائج اختبارات الفئات').replace(/\.(csv|txt)$/i, ''),
+              headerText: `${(db.settings && db.settings.appName) || 'رفيق الحافظ'}\nإدارة التعليم والتوجيه`,
+              centerName: '',
+              centerId: '',
+              examDate: new Date().toISOString().split('T')[0],
+              category: '',
+              columns: cols,
+              rows,
+              notes: '',
+              sourceThumb: '',
+              createdAt: Date.now()
+            }
+          };
+        }
+
         const readAsDataUrl = (f) => new Promise((resolve, reject) => {
           const r = new FileReader();
           r.onload = () => resolve(r.result);
-          r.onerror = () => reject(new Error('تعذر قراءة الصورة'));
+          r.onerror = () => reject(new Error('تعذر قراءة الملف'));
           r.readAsDataURL(f);
         });
         const resizeForOcr = (dataUrl) => new Promise((resolve) => {
@@ -8090,7 +8128,6 @@
             ctx.fillRect(0, 0, w, h);
             ctx.drawImage(img, 0, 0, w, h);
             const fullJpg = cvs.toDataURL('image/jpeg', 0.86);
-            // Also compact thumbnail
             const tRatio = Math.min(1, 320 / Math.max(w, h));
             const tCvs = document.createElement('canvas');
             tCvs.width = Math.max(1, Math.round(w * tRatio));
@@ -8103,17 +8140,26 @@
         });
 
         const rawUrl = await readAsDataUrl(file);
-        const { fullJpg, thumb } = await resizeForOcr(rawUrl);
-        const b64 = fullJpg.split(',')[1] || '';
-        const mimeType = (fullJpg.match(/^data:([^;]+);/) || [])[1] || 'image/jpeg';
+        let b64 = '';
+        let mimeType = 'image/jpeg';
+        let thumb = '';
+        if (isPdf) {
+          b64 = String(rawUrl).split(',')[1] || '';
+          mimeType = 'application/pdf';
+        } else {
+          const resized = await resizeForOcr(rawUrl);
+          b64 = resized.fullJpg.split(',')[1] || '';
+          mimeType = (resized.fullJpg.match(/^data:([^;]+);/) || [])[1] || 'image/jpeg';
+          thumb = resized.thumb;
+        }
 
-        const prompt = `أنت خبير تحويل الصور إلى جداول إلكترونية عربية دقيقة.
-انظر إلى صورة كشف نتائج الاختبار المرفقة، واستخرج بدقة كاملة كل ما فيها من ترويسة وعنوان وبيانات وأعمدة وصفوف دون اختصار أو اختلاق.
+        const prompt = `أنت خبير تحويل الصور وملفات PDF إلى جداول إلكترونية عربية دقيقة.
+انظر إلى كشف نتائج الاختبار المرفق، واستخرج بدقة كاملة كل ما فيه من ترويسة وعنوان وبيانات وأعمدة وصفوف دون اختصار أو اختلاق.
 أعد النتيجة بصيغة JSON صالحة فقط بدون أي نص خارج JSON، بهذا الشكل الدقيق:
 {
-  "title": "عنوان الكشف كما في الصورة",
-  "headerText": "الترويسة الكاملة أعلى الصورة كل سطر مفصول بـ \\n (اسم الجهة، الجمعية، الإدارة، المركز، العام الهجري/الميلادي...)",
-  "centerName": "اسم المركز إن وجد في الصورة",
+  "title": "عنوان الكشف كما في الملف",
+  "headerText": "الترويسة الكاملة أعلى الكشف كل سطر مفصول بـ \\n (اسم الجهة، الجمعية، الإدارة، المركز، العام الهجري/الميلادي...)",
+  "centerName": "اسم المركز إن وجد",
   "examDate": "التاريخ إن وجد",
   "category": "الفئة إن وجدت",
   "columns": ["م", "العمود 2", "العمود 3", "..."],
@@ -8165,7 +8211,7 @@
           thumb,
           sheet: {
             id: 'crs_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-            sourceType: 'photo',
+            sourceType: isPdf ? 'pdf' : 'photo',
             title: String(parsed.title || 'كشف نتائج اختبارات الفئات').trim(),
             headerText: String(parsed.headerText || '').trim(),
             centerName: String(parsed.centerName || '').trim(),
@@ -8515,8 +8561,8 @@
               <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
                 <button type="button" id="crs-btn-manual" class="btn btn-primary btn-sm">✍️ إدخال نتائج يدوياً (نصوص وأرقام)</button>
                 <label class="btn btn-gold btn-sm" style="cursor:pointer; margin:0; display:inline-flex; align-items:center; gap:5px;">
-                  📷 تصوير / رفع صورة النتيجة وتحويلها لملف إلكتروني
-                  <input type="file" id="crs-inp-scan" accept="image/*" capture="environment" style="display:none;" />
+                  📷📎 تصوير / اختيار صورة من المعرض أو ملف (PDF / CSV)
+                  <input type="file" id="crs-inp-scan" accept="image/*,application/pdf,.pdf,.csv,.txt" style="display:none;" />
                 </label>
               </div>
               <div id="crs-scan-status" style="font-size:0.84rem; font-weight:700; margin-bottom:8px;"></div>
@@ -8529,7 +8575,7 @@
                         <td><strong>${escapeHtml(sh.title || '-')}</strong>${sh.headerText ? `<br><small style="color:var(--text-muted);">${escapeHtml(String(sh.headerText).split('\n')[0])}</small>` : ''}</td>
                         <td><small>${escapeHtml(sh.centerName || (sh.centerId ? getCenterName(sh.centerId) : 'عام'))}</small></td>
                         <td><small>${escapeHtml(sh.examDate || '-')}</small></td>
-                        <td><span class="badge ${sh.sourceType === 'photo' ? 'badge-gold' : 'badge-emerald'}">${sh.sourceType === 'photo' ? 'صورة 📷' : 'يدوي ✍️'}</span></td>
+                        <td><span class="badge ${sh.sourceType === 'photo' ? 'badge-gold' : 'badge-emerald'}">${sh.sourceType === 'photo' ? 'صورة 📷' : (sh.sourceType === 'pdf' ? 'PDF 📄' : (sh.sourceType === 'file' ? 'ملف 📎' : 'يدوي ✍️'))}</span></td>
                         <td>${Array.isArray(sh.rows) ? sh.rows.length : 0}</td>
                         <td style="white-space:nowrap;">
                           <div style="display:flex; gap:4px; flex-wrap:wrap;">
