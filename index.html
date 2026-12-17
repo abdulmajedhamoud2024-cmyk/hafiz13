@@ -1394,7 +1394,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.33';
+      const APP_VERSION = '5.34';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -7858,66 +7858,103 @@
         return true;
       }
 
+      function tagExamsArchiveBranches(paneExams) {
+        if (!paneExams) return;
+        const catHost = paneExams.querySelector('#cat-exams-tools-host');
+        if (catHost) {
+          const detailsList = catHost.querySelectorAll(':scope > details.card');
+          if (detailsList[0]) detailsList[0].setAttribute('data-uex-branch', 'cat_links');
+          if (detailsList[1]) detailsList[1].setAttribute('data-uex-branch', 'cat_results');
+        }
+        Array.from(paneExams.children).forEach((ch) => {
+          if (ch.id === 'cat-exams-tools-host') return;
+          if (ch.querySelector('#exa-cat-criteria-rows')) ch.setAttribute('data-uex-branch', 'criteria');
+          else if (ch.querySelector('#exa-upload-form')) ch.setAttribute('data-uex-branch', 'upload_grades');
+          else ch.setAttribute('data-uex-branch', 'archive');
+        });
+      }
+
       function renderExamsAndResults(el, forcedSubTab) {
         const EXA_SUB_KEY = 'rafiq_exams_results_subtab';
+        const VALID_BRANCHES = ['cat_links', 'cat_results', 'upload_grades', 'criteria', 'archive', 'periodic', 'student_forms', 'all'];
         let activeSub = forcedSubTab || window._unifiedExamsSubTab || '';
         if (!activeSub) {
-          try { activeSub = sessionStorage.getItem(EXA_SUB_KEY) || 'exams_archive'; } catch (e) { activeSub = 'exams_archive'; }
+          try { activeSub = sessionStorage.getItem(EXA_SUB_KEY) || 'cat_links'; } catch (e) { activeSub = 'cat_links'; }
         }
-        if (!['exams_archive', 'periodic', 'student_forms', 'all'].includes(activeSub)) activeSub = 'exams_archive';
+        if (activeSub === 'exams_archive') activeSub = 'archive';
+        if (!VALID_BRANCHES.includes(activeSub)) activeSub = 'cat_links';
         window._unifiedExamsSubTab = activeSub;
         try { sessionStorage.setItem(EXA_SUB_KEY, activeSub); } catch (e) {}
 
         const periodicCount = getScopedList(db.grades || []).length;
         const examsCount = getScopedList(db.examResults || []).length;
+        const nomsCount = (db.categoryExamNominations || []).length;
+        const sheetsCount = (db.categoryExamResultSheets || []).length;
+        const formsCount = (db.studentCardForms || []).length;
         const scopedExamsList = getScopedList(db.examResults || []);
         const avgExPct = scopedExamsList.length ? (scopedExamsList.reduce((s, x) => s + Number(x.pct || 0), 0) / scopedExamsList.length).toFixed(1) : '0.0';
 
-        const formsCount = (db.studentCardForms || []).length;
+        const branches = [
+          { id: 'cat_links', title: '1. روابط وتسجيل الفئات', sub: `روابط + إدخال يدوي (${nomsCount})` },
+          { id: 'cat_results', title: '2. نتائج اختبار الفئات', sub: `يدوي أو صورة/ملف (${sheetsCount})` },
+          { id: 'upload_grades', title: '3. رفع وحفظ الدرجات', sub: 'إدخال درجة اختبار' },
+          { id: 'criteria', title: '4. تخصيص بنود الاختبار', sub: 'البنود والدرجة النهائية' },
+          { id: 'archive', title: '5. الأرشيف وكشف الطالب', sub: `سجل الاختبارات (${examsCount})` },
+          { id: 'periodic', title: '6. الدرجات الدورية', sub: `التقييم من 200 (${periodicCount})` },
+          { id: 'student_forms', title: '7. استمارات الطلاب', sub: `روابط وتجميع 3/صفحة (${formsCount})` }
+        ];
+
         el.innerHTML = `
-          <div class="card no-print no-collapse" style="border-right:4px solid var(--emerald); background:linear-gradient(135deg,#ffffff,#f4faf6); margin-bottom:14px; padding:14px 16px;">
+          <style>
+            #uex-pane-exams[data-branch]:not([data-branch="all"]) [data-uex-branch] { display: none !important; }
+            #uex-pane-exams[data-branch="cat_links"] [data-uex-branch="cat_links"],
+            #uex-pane-exams[data-branch="cat_results"] [data-uex-branch="cat_results"],
+            #uex-pane-exams[data-branch="upload_grades"] [data-uex-branch="upload_grades"],
+            #uex-pane-exams[data-branch="criteria"] [data-uex-branch="criteria"],
+            #uex-pane-exams[data-branch="archive"] [data-uex-branch="archive"] { display: block !important; }
+            .uex-branch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 7px; }
+            .uex-tab-btn { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:9px 7px; text-align:center; border-radius:10px; line-height:1.25; }
+          </style>
+          <div class="card no-print no-collapse" style="border-right:4px solid var(--emerald); background:linear-gradient(135deg,#ffffff,#f4faf6); margin-bottom:14px; padding:12px 14px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
               <div>
-                <div style="font-size:1.12rem; font-weight:800; color:var(--emerald);">🎓 الاختبارات والنتائج</div>
-                <small style="color:var(--text-muted);">اختر القسم الفرعي المطلوب أدناه للتركيز دون تشتت.</small>
+                <div style="font-size:1.1rem; font-weight:800; color:var(--emerald);">🎓 الاختبارات والنتائج — فروع مستقلة</div>
+                <small style="color:var(--text-muted);">كل فرع مخصص لمهمة واحدة فقط لسهولة وسرعة الوصول دون تشتت.</small>
               </div>
-              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                 <span class="badge badge-emerald">المعدل: ${avgExPct}%</span>
-                <button type="button" class="btn btn-sm ${activeSub === 'all' ? 'btn-primary' : 'btn-outline'} uex-tab-btn" data-usub="all" style="font-size:0.74rem; padding:4px 9px;">عرض الكل</button>
+                <button type="button" class="btn btn-sm ${activeSub === 'all' ? 'btn-primary' : 'btn-outline'} uex-tab-btn" data-usub="all" style="flex-direction:row; padding:4px 10px; font-size:0.74rem;">عرض الكل</button>
               </div>
             </div>
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px;">
-              <button type="button" class="btn uex-tab-btn ${activeSub === 'exams_archive' ? 'btn-primary' : 'btn-outline'}" data-usub="exams_archive" style="display:flex; flex-direction:column; align-items:center; gap:2px; padding:10px 8px; text-align:center; border-radius:11px;">
-                <span style="font-weight:800; font-size:0.86rem;">1. أرشيف الاختبارات</span>
-                <small style="opacity:0.85; font-size:0.73rem;">رفع ونسخ وكشوفات (${examsCount})</small>
-              </button>
-              <button type="button" class="btn uex-tab-btn ${activeSub === 'periodic' ? 'btn-primary' : 'btn-outline'}" data-usub="periodic" style="display:flex; flex-direction:column; align-items:center; gap:2px; padding:10px 8px; text-align:center; border-radius:11px;">
-                <span style="font-weight:800; font-size:0.86rem;">2. الدرجات الدورية</span>
-                <small style="opacity:0.85; font-size:0.73rem;">التقييم من 200 (${periodicCount})</small>
-              </button>
-              <button type="button" class="btn uex-tab-btn ${activeSub === 'student_forms' ? 'btn-primary' : 'btn-outline'}" data-usub="student_forms" style="display:flex; flex-direction:column; align-items:center; gap:2px; padding:10px 8px; text-align:center; border-radius:11px;">
-                <span style="font-weight:800; font-size:0.86rem;">3. استمارات الطلاب</span>
-                <small style="opacity:0.85; font-size:0.73rem;">روابط وتجميع وطباعة (${formsCount})</small>
-              </button>
+            <div class="uex-branch-grid">
+              ${branches.map((b) => `
+                <button type="button" class="btn uex-tab-btn ${activeSub === b.id ? 'btn-primary' : 'btn-outline'}" data-usub="${b.id}">
+                  <span style="font-weight:800; font-size:0.83rem;">${b.title}</span>
+                  <small style="opacity:0.85; font-size:0.71rem;">${b.sub}</small>
+                </button>
+              `).join('')}
             </div>
           </div>
-          <div id="uex-pane-exams" class="${(activeSub === 'periodic' || activeSub === 'student_forms') ? 'hidden' : ''}"></div>
-          <div id="uex-pane-periodic" class="unified-periodic-only ${(activeSub === 'exams_archive' || activeSub === 'student_forms') ? 'hidden' : ''}"></div>
-          <div id="uex-pane-forms" class="${(activeSub === 'student_forms' || activeSub === 'all') ? '' : 'hidden'}"></div>
+          <div id="uex-pane-exams" class="hidden" data-branch="${activeSub}"></div>
+          <div id="uex-pane-periodic" class="unified-periodic-only hidden"></div>
+          <div id="uex-pane-forms" class="hidden"></div>
         `;
 
         const paneExams = document.getElementById('uex-pane-exams');
         const panePeriodic = document.getElementById('uex-pane-periodic');
         const paneForms = document.getElementById('uex-pane-forms');
+        const EXAM_SUB_SET = new Set(['cat_links', 'cat_results', 'upload_grades', 'criteria', 'archive', 'all']);
 
         const mountActivePanes = (sub) => {
-          if (sub === 'exams_archive' || sub === 'all') {
+          if (EXAM_SUB_SET.has(sub)) {
             if (paneExams) {
+              paneExams.setAttribute('data-branch', sub);
               paneExams.classList.remove('hidden');
               if (!paneExams.getAttribute('data-mounted')) {
                 renderExamsArchive(paneExams);
                 paneExams.setAttribute('data-mounted', '1');
               }
+              tagExamsArchiveBranches(paneExams);
             }
           } else if (paneExams) {
             paneExams.classList.add('hidden');
@@ -7928,7 +7965,6 @@
               panePeriodic.classList.remove('hidden');
               if (!panePeriodic.getAttribute('data-mounted')) {
                 renderGrades(panePeriodic);
-                // Hide the duplicate legacy exam-upload card wrapper cleanly inside periodic tab
                 const dupCard = panePeriodic.querySelector('#exam-results-table')?.closest('.card');
                 if (dupCard) dupCard.style.display = 'none';
                 panePeriodic.setAttribute('data-mounted', '1');
@@ -7968,7 +8004,6 @@
         });
       }
 
-      
       const CATEGORY_EXAM_LEVELS = [
         '5 أجزاء',
         '10 أجزاء',
@@ -8701,6 +8736,128 @@
         });
       }
 
+      function buildSequentialCategoryFormHtml(prefix, centers, preCenter, showCancel) {
+        const pre = prefix || 'ce';
+        return `
+          <div style="background:#f2fbfa; border:1.5px solid #00a896; border-radius:10px; padding:10px 12px; margin-bottom:12px;">
+            <div style="font-weight:800; color:#0B3D2E; font-size:0.9rem; margin-bottom:6px;">بيانات الحلقة والمعلم (تُكتب مرة واحدة فقط لجميع الفئات)</div>
+            <div class="rafiq-compact-grid-2">
+              ${preCenter
+                ? `<input type="hidden" id="${pre}-cid" value="${escapeHtml(preCenter.id)}" /><div class="form-group rafiq-span-2"><label class="form-label">المركز</label><input type="text" class="form-control" value="${escapeHtml(preCenter.name)}" readonly style="background:#e9f4f2; font-weight:700;" /></div>`
+                : `<div class="form-group rafiq-span-2"><label class="form-label">المركز *</label><select id="${pre}-cid" class="form-control" required><option value="">-- اختر المركز --</option>${centers.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}</select></div>`}
+              <div class="form-group"><label class="form-label">اسم معلم الحلقة *</label><input type="text" id="${pre}-teacher" class="form-control" required placeholder="مثال: أ. محمد أحمد" /></div>
+              <div class="form-group"><label class="form-label">اسم الحلقة *</label><input type="text" id="${pre}-circle" class="form-control" required placeholder="مثال: حلقة الإتقان" /></div>
+            </div>
+          </div>
+          <div style="font-size:0.84rem; color:#4b6b67; margin-bottom:8px; font-weight:700;">أدخل طلاب الفئة الأولى إن وجدت ثم التي بعدها حتى المصحف (اترك الفئات غير الموجودة فارغة):</div>
+          <div id="${pre}-cats-wrap" style="display:flex; flex-direction:column; gap:10px;">
+            ${CATEGORY_EXAM_LEVELS.map((lv, idx) => `
+              <div class="${pre}-cat-block" data-cat="${escapeHtml(lv)}" style="border:1px solid #d5e3df; border-right:4px solid var(--gold); border-radius:9px; padding:9px 10px; background:#fff;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                  <strong style="color:#0B3D2E; font-size:0.9rem;">${idx + 1}. فئة: ${escapeHtml(lv)}</strong>
+                  <button type="button" class="btn btn-outline btn-sm ${pre}-add-stu-row" data-cat-idx="${idx}" style="font-size:0.75rem; padding:3px 8px;">+ إضافة طالب آخر</button>
+                </div>
+                <div class="${pre}-cat-rows" data-cat-idx="${idx}" style="display:flex; flex-direction:column; gap:6px;">
+                  <div class="${pre}-stu-row" style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                    <input type="text" class="form-control ${pre}-stu-name" placeholder="اسم الطالب رباعياً (إن وجد)" style="flex:2; min-width:170px;" />
+                    <input type="text" class="form-control ${pre}-stu-note" placeholder="ملاحظة (اختياري)" style="flex:1; min-width:110px;" />
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+          <div id="${pre}-msg" style="margin:10px 0 4px; font-weight:700; text-align:center;"></div>
+          <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:10px;">
+            ${showCancel ? `<button type="button" class="btn btn-outline btn-sm" onclick="closeModal()">إلغاء</button>` : ''}
+            <button type="button" id="${pre}-submit-all" class="btn btn-primary" style="padding:10px 18px; font-weight:800;">إرسال وحفظ جميع الطلاب دفعة واحدة ✓</button>
+          </div>
+        `;
+      }
+
+      function wireSequentialCategoryForm(rootEl, prefix, onSaved) {
+        if (!rootEl) return;
+        const pre = prefix || 'ce';
+        rootEl.querySelectorAll(`.${pre}-add-stu-row`).forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = btn.getAttribute('data-cat-idx');
+            const rowsWrap = rootEl.querySelector(`.${pre}-cat-rows[data-cat-idx="${idx}"]`);
+            if (!rowsWrap) return;
+            const row = document.createElement('div');
+            row.className = `${pre}-stu-row`;
+            row.style.cssText = 'display:flex; gap:6px; align-items:center; flex-wrap:wrap;';
+            row.innerHTML = `
+              <input type="text" class="form-control ${pre}-stu-name" placeholder="اسم الطالب رباعياً" style="flex:2; min-width:170px;" />
+              <input type="text" class="form-control ${pre}-stu-note" placeholder="ملاحظة (اختياري)" style="flex:1; min-width:110px;" />
+              <button type="button" class="btn btn-danger btn-sm" style="padding:4px 8px;" title="حذف السطر">×</button>
+            `;
+            row.querySelector('button')?.addEventListener('click', () => row.remove());
+            rowsWrap.appendChild(row);
+            row.querySelector(`.${pre}-stu-name`)?.focus();
+          });
+        });
+
+        rootEl.querySelector(`#${pre}-submit-all`)?.addEventListener('click', async () => {
+          const cid = (rootEl.querySelector(`#${pre}-cid`)?.value || '').trim();
+          const teacher = (rootEl.querySelector(`#${pre}-teacher`)?.value || '').trim();
+          const circle = (rootEl.querySelector(`#${pre}-circle`)?.value || '').trim();
+          const msg = rootEl.querySelector(`#${pre}-msg`);
+          if (!teacher || !circle) {
+            if (msg) { msg.style.color = '#b91c1c'; msg.textContent = 'يرجى كتابة اسم معلم الحلقة واسم الحلقة مرة واحدة في الأعلى (*)'; }
+            return;
+          }
+          const records = [];
+          const now = Date.now();
+          rootEl.querySelectorAll(`.${pre}-cat-block`).forEach((blk) => {
+            const cat = blk.getAttribute('data-cat') || '';
+            blk.querySelectorAll(`.${pre}-stu-row`).forEach((rw, ri) => {
+              const sName = (rw.querySelector(`.${pre}-stu-name`)?.value || '').trim();
+              const sNote = (rw.querySelector(`.${pre}-stu-note`)?.value || '').trim();
+              if (!sName) return;
+              records.push({
+                id: 'cen_' + now + '_' + records.length + '_' + Math.floor(Math.random() * 1000),
+                centerId: cid,
+                centerName: cid ? getCenterName(cid) : '',
+                teacherName: teacher,
+                circleName: circle,
+                studentName: sName,
+                category: cat,
+                notes: sNote,
+                createdAt: now + records.length
+              });
+            });
+          });
+          if (!records.length) {
+            if (msg) { msg.style.color = '#b91c1c'; msg.textContent = 'يرجى إدخال اسم طالب واحد على الأقل في أي فئة قبل الإرسال.'; }
+            return;
+          }
+          if (!Array.isArray(db.categoryExamNominations)) db.categoryExamNominations = [];
+          records.forEach((r) => db.categoryExamNominations.push(r));
+          saveDB();
+          try { if (getFirebaseUrl() && navigator.onLine) await pushToFirebase(true); } catch (e) {}
+          if (msg) { msg.style.color = '#0B3D2E'; msg.textContent = `تم إرسال وحفظ (${records.length}) طلاب بنجاح لحلقة «${circle}» ✓`; }
+          rootEl.querySelectorAll(`.${pre}-stu-name, .${pre}-stu-note`).forEach((inp) => { inp.value = ''; });
+          if (typeof onSaved === 'function') onSaved(records);
+        });
+      }
+
+      function openManualCategoryExamBatchModal(onSaved) {
+        const isGlobal = isGlobalScopeUser();
+        const scopedCenters = isGlobal ? (db.centers || []) : getScopedCenters();
+        const preCenter = !isGlobal && scopedCenters.length === 1 ? scopedCenters[0] : null;
+        openModal(`
+          <h3 style="margin:0 0 8px; color:var(--emerald);">✍️ إدخال طلاب اختبارات الفئات يدوياً</h3>
+          <div id="mce-modal-body" style="max-height:70vh; overflow:auto; padding-left:4px;">
+            ${buildSequentialCategoryFormHtml('mce', scopedCenters, preCenter, true)}
+          </div>
+        `);
+        const host = document.getElementById('mce-modal-body');
+        wireSequentialCategoryForm(host, 'mce', (records) => {
+          closeModal();
+          showToast(`تم تسجيل (${records.length}) طلاب في الفئات بنجاح ✓`);
+          if (typeof onSaved === 'function') onSaved(records);
+        });
+      }
+
       async function checkPublicCategoryExamFormView() {
         const params = new URLSearchParams(location.search);
         if (params.get('form') !== 'cat_exam') return false;
@@ -8718,7 +8875,7 @@
         wrap.id = 'public-cat-exam-view';
         wrap.style.cssText = 'min-height:100vh; background:#f2f7f5; padding:16px 12px 40px; direction:rtl; font-family:Cairo,Tajawal,Tahoma,sans-serif;';
         wrap.innerHTML = `
-          <div style="max-width:680px; margin:0 auto;">
+          <div style="max-width:740px; margin:0 auto;">
             <div style="background:linear-gradient(135deg,#0B3D2E,#00a896); color:#fff; border-radius:14px 14px 0 0; padding:14px 18px; display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:4px solid #D4AF37;">
               <div style="flex:1; text-align:center;">
                 <h1 style="margin:0 0 4px; font-size:1.25rem; font-weight:800;">تسجيل طلاب اختبارات الفئات</h1>
@@ -8726,83 +8883,18 @@
               </div>
               ${logoUrl ? `<div style="background:#fff; border-radius:10px; padding:4px 7px; flex-shrink:0;"><img src="${logoUrl}" alt="logo" style="max-height:56px; max-width:74px; object-fit:contain;" /></div>` : ''}
             </div>
-            <form id="pub-ce-form" style="background:#fff; border:1px solid #d5e3df; border-top:none; border-radius:0 0 14px 14px; padding:18px 16px; box-shadow:0 8px 24px rgba(0,0,0,0.06);">
-              <div class="rafiq-compact-grid-2" style="margin-bottom:10px;">
-                ${preCenter
-                  ? `<input type="hidden" id="pce-cid" value="${escapeHtml(preCenter.id)}" /><div class="form-group rafiq-span-2"><label class="form-label">المركز</label><input type="text" class="form-control" value="${escapeHtml(preCenter.name)}" readonly style="background:#f3f7f6; font-weight:700;" /></div>`
-                  : `<div class="form-group rafiq-span-2"><label class="form-label">المركز *</label><select id="pce-cid" class="form-control" required><option value="">-- اختر المركز --</option>${centers.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}</select></div>`}
-                <div class="form-group"><label class="form-label">اسم معلم الحلقة *</label><input type="text" id="pce-teacher" class="form-control" required placeholder="مثال: أ. محمد أحمد" /></div>
-                <div class="form-group"><label class="form-label">اسم الحلقة *</label><input type="text" id="pce-circle" class="form-control" required placeholder="مثال: حلقة الإتقان" /></div>
-                <div class="form-group rafiq-span-2"><label class="form-label">اسم الطالب رباعياً *</label><input type="text" id="pce-student" class="form-control" required placeholder="الاسم الرباعي كاملاً" /></div>
-                <div class="form-group rafiq-span-2">
-                  <label class="form-label">الفئة *</label>
-                  <select id="pce-cat" class="form-control" required>
-                    <option value="">-- اختر الفئة --</option>
-                    ${CATEGORY_EXAM_LEVELS.map((lv) => `<option value="${escapeHtml(lv)}">${escapeHtml(lv)}</option>`).join('')}
-                  </select>
-                </div>
-                <div class="form-group rafiq-span-2"><label class="form-label">ملاحظات (اختياري)</label><input type="text" id="pce-notes" class="form-control" placeholder="أي ملاحظة إضافية..." /></div>
-              </div>
-              <div id="pce-msg" style="margin:8px 0; font-weight:700; text-align:center;"></div>
-              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
-                <button type="submit" id="pce-submit-btn" class="btn btn-primary" style="flex:1; min-width:140px; padding:12px; font-weight:800;">إرسال ✓</button>
-                <button type="button" id="pce-submit-more" class="btn btn-gold" style="flex:1; min-width:160px; padding:12px; font-weight:800;">إرسال وإضافة طالب آخر +</button>
-              </div>
-              <div id="pce-sent-list" style="margin-top:14px; font-size:0.84rem;"></div>
-            </form>
+            <div id="pce-form-wrap" style="background:#fff; border:1px solid #d5e3df; border-top:none; border-radius:0 0 14px 14px; padding:16px 14px; box-shadow:0 8px 24px rgba(0,0,0,0.06);">
+              ${buildSequentialCategoryFormHtml('pce', centers, preCenter, false)}
+              <div id="pce-sent-summary" style="margin-top:12px; font-size:0.84rem;"></div>
+            </div>
           </div>`;
         document.body.appendChild(wrap);
-
-        const sentItems = [];
-        const doSaveNomination = async (keepHeader) => {
-          const cid = document.getElementById('pce-cid')?.value || '';
-          const teacher = (document.getElementById('pce-teacher')?.value || '').trim();
-          const circle = (document.getElementById('pce-circle')?.value || '').trim();
-          const student = (document.getElementById('pce-student')?.value || '').trim();
-          const category = (document.getElementById('pce-cat')?.value || '').trim();
-          const notes = (document.getElementById('pce-notes')?.value || '').trim();
-          const msg = document.getElementById('pce-msg');
-          if (!teacher || !circle || !student || !category) {
-            if (msg) { msg.style.color = '#b91c1c'; msg.textContent = 'يرجى تعبئة جميع الحقول المطلوبة (*)'; }
-            return;
+        wireSequentialCategoryForm(document.getElementById('pce-form-wrap'), 'pce', (records) => {
+          const sum = document.getElementById('pce-sent-summary');
+          if (sum) {
+            sum.innerHTML = `<div style="border-top:1px solid #d5e3df; padding-top:8px;"><strong>الطلاب الذين تم إرسالهم الآن (${records.length}):</strong><ul style="margin:6px 0 0; padding-right:18px;">${records.map((x) => `<li>${escapeHtml(x.studentName)} — <span style="color:#0B3D2E; font-weight:700;">${escapeHtml(x.category)}</span></li>`).join('')}</ul></div>`;
           }
-          if (!Array.isArray(db.categoryExamNominations)) db.categoryExamNominations = [];
-          const rec = {
-            id: 'cen_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-            centerId: cid,
-            centerName: cid ? getCenterName(cid) : '',
-            teacherName: teacher,
-            circleName: circle,
-            studentName: student,
-            category,
-            notes,
-            createdAt: Date.now()
-          };
-          db.categoryExamNominations.push(rec);
-          saveDB();
-          try { if (getFirebaseUrl() && navigator.onLine) await pushToFirebase(true); } catch (e) {}
-          sentItems.push(rec);
-          if (msg) { msg.style.color = '#0B3D2E'; msg.textContent = `تم إرسال بيانات الطالب «${student}» بنجاح ✓`; }
-          const sl = document.getElementById('pce-sent-list');
-          if (sl) {
-            sl.innerHTML = `<div style="border-top:1px solid #d5e3df; padding-top:8px;"><strong>الطلاب المرسلون في هذه الجلسة (${sentItems.length}):</strong><ul style="margin:6px 0 0; padding-right:18px;">${sentItems.map((x) => `<li>${escapeHtml(x.studentName)} — <span style="color:#0B3D2E; font-weight:700;">${escapeHtml(x.category)}</span> (${escapeHtml(x.circleName)})</li>`).join('')}</ul></div>`;
-          }
-          document.getElementById('pce-student').value = '';
-          document.getElementById('pce-cat').value = '';
-          document.getElementById('pce-notes').value = '';
-          if (!keepHeader) {
-            document.getElementById('pce-teacher').value = '';
-            document.getElementById('pce-circle').value = '';
-          } else {
-            document.getElementById('pce-student')?.focus();
-          }
-        };
-
-        document.getElementById('pub-ce-form')?.addEventListener('submit', (e) => {
-          e.preventDefault();
-          doSaveNomination(false);
         });
-        document.getElementById('pce-submit-more')?.addEventListener('click', () => doSaveNomination(true));
         return true;
       }
 
@@ -8852,6 +8944,7 @@
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
                   <strong style="color:var(--emerald);">📋 طلاب الفئات المسجلون عبر الروابط (${visibleNoms.length})</strong>
                   <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                    <button type="button" id="cen-btn-add-manual" class="btn btn-primary btn-sm">+ تسجيل طلاب يدوياً ✍️</button>
                     <button type="button" id="cen-btn-del-sel" class="btn btn-danger btn-sm">حذف المحدد 🗑️</button>
                     <button type="button" id="cen-btn-print" class="btn btn-primary btn-sm">طباعة 🖨️</button>
                     <button type="button" id="cen-btn-pdf" class="btn btn-gold btn-sm">PDF 📄</button>
@@ -8914,6 +9007,7 @@
           </details>
         `;
 
+        if (containerEl.parentElement && typeof tagExamsArchiveBranches === 'function') tagExamsArchiveBranches(containerEl.parentElement);
         containerEl.querySelectorAll('.btn-ce-copy').forEach((b) => {
           b.addEventListener('click', () => rafiqCopyText(b.getAttribute('data-url'), 'تم نسخ رابط تسجيل طلاب الفئات ✓'));
         });
@@ -8971,6 +9065,9 @@
           if (cenChkAll.checked) cenFiltered.forEach((x) => cenSel.add(x.id));
           else cenSel.clear();
           cenTbody?.querySelectorAll('.cen-r-chk').forEach((c) => { c.checked = !!cenChkAll.checked; });
+        });
+        containerEl.querySelector('#cen-btn-add-manual')?.addEventListener('click', () => {
+          openManualCategoryExamBatchModal(() => renderCategoryExamsToolsBlock(containerEl));
         });
         containerEl.querySelector('#cen-btn-del-sel')?.addEventListener('click', () => {
           if (!cenSel.size) return showToast('حدد طالباً واحداً على الأقل للحذف', true);
@@ -9857,6 +9954,7 @@
         catToolsHost.id = 'cat-exams-tools-host';
         el.insertBefore(catToolsHost, el.firstChild);
         renderCategoryExamsToolsBlock(catToolsHost);
+        if (typeof tagExamsArchiveBranches === 'function') tagExamsArchiveBranches(el);
       }
 
       function renderGrades(el) {
