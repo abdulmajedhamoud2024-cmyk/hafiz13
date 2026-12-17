@@ -1394,7 +1394,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.36';
+      const APP_VERSION = '5.37';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -8103,6 +8103,152 @@
         };
       }
 
+      function rafiqBuildMergedNominationsSectionHtml(list) {
+        const rep = rafiqBuildCategoryNominationReport(list);
+        const nomCols = ['م', 'اسم الطالب رباعياً', 'الفئة', 'اسم الحلقة', 'اسم معلم الحلقة', 'المركز', 'ملاحظات'];
+        const repCols = ['اسم الحلقة', 'اسم معلم الحلقة', 'المركز', 'العدد الكلي', ...CATEGORY_EXAM_LEVELS];
+        const repRows = rep.circles.map((c) => [c.circleName, c.teacherName, c.centerName, c.total, ...CATEGORY_EXAM_LEVELS.map((lv) => c.counts[lv] || 0)]);
+        const totalRow = ['الإجمالي الكلي', `${rep.totalTeachers} معلم`, `${rep.totalCircles} حلقة`, rep.totalStudents, ...CATEGORY_EXAM_LEVELS.map((lv) => rep.catTotals[lv] || 0)];
+        const customHdr = (db.settings && db.settings.customCategoryHeader) || `${(db.settings && db.settings.appName) || 'رفيق الحافظ'}\nإدارة التعليم والتوجيه`;
+        const hLines = String(customHdr).split(/\n+/).map((x) => x.trim()).filter(Boolean);
+        const todayStr = new Date().toISOString().split('T')[0];
+        return {
+          rep, nomCols, repCols, repRows, totalRow, customHdr, hLines, todayStr,
+          studentsRows: list.map((x, i) => [i + 1, x.studentName, x.category, x.circleName, x.teacherName, x.centerName || (x.centerId ? getCenterName(x.centerId) : ''), x.notes || ''])
+        };
+      }
+
+      function rafiqPrintMergedNominations(list, isPdf) {
+        if (!Array.isArray(list) || !list.length) return showToast('لا توجد بيانات للطباعة', true);
+        const m = rafiqBuildMergedNominationsSectionHtml(list);
+        const logoUrl = typeof getCenterFormLogoUrl === 'function' ? getCenterFormLogoUrl('__gm__', '') : '';
+        const htmlDoc = `
+          <style>
+            @page { size: A4 landscape; margin: 7mm; }
+            html, body { margin: 0; padding: 0; background: #fff; font-family: Tahoma, Arial, "Traditional Arabic", sans-serif; direction: rtl; color: #000; }
+            table.mr-hdr { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+            table.mr-hdr td { border: none; vertical-align: middle; padding: 2px 6px; }
+            .mr-title { font-size: 13pt; font-weight: 800; color: #0B3D2E; text-align: center; margin: 2px 0; }
+            .mr-sub { font-size: 9pt; color: #333; text-align: center; font-weight: 700; }
+            table.mr-tbl { width: 100%; border-collapse: collapse; font-size: 8.5pt; margin-bottom: 12px; }
+            table.mr-tbl th { background: #0B3D2E; color: #fff; font-weight: 800; padding: 5px 4px; border: 1px solid #000; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            table.mr-tbl td { padding: 4px 4px; border: 1px solid #000; text-align: center; vertical-align: middle; }
+            table.mr-tbl td.name-col { text-align: right; padding-right: 6px; font-weight: 600; }
+            table.mr-tbl tr:nth-child(even) td { background: #f8fbfa; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .mr-sec-title { font-size: 11pt; font-weight: 800; color: #0B3D2E; border-right: 4px solid #D4AF37; padding-right: 8px; margin: 14px 0 6px; page-break-after: avoid; }
+            .mr-summary-wrap { page-break-inside: avoid; break-inside: avoid; }
+            .mr-tot-row td { background: #e6f4f1 !important; font-weight: 800; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          </style>
+          <table class="mr-hdr">
+            <tr>
+              <td style="width:30%; text-align:right; font-size:9pt; font-weight:700; line-height:1.45;">${m.hLines.map(escapeHtml).join('<br/>')}</td>
+              <td style="width:40%; text-align:center;">
+                ${logoUrl ? `<img src="${logoUrl}" alt="logo" style="max-height:48px; max-width:70px; object-fit:contain; margin-bottom:2px;" />` : ''}
+                <div class="mr-title">كشف طلاب اختبارات الفئات المسجلين</div>
+                <div class="mr-sub">إجمالي الطلاب: ${m.rep.totalStudents} &nbsp;|&nbsp; الحلقات: ${m.rep.totalCircles} &nbsp;|&nbsp; المعلمون: ${m.rep.totalTeachers}</div>
+              </td>
+              <td style="width:30%; text-align:left; font-size:9pt; font-weight:700;">التاريخ: ${escapeHtml(m.todayStr)}</td>
+            </tr>
+          </table>
+          <table class="mr-tbl">
+            <thead><tr>${m.nomCols.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
+            <tbody>
+              ${m.studentsRows.map((r) => `<tr>${r.map((v, i) => `<td class="${i === 1 ? 'name-col' : ''}">${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}
+            </tbody>
+          </table>
+          <div class="mr-summary-wrap">
+            <div class="mr-sec-title">التقرير التفصيلي الشامل حسب الحلقات والفئات</div>
+            <div style="font-size:8.8pt; margin-bottom:6px; font-weight:700;">
+              عدد الحلقات المشاركة: ${m.rep.totalCircles} &nbsp;|&nbsp;
+              عدد المعلمين: ${m.rep.totalTeachers} &nbsp;|&nbsp;
+              إجمالي الطلاب: ${m.rep.totalStudents} &nbsp;|&nbsp;
+              ${CATEGORY_EXAM_LEVELS.map((lv) => `${escapeHtml(lv)}: ${m.rep.catTotals[lv] || 0}`).join(' &nbsp;•&nbsp; ')}
+            </div>
+            <table class="mr-tbl">
+              <thead><tr>${m.repCols.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
+              <tbody>
+                ${m.repRows.map((r) => `<tr>${r.map((v, i) => `<td style="${i === 3 ? 'font-weight:800;' : ''}">${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}
+                <tr class="mr-tot-row">${m.totalRow.map((v) => `<td>${escapeHtml(v)}</td>`).join('')}</tr>
+              </tbody>
+            </table>
+          </div>
+        `;
+        rafiqPrintHtml('كشف طلاب اختبارات الفئات والتقرير التفصيلي', htmlDoc, !!isPdf);
+      }
+
+      function rafiqExportMergedNominationsExcel(list) {
+        if (!Array.isArray(list) || !list.length) return showToast('لا توجد بيانات للتصدير', true);
+        const m = rafiqBuildMergedNominationsSectionHtml(list);
+        const maxCols = Math.max(m.nomCols.length, m.repCols.length);
+        const excelHtml = `\ufeff<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+          <head>
+            <meta charset="utf-8" />
+            <style>
+              body { font-family: Tahoma, Arial, sans-serif; direction: rtl; color: #000; }
+              table { border-collapse: collapse; width: 100%; direction: rtl; }
+              .t-hdr { background: #0B3D2E; color: #fff; font-weight: bold; font-size: 13pt; text-align: center; padding: 8px; border: 1px solid #000; }
+              .t-sub { background: #e8f5f0; color: #0B3D2E; font-weight: bold; font-size: 10pt; text-align: center; padding: 5px; border: 1px solid #000; }
+              .sec-hdr { background: #145A44; color: #fff; font-weight: bold; font-size: 11pt; text-align: right; padding: 6px; border: 1px solid #000; }
+              th { background: #e9eef0; color: #000; font-weight: bold; font-size: 9.5pt; padding: 6px; border: 1px solid #000; text-align: center; }
+              td { font-size: 9.2pt; padding: 5px; border: 1px solid #000; text-align: center; vertical-align: middle; }
+              tr.tot td { background: #e6f4f1; font-weight: bold; }
+            </style>
+          </head>
+          <body>
+            <table>
+              <tr><td class="t-hdr" colspan="${maxCols}">كشف طلاب اختبارات الفئات المسجلين والتقرير التفصيلي</td></tr>
+              <tr><td class="t-sub" colspan="${maxCols}">${escapeHtml(m.hLines.join(' — '))} &nbsp;|&nbsp; التاريخ: ${escapeHtml(m.todayStr)}</td></tr>
+              <thead><tr>${m.nomCols.map((c, i) => `<th colspan="${i === m.nomCols.length - 1 ? maxCols - (m.nomCols.length - 1) : 1}">${escapeHtml(c)}</th>`).join('')}</tr></thead>
+              <tbody>
+                ${m.studentsRows.map((r) => `<tr>${r.map((v, i) => `<td colspan="${i === r.length - 1 ? maxCols - (r.length - 1) : 1}">${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}
+              </tbody>
+              <tr><td colspan="${maxCols}" style="border:none; height:12px;"></td></tr>
+              <tr><td class="sec-hdr" colspan="${maxCols}">التقرير التفصيلي الشامل حسب الحلقات والفئات</td></tr>
+              <tr><td class="t-sub" colspan="${maxCols}">الحلقات المشاركة: ${m.rep.totalCircles} | المعلمون: ${m.rep.totalTeachers} | إجمالي الطلاب: ${m.rep.totalStudents}</td></tr>
+              <thead><tr>${m.repCols.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
+              <tbody>
+                ${m.repRows.map((r) => `<tr>${r.map((v) => `<td>${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}
+                <tr class="tot">${m.totalRow.map((v) => `<td>${escapeHtml(v)}</td>`).join('')}</tr>
+              </tbody>
+            </table>
+          </body>
+        </html>`;
+        const blob = new Blob([excelHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `طلاب_الفئات_مع_التقرير_التفصيلي.xls`;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 400);
+        showToast('تم تصدير ملف Excel المدمج (الطلاب + التفصيل في النهاية) ✓');
+      }
+
+      function rafiqExportMergedNominationsWord(list) {
+        if (!Array.isArray(list) || !list.length) return showToast('لا توجد بيانات للتصدير', true);
+        const m = rafiqBuildMergedNominationsSectionHtml(list);
+        const wHtml = `
+          <p style="font-weight:bold; text-align:right;">${m.hLines.map(escapeHtml).join('<br/>')}</p>
+          <h2>كشف طلاب اختبارات الفئات المسجلين</h2>
+          <p style="text-align:center;">التاريخ: ${escapeHtml(m.todayStr)} | إجمالي الطلاب: ${m.rep.totalStudents} | الحلقات: ${m.rep.totalCircles} | المعلمون: ${m.rep.totalTeachers}</p>
+          <table>
+            <thead><tr>${m.nomCols.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
+            <tbody>${m.studentsRows.map((r) => `<tr>${r.map((v) => `<td>${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}</tbody>
+          </table>
+          <br/>
+          <h3>التقرير التفصيلي الشامل حسب الحلقات والفئات</h3>
+          <p style="text-align:center;"><strong>الحلقات المشاركة: ${m.rep.totalCircles} | المعلمون: ${m.rep.totalTeachers} | إجمالي الطلاب: ${m.rep.totalStudents}</strong></p>
+          <table>
+            <thead><tr>${m.repCols.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
+            <tbody>
+              ${m.repRows.map((r) => `<tr>${r.map((v) => `<td>${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}
+              <tr style="background:#e6f4f1; font-weight:bold;">${m.totalRow.map((v) => `<td>${escapeHtml(v)}</td>`).join('')}</tr>
+            </tbody>
+          </table>
+        `;
+        rafiqExportHtmlWord('طلاب_الفئات_مع_التقرير_التفصيلي', 'كشف طلاب اختبارات الفئات والتقرير التفصيلي', wHtml, true);
+      }
+
       function openEditNominationModal(rec, onSaved) {
         if (!rec) return;
         const isGlobal = isGlobalScopeUser();
@@ -9112,7 +9258,6 @@
                     <button type="button" id="cen-btn-custom-hdr" class="btn btn-outline btn-sm">ترويسة/شعار يدوي 🏷️</button>
                   </div>
                 </div>
-                <div id="cen-detailed-report-host" style="margin-bottom:10px;"></div>
                 <div class="rafiq-compact-grid-2" style="margin-bottom:8px;">
                   <div class="form-group"><label class="form-label">الفئة</label><select id="cen-f-cat" class="form-control"><option value="">جميع الفئات</option>${CATEGORY_EXAM_LEVELS.map((lv) => `<option value="${escapeHtml(lv)}">${escapeHtml(lv)}</option>`).join('')}</select></div>
                   <div class="form-group"><label class="form-label">بحث (طالب / معلم / حلقة)</label><input type="search" id="cen-f-q" class="form-control" placeholder="ابحث هنا..." /></div>
@@ -9123,6 +9268,7 @@
                     <tbody id="cen-tbody"></tbody>
                   </table>
                 </div>
+                <div id="cen-detailed-report-host" style="margin-top:12px;"></div>
               </div>
             </div>
           </details>
@@ -9237,31 +9383,9 @@
                     </tbody>
                   </table>
                 </div>
-                <div style="display:flex; gap:5px; flex-wrap:wrap;">
-                  <button type="button" id="cen-rep-print" class="btn btn-primary btn-sm">طباعة التقرير التفصيلي 🖨️</button>
-                  <button type="button" id="cen-rep-pdf" class="btn btn-gold btn-sm">PDF للتقرير 📄</button>
-                  <button type="button" id="cen-rep-xls" class="btn btn-outline btn-sm">Excel للتقرير 📊</button>
-                  <button type="button" id="cen-rep-word" class="btn btn-outline btn-sm">Word للتقرير 📝</button>
-                </div>
+                <small style="color:var(--text-muted); font-weight:700; display:block;">يُدمج هذا التقرير التفصيلي تلقائياً في نهاية ملف الطلاب عند الضغط على أي من أزرار (طباعة / PDF / Excel / Word) أعلاه.</small>
               </div>
             ` : '';
-            const buildRepSheet = () => ({
-              title: 'التقرير التفصيلي الشامل لطلاب اختبارات الفئات حسب الحلقات',
-              headerRight: (db.settings && db.settings.customCategoryHeader) || `${(db.settings && db.settings.appName) || 'رفيق الحافظ'}\nإدارة التعليم والتوجيه`,
-              headerLeft: `التاريخ: ${new Date().toISOString().split('T')[0]}\nالحلقات: ${rep.totalCircles}`,
-              subtitleMeta: `عدد الحلقات المشاركة: ${rep.totalCircles}   |   عدد المعلمين: ${rep.totalTeachers}   |   إجمالي الطلاب: ${rep.totalStudents}`,
-              columns: repCols,
-              rows: [...repRows, totalRow],
-              layout: { orientation: 'landscape', headerBg: '#0B3D2E', headerTextColor: '#ffffff', borderColor: '#000000', showLogo: true, logoPosition: 'center' }
-            });
-            repHost.querySelector('#cen-rep-print')?.addEventListener('click', () => printCategoryResultSheet(buildRepSheet(), false));
-            repHost.querySelector('#cen-rep-pdf')?.addEventListener('click', () => printCategoryResultSheet(buildRepSheet(), true));
-            repHost.querySelector('#cen-rep-xls')?.addEventListener('click', () => rafiqExportResultSheetExcel(buildRepSheet()));
-            repHost.querySelector('#cen-rep-word')?.addEventListener('click', () => {
-              const sh = buildRepSheet();
-              const htmlW = `<h2>${escapeHtml(sh.title)}</h2><p style="text-align:center;">${escapeHtml(sh.subtitleMeta)}</p><table><thead><tr>${sh.columns.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead><tbody>${sh.rows.map((r) => `<tr>${r.map((v) => `<td>${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-              rafiqExportHtmlWord('تقرير_طلاب_الفئات_التفصيلي', sh.title, htmlW, true);
-            });
           }
 
           cenTbody.querySelectorAll('.btn-cen-edit').forEach((b) => {
@@ -9309,11 +9433,7 @@
         const nomCols = ['م', 'اسم الطالب رباعياً', 'الفئة', 'اسم الحلقة', 'اسم معلم الحلقة', 'المركز', 'ملاحظات'];
         const nomToRow = (x, i) => [i + 1, x.studentName, x.category, x.circleName, x.teacherName, x.centerName || (x.centerId ? getCenterName(x.centerId) : ''), x.notes || ''];
         containerEl.querySelector('#cen-btn-word')?.addEventListener('click', () => {
-          const list = getNomExport();
-          if (!list.length) return showToast('لا توجد بيانات للتصدير', true);
-          const customHdr = (db.settings && db.settings.customCategoryHeader) || (db.settings && db.settings.appName) || 'رفيق الحافظ';
-          const wHtml = `<p style="font-weight:bold;">${escapeHtml(customHdr).replace(/\n/g, '<br/>')}</p><h2>كشف طلاب اختبارات الفئات المسجلين (${list.length})</h2><table><thead><tr>${nomCols.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead><tbody>${list.map(nomToRow).map((r) => `<tr>${r.map((v) => `<td>${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-          rafiqExportHtmlWord('طلاب_اختبارات_الفئات', 'كشف طلاب اختبارات الفئات المسجلين', wHtml, true);
+          rafiqExportMergedNominationsWord(getNomExport());
         });
         containerEl.querySelector('#cen-btn-custom-hdr')?.addEventListener('click', () => {
           const curHdr = (db.settings && db.settings.customCategoryHeader) || `${(db.settings && db.settings.appName) || 'رفيق الحافظ'}\nإدارة التعليم والتوجيه`;
@@ -9354,20 +9474,10 @@
           });
         });
         containerEl.querySelector('#cen-btn-xls')?.addEventListener('click', () => {
-          const list = getNomExport();
-          if (!list.length) return showToast('لا توجد بيانات للتصدير', true);
-          rafiqExportTableExcel('طلاب_اختبارات_الفئات', 'كشف طلاب اختبارات الفئات المسجلين', `العدد: ${list.length}`, nomCols, list.map(nomToRow));
+          rafiqExportMergedNominationsExcel(getNomExport());
         });
         const printNoms = (isPdf) => {
-          const list = getNomExport();
-          if (!list.length) return showToast('لا توجد بيانات للطباعة', true);
-          printCategoryResultSheet({
-            title: 'كشف طلاب اختبارات الفئات المسجلين',
-            headerText: `${(db.settings && db.settings.appName) || 'رفيق الحافظ'}\nإدارة التعليم والتوجيه`,
-            examDate: new Date().toISOString().split('T')[0],
-            columns: nomCols,
-            rows: list.map(nomToRow)
-          }, isPdf);
+          rafiqPrintMergedNominations(getNomExport(), isPdf);
         };
         containerEl.querySelector('#cen-btn-print')?.addEventListener('click', () => printNoms(false));
         containerEl.querySelector('#cen-btn-pdf')?.addEventListener('click', () => printNoms(true));
