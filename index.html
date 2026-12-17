@@ -1394,7 +1394,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.27';
+      const APP_VERSION = '5.28';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -7208,143 +7208,146 @@
         const isFemale = gender === 'أنثى';
         const dotVal = (v, dots) => {
           const s = (v !== undefined && v !== null) ? String(v).trim() : '';
-          return s ? `<span class="stf-val">${escapeHtml(s)}</span>` : `<span class="stf-dots">${'.'.repeat(dots || 22)}</span>`;
+          return s ? `<span class="stf-val">${escapeHtml(s)}</span>` : `<span class="stf-dots">${'.'.repeat(dots || 18)}</span>`;
         };
         const dateVal = (v, yearPrefix) => {
           const s = (v !== undefined && v !== null) ? String(v).trim() : '';
           if (s) return `<span class="stf-val">${escapeHtml(s)}</span>`;
-          return `<span class="stf-date-blank">&nbsp;&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;${yearPrefix || ''}م</span>`;
+          return `<span class="stf-date-blank">&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;/&nbsp;${yearPrefix || ''}م</span>`;
         };
         const addrRaw = (rec.address || '').trim();
         const addrHtml = addrRaw
           ? `<div class="stf-addr-filled">${escapeHtml(addrRaw).replace(/\n/g, '<br/>')}</div>`
-          : `<div class="stf-addr-dots">................<br/>................<br/>................<br/>................</div>`;
+          : `<div class="stf-addr-dots">.............<br/>.............<br/>.............<br/>.............</div>`;
 
         return `
-        <div class="stf-card">
-          <div class="stf-banner-row">
-            <div class="stf-banner">استمارة طالب</div>
-          </div>
-          <div class="stf-outer">
-            <div class="stf-ribbon-wrap">
+        <table class="stf-card-tbl" cellpadding="0" cellspacing="0">
+          <tr>
+            <td class="stf-td-ribbon" rowspan="2">
               <div class="stf-ribbon">
                 <div class="stf-ribbon-logo-box">
                   ${logoUrl ? `<img src="${logoUrl}" alt="logo" class="stf-logo" />` : `<div class="stf-logo-ph">۞</div>`}
                 </div>
                 <div class="stf-dept">${deptHtml}</div>
               </div>
-            </div>
-            <div class="stf-form-area">
-              <div class="stf-top-row">
-                <div class="stf-pill stf-pill-name"><span class="stf-lbl-strong">الاسم:</span> ${dotVal(rec.fullName, 0)}</div>
-                <div class="stf-pill stf-pill-num"><span class="stf-lbl-strong">الرقم:</span> ${dotVal(rec.studentNumber, 0)}</div>
-              </div>
-              <div class="stf-content-row">
-                <div class="stf-sections">
-                  <div class="stf-sec-row">
-                    <div class="stf-vlabel-wrap">
-                      <svg class="stf-arrow-top" viewBox="0 0 18 14" width="14" height="11" aria-hidden="true"><path d="M16 1 C8 1, 8 6, 8 13" fill="none" stroke="#222" stroke-width="1.2"/></svg>
-                      <div class="stf-sec-vlabel">بيانات الطالب</div>
+            </td>
+            <td class="stf-td-banner">
+              <div class="stf-banner">استمارة طالب</div>
+            </td>
+          </tr>
+          <tr>
+            <td class="stf-td-body">
+              <table class="stf-top-tbl" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="width:72%; padding-left:2mm;">
+                    <div class="stf-pill"><span class="stf-lbl-strong">الاسم:</span> ${dotVal(rec.fullName, 0)}</div>
+                  </td>
+                  <td style="width:28%;">
+                    <div class="stf-pill"><span class="stf-lbl-strong">الرقم:</span> ${dotVal(rec.studentNumber, 0)}</div>
+                  </td>
+                </tr>
+              </table>
+              <table class="stf-body-tbl" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td class="stf-td-sections">
+                    <table class="stf-sec-tbl" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td class="stf-td-vlabel">
+                          <div class="stf-vlabel">بيانات<br/>الطالب</div>
+                        </td>
+                        <td class="stf-td-box" style="width:49%;">
+                          <div class="stf-line"><span class="stf-sq">▪</span> <strong>النوع:</strong> <span class="stf-circ">${isMale ? '●' : '○'}</span> ذكر &nbsp; <span class="stf-circ">${isFemale ? '●' : '○'}</span> أنثى</div>
+                          <div class="stf-line"><span class="stf-sq">▪</span> <strong>تاريخ الميلاد:</strong> ${dateVal(rec.birthDate, '')}</div>
+                          <div class="stf-line"><span class="stf-sq">▪</span> <strong>تاريخ التسجيل:</strong> ${dateVal(rec.regDate, '20')}</div>
+                          <div class="stf-line"><span class="stf-sq">▪</span> <strong>المؤهل الدراسي:</strong> ${dotVal(rec.qualification, 14)}</div>
+                          <div class="stf-line"><span class="stf-sq">▪</span> <strong>المركـــــز:</strong> ${dotVal(centerLbl, 17)}</div>
+                        </td>
+                        <td style="width:1.4mm;"></td>
+                        <td class="stf-td-box" style="width:49%;">
+                          <div class="stf-line"><span class="stf-sq">▪</span> <strong>محل الميلاد:</strong> ${dotVal(rec.birthPlace, 16)}</div>
+                          <div class="stf-line"><span class="stf-sq">▪</span> <strong>الجنسية:</strong> ${dotVal(rec.nationality, 20)}</div>
+                          <div class="stf-line"><span class="stf-sq">▪</span> <strong>هاتف الطالب:</strong> ${dotVal(rec.studentPhone, 15)}</div>
+                          <div class="stf-line"><span class="stf-sq">▪</span> <strong>مقدار الحفظ بالسور:</strong> ${dotVal(rec.memAmount, 10)}</div>
+                          <div class="stf-line"><span class="stf-sq">▪</span> <strong>الحلقة:</strong> ${dotVal(rec.circleName, 20)}</div>
+                        </td>
+                      </tr>
+                    </table>
+                    <table class="stf-sec-tbl" cellpadding="0" cellspacing="0" style="margin-top:1.6mm;">
+                      <tr>
+                        <td class="stf-td-vlabel">
+                          <div class="stf-vlabel stf-vlabel-g">بيانات<br/>ولي الأمر</div>
+                        </td>
+                        <td class="stf-td-box" style="width:49%;">
+                          <div class="stf-line"><span class="stf-sq">▪</span> <strong>اسم ولي الأمر:</strong> ${dotVal(rec.guardianName, 15)}</div>
+                          <div class="stf-line"><span class="stf-sq">▪</span> <strong>عمل ولي الأمر:</strong> ${dotVal(rec.guardianJob, 15)}</div>
+                          <div class="stf-line"><span class="stf-sq">▪</span> <strong>هاتف ولي الأمر:</strong> ${dotVal(rec.guardianPhone, 15)}</div>
+                        </td>
+                        <td style="width:1.4mm;"></td>
+                        <td class="stf-td-box" style="width:49%;">
+                          <div class="stf-line"><span class="stf-sq">▪</span> <strong>نوع القرابة:</strong> ${dotVal(rec.guardianRelation, 16)}</div>
+                          <div class="stf-line"><span class="stf-sq">▪</span> <strong>مكان عمله:</strong> ${dotVal(rec.guardianWorkPlace, 17)}</div>
+                          <div class="stf-line"><span class="stf-sq">▪</span> <strong>رقم المنزل:</strong> ${dotVal(rec.homePhone, 18)}</div>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td style="width:1.8mm;"></td>
+                  <td class="stf-td-addr">
+                    <div class="stf-addr-box">
+                      <div class="stf-addr-title">عنوان السكن</div>
+                      ${addrHtml}
                     </div>
-                    <div class="stf-sec-cols">
-                      <div class="stf-sec-box">
-                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>النوع:</strong> <span class="stf-gender-opt"><span class="stf-circ">${isMale ? '●' : '○'}</span> ذكر</span> <span class="stf-gender-opt"><span class="stf-circ">${isFemale ? '●' : '○'}</span> أنثى</span></div>
-                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>تاريخ الميلاد:</strong> ${dateVal(rec.birthDate, '')}</div>
-                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>تاريخ التسجيل:</strong> ${dateVal(rec.regDate, '20')}</div>
-                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>المؤهل الدراسي:</strong> ${dotVal(rec.qualification, 18)}</div>
-                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>المركـــــــز:</strong> ${dotVal(centerLbl, 21)}</div>
-                      </div>
-                      <div class="stf-sec-box">
-                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>محل الميلاد:</strong> ${dotVal(rec.birthPlace, 20)}</div>
-                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>الجنسية:</strong> ${dotVal(rec.nationality, 24)}</div>
-                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>هاتف الطالب:</strong> ${dotVal(rec.studentPhone, 19)}</div>
-                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>مقدار الحفظ بالسور:</strong> ${dotVal(rec.memAmount, 13)}</div>
-                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>الحلقة:</strong> ${dotVal(rec.circleName, 25)}</div>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="stf-sec-row">
-                    <div class="stf-vlabel-wrap">
-                      <div class="stf-sec-vlabel stf-sec-vlabel-g">بيانات ولي الأمر</div>
-                    </div>
-                    <div class="stf-sec-cols">
-                      <div class="stf-sec-box">
-                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>اسم ولي الأمر:</strong> ${dotVal(rec.guardianName, 19)}</div>
-                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>عمل ولي الأمر:</strong> ${dotVal(rec.guardianJob, 19)}</div>
-                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>هاتف ولي الأمر:</strong> ${dotVal(rec.guardianPhone, 18)}</div>
-                      </div>
-                      <div class="stf-sec-box">
-                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>نوع القرابة:</strong> ${dotVal(rec.guardianRelation, 20)}</div>
-                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>مكان عمله:</strong> ${dotVal(rec.guardianWorkPlace, 21)}</div>
-                        <div class="stf-line"><span class="stf-sq">▪</span> <strong>رقم المنزل:</strong> ${dotVal(rec.homePhone, 22)}</div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                <div class="stf-addr-col">
-                  <svg class="stf-arrow-left" viewBox="0 0 18 14" width="14" height="11" aria-hidden="true"><path d="M2 1 C10 1, 10 6, 10 13" fill="none" stroke="#222" stroke-width="1.2"/></svg>
-                  <div class="stf-addr-box">
-                    <div class="stf-addr-title">عنوان السكن</div>
-                    ${addrHtml}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="stf-bottom-bar"></div>
-        </div>`;
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>`;
       }
 
       function printStudentFormsBundle(list, docTitle, isPdf) {
         if (!Array.isArray(list) || !list.length) return showToast('لا توجد استمارات للطباعة', true);
         const styles = `
           <style>
-            @page { size: A4 portrait; margin: 6mm 6mm; }
-            body { margin: 0; padding: 0; background: #fff; font-family: "Traditional Arabic", "Amiri", "Tahoma", Arial, sans-serif; direction: rtl; color: #111; }
-            .stf-page { page-break-after: always; display: flex; flex-direction: column; justify-content: space-between; min-height: 282mm; box-sizing: border-box; gap: 3mm; }
-            .stf-page:last-child { page-break-after: auto; }
-            .stf-card { position: relative; height: 91mm; box-sizing: border-box; background: #fff; page-break-inside: avoid; overflow: hidden; border-bottom: 1.5px solid #222; padding-bottom: 2mm; }
-            .stf-banner-row { position: relative; height: 9.5mm; margin-top: 2mm; width: 100%; }
-            .stf-banner { background: linear-gradient(180deg, #00e6d6 0%, #00c9bc 100%); color: #fff; text-align: center; font-weight: 800; font-size: 13.5pt; line-height: 9.5mm; height: 9.5mm; padding-left: 16%; letter-spacing: 0.2px; text-shadow: 0 1px 1px rgba(0,0,0,0.08); }
-            .stf-outer { position: relative; display: flex; flex-direction: row; align-items: stretch; height: 77mm; margin-top: 0; border-right: 1px solid #d4d4d4; }
-            .stf-ribbon-wrap { position: relative; width: 32mm; min-width: 32mm; margin-top: -11.5mm; z-index: 3; display: flex; flex-direction: column; align-items: center; padding: 0 1.5mm; box-sizing: border-box; }
-            .stf-ribbon { width: 100%; height: 86mm; background: linear-gradient(180deg, #f7f7f7 0%, #ededed 100%); border: 1px solid #dcdcdc; border-top: none; clip-path: polygon(0 0, 100% 0, 100% 88%, 50% 99%, 0 88%); display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 3mm 2mm 6mm; box-sizing: border-box; text-align: center; gap: 3mm; }
-            .stf-ribbon-logo-box { width: 100%; display: flex; align-items: center; justify-content: center; min-height: 39mm; }
-            .stf-logo { max-width: 26mm; max-height: 41mm; width: auto; height: auto; object-fit: contain; display: block; }
-            .stf-logo-ph { font-size: 28pt; color: #0B3D2E; line-height: 1; }
-            .stf-dept { font-size: 10.5pt; font-weight: 800; color: #111; line-height: 1.45; margin-top: 1mm; }
-            .stf-form-area { flex: 1; padding: 2mm 2.5mm 1mm 1.5mm; display: flex; flex-direction: column; justify-content: flex-start; border-left: 1.2px solid #333; border-bottom: 1.2px solid #333; border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; margin-bottom: 1mm; box-sizing: border-box; }
-            .stf-top-row { display: flex; flex-direction: row; gap: 2mm; align-items: stretch; margin-bottom: 2mm; padding-right: 0; }
-            .stf-pill { border: 1.2px solid #222; border-radius: 7px; padding: 1.5mm 3mm; font-size: 10pt; font-weight: 700; background: #fff; min-height: 8mm; display: flex; align-items: center; gap: 2mm; box-sizing: border-box; }
-            .stf-pill-name { flex: 2.6; }
-            .stf-pill-num { flex: 1; }
-            .stf-lbl-strong { font-weight: 800; white-space: nowrap; font-size: 10pt; }
-            .stf-content-row { display: flex; flex-direction: row; gap: 2mm; align-items: stretch; flex: 1; }
-            .stf-sections { flex: 1; display: flex; flex-direction: column; gap: 2.2mm; }
-            .stf-sec-row { display: flex; flex-direction: row; gap: 1.6mm; align-items: stretch; }
-            .stf-vlabel-wrap { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 7.2mm; min-width: 7.2mm; }
-            .stf-arrow-top { position: absolute; top: -3mm; right: -2.2mm; }
-            .stf-sec-vlabel { width: 7mm; min-width: 7mm; height: 100%; border: 1.2px solid #222; border-radius: 6px; writing-mode: vertical-rl; text-orientation: mixed; display: flex; align-items: center; justify-content: center; font-size: 8.8pt; font-weight: 800; background: #fff; color: #111; padding: 1mm 0; box-sizing: border-box; }
-            .stf-sec-vlabel-g { font-size: 8.2pt; }
-            .stf-sec-cols { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 1.6mm; }
-            .stf-sec-box { border: 1.2px solid #222; border-radius: 2px; padding: 1.4mm 2.2mm; display: flex; flex-direction: column; justify-content: space-around; font-size: 9pt; line-height: 1.35; box-sizing: border-box; }
-            .stf-line { white-space: nowrap; overflow: hidden; text-overflow: clip; display: flex; align-items: baseline; gap: 1mm; }
-            .stf-sq { font-size: 6pt; line-height: 1; color: #111; margin-left: 0.5mm; }
-            .stf-gender-opt { display: inline-flex; align-items: center; gap: 0.8mm; margin: 0 2mm; font-weight: 700; }
-            .stf-circ { font-size: 9pt; line-height: 1; }
-            .stf-dots { letter-spacing: 0.4px; color: #222; font-weight: 400; font-size: 8.5pt; }
-            .stf-date-blank { font-weight: 700; font-size: 8.8pt; letter-spacing: 0.5px; margin-right: 1mm; }
-            .stf-val { font-weight: 700; color: #0b3d2e; font-size: 9.2pt; padding: 0 1mm; }
-            .stf-addr-col { position: relative; width: 29mm; min-width: 29mm; display: flex; flex-direction: column; }
-            .stf-arrow-left { position: absolute; top: -3mm; left: -1.6mm; }
-            .stf-addr-box { border: 1.2px solid #222; border-radius: 2px; padding: 2mm 1.8mm; height: 34mm; margin-top: 2.5mm; display: flex; flex-direction: column; align-items: center; text-align: center; box-sizing: border-box; }
-            .stf-addr-title { font-weight: 800; font-size: 9.2pt; margin-bottom: 2mm; color: #111; }
-            .stf-addr-dots { font-size: 8.8pt; line-height: 1.65; letter-spacing: 0.3px; color: #222; }
-            .stf-addr-filled { font-size: 8.8pt; line-height: 1.45; font-weight: 700; color: #0b3d2e; word-break: break-word; }
-            .stf-bottom-bar { height: 0; }
-            .stf-cut-line { border-top: 1px dashed #888; margin: 0; }
+            @page { size: A4 portrait; margin: 5mm 5mm; }
+            html, body { margin: 0; padding: 0; background: #fff; font-family: Tahoma, Arial, "Traditional Arabic", sans-serif; direction: rtl; color: #111; }
+            .stf-page { display: block; page-break-after: always; break-after: page; padding: 0; margin: 0; }
+            .stf-page:last-child { page-break-after: auto; break-after: auto; }
+            .stf-card-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; border-bottom: 1.5px solid #222; margin: 0; page-break-inside: avoid; break-inside: avoid; background: #fff; }
+            .stf-td-ribbon { width: 29mm; vertical-align: top; padding: 0 1mm 2mm 1.5mm; }
+            .stf-ribbon { width: 100%; height: 82mm; background: linear-gradient(180deg, #f7f7f7 0%, #ececec 100%); border: 1px solid #d5d5d5; border-top: none; clip-path: polygon(0 0, 100% 0, 100% 89%, 50% 99%, 0 89%); text-align: center; padding: 2.5mm 1.5mm 5mm; box-sizing: border-box; }
+            .stf-ribbon-logo-box { width: 100%; height: 42mm; display: block; text-align: center; }
+            .stf-logo { max-width: 24mm; max-height: 40mm; width: auto; height: auto; object-fit: contain; display: inline-block; vertical-align: middle; }
+            .stf-logo-ph { font-size: 26pt; color: #0B3D2E; line-height: 40mm; }
+            .stf-dept { font-size: 9.5pt; font-weight: 800; color: #111; line-height: 1.4; margin-top: 2mm; }
+            .stf-td-banner { height: 9mm; vertical-align: top; padding: 1.5mm 0 1mm 0; }
+            .stf-banner { background: linear-gradient(180deg, #00e6d6 0%, #00c9bc 100%); color: #fff; text-align: center; font-weight: 800; font-size: 13pt; line-height: 8.5mm; height: 8.5mm; }
+            .stf-td-body { vertical-align: top; border-left: 1.2px solid #222; border-bottom: 1px solid #222; border-bottom-left-radius: 5px; padding: 1.5mm 1.8mm 2mm 1.8mm; }
+            .stf-top-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 1.8mm; }
+            .stf-pill { border: 1.2px solid #222; border-radius: 6px; padding: 1.2mm 2.5mm; font-size: 9.2pt; font-weight: 700; background: #fff; min-height: 7mm; line-height: 5.5mm; box-sizing: border-box; }
+            .stf-lbl-strong { font-weight: 800; }
+            .stf-body-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; }
+            .stf-td-sections { vertical-align: top; }
+            .stf-sec-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; }
+            .stf-td-vlabel { width: 8.2mm; vertical-align: middle; text-align: center; border: 1.1px solid #222; border-radius: 4px; background: #f8fbfa; padding: 0.8mm 0.3mm; }
+            .stf-vlabel { font-size: 7.4pt; font-weight: 800; color: #111; line-height: 1.3; text-align: center; }
+            .stf-vlabel-g { font-size: 6.8pt; }
+            .stf-td-box { vertical-align: top; border: 1.1px solid #222; padding: 1.2mm 2mm; background: #fff; }
+            .stf-line { display: block; font-size: 8.2pt; line-height: 1.58; white-space: nowrap; color: #111; }
+            .stf-sq { font-size: 6.5pt; color: #111; margin-left: 1px; }
+            .stf-circ { font-size: 8.5pt; }
+            .stf-dots { font-size: 7.8pt; color: #222; letter-spacing: 0.2px; }
+            .stf-date-blank { font-size: 8pt; font-weight: 700; }
+            .stf-val { font-size: 8.2pt; font-weight: 700; color: #0B3D2E; }
+            .stf-td-addr { width: 25mm; vertical-align: top; }
+            .stf-addr-box { border: 1.1px solid #222; padding: 1.5mm 1.5mm; min-height: 36mm; text-align: center; background: #fff; box-sizing: border-box; }
+            .stf-addr-title { font-weight: 800; font-size: 8.6pt; border-bottom: 1px solid #999; padding-bottom: 1mm; margin-bottom: 1.5mm; }
+            .stf-addr-dots { font-size: 8pt; line-height: 1.75; color: #222; }
+            .stf-addr-filled { font-size: 8pt; line-height: 1.5; font-weight: 700; color: #0B3D2E; word-break: break-word; }
+            .stf-cut-line { border-top: 1px dashed #777; margin: 2.8mm 0; height: 0; }
             @media print {
-              .stf-banner, .stf-ribbon { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+              .stf-banner, .stf-ribbon, .stf-td-vlabel { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+              .stf-card-tbl { margin-bottom: 0 !important; }
             }
           </style>`;
         let pagesHtml = '';
@@ -7381,7 +7384,7 @@
             <div class="card no-print" style="border-right:4px solid #00b4a2; margin-bottom:14px;">
               <div class="card-header">
                 <div>
-                  <div class="card-title">🔗 روابط تعبئة «استمارة طالب» للمشاركة</div>
+                  <div class="card-title">① روابط تعبئة «استمارة طالب» وتخصيص الشعار</div>
                   <small style="color:var(--text-muted);">شارك الرابط مع أي شخص لتعبئة الاستمارة بنفس تصميم الصورة وإرسالها مباشرةً إليك للتجميع والطباعة (3 استمارات في الصفحة).</small>
                 </div>
                 ${isGM ? `<button type="button" id="stf-btn-perms" class="btn btn-gold btn-sm">صلاحيات الروابط للمدراء 🔐</button>` : ''}
@@ -7431,14 +7434,19 @@
           <div class="card no-print" style="border-right:4px solid var(--gold); margin-bottom:14px;">
             <div class="card-header">
               <div>
-                <div class="card-title">📥 الاستمارات المستقبلة والتجميع للطباعة (${visibleForms.length})</div>
+                <div class="card-title">③ الاستمارات المستقبلة — مراجعة وحذف وتجميع للطباعة (${visibleForms.length})</div>
                 <small style="color:var(--text-muted);">اضغط «تجميع وطباعة» لدمج الاستمارات الفردية أو المحددة في ملف واحد بنفس شكل الاستمارة (3 استمارات في كل صفحة).</small>
               </div>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button type="button" id="stf-btn-add-manual" class="btn btn-outline btn-sm">+ تعبئة استمارة يدوياً</button>
+                <button type="button" id="stf-btn-del-selected" class="btn btn-danger btn-sm">حذف المحدد 🗑️</button>
                 <button type="button" id="stf-btn-bundle-print" class="btn btn-primary btn-sm">تجميع وطباعة (3 في الصفحة) 🖨️</button>
                 <button type="button" id="stf-btn-bundle-pdf" class="btn btn-gold btn-sm">تصدير PDF مجمع 📄</button>
               </div>
+            </div>
+            <div id="stf-teachers-summary" style="margin-bottom:10px; padding:10px 12px; border:1px solid #cce6e3; border-radius:10px; background:#f4fbfa;">
+              <div style="font-weight:800; color:var(--emerald); font-size:0.86rem; margin-bottom:6px;">② المعلمون الذين قاموا بتعبئة الاستمارات (اضغط للتصفية حسب المعلم)</div>
+              <div id="stf-teachers-chips" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
             </div>
             <div class="rafiq-compact-grid-2" style="margin-bottom:10px;">
               ${isGlobalScopeUser() ? `
@@ -7463,6 +7471,7 @@
                     <th>الرقم</th>
                     <th>اسم الطالب</th>
                     <th>المركز / الحلقة</th>
+                    <th>المعلم المرسل</th>
                     <th>النوع</th>
                     <th>ولي الأمر والهاتف</th>
                     <th>تاريخ الإرسال</th>
@@ -7527,12 +7536,13 @@
             centerName: '', birthPlace: '', nationality: 'يمني', studentPhone: '',
             memAmount: '', circleName: '', address: '',
             guardianName: '', guardianJob: '', guardianPhone: '',
-            guardianRelation: 'أب', guardianWorkPlace: '', homePhone: ''
+            guardianRelation: 'أب', guardianWorkPlace: '', homePhone: '', submittedByTeacher: ''
           };
           openModal(`
             <h3 style="color:var(--emerald); margin-bottom:10px;">${existingRec ? '✏️ تعديل استمارة الطالب' : '➕ إضافة استمارة طالب يدوياً'}</h3>
             <form id="stf-edit-form" style="max-height:68vh; overflow:auto; padding-left:4px;">
               <div class="rafiq-compact-grid-2">
+                <div class="form-group rafiq-span-2"><label class="form-label">اسم المعلم المرسل (للمتابعة فقط — لا يظهر في الاستمارة المطبوعة)</label><input type="text" id="se-teacher" class="form-control" value="${escapeHtml(r.submittedByTeacher || '')}" placeholder="مثال: أ. عبدالله محمد" /></div>
                 <div class="form-group"><label class="form-label">الاسم الكامل *</label><input type="text" id="se-name" class="form-control" value="${escapeHtml(r.fullName)}" required /></div>
                 <div class="form-group"><label class="form-label">الرقم</label><input type="text" id="se-num" class="form-control" value="${escapeHtml(r.studentNumber)}" /></div>
                 <div class="form-group"><label class="form-label">النوع</label><select id="se-gender" class="form-control"><option value="ذكر" ${r.gender === 'ذكر' ? 'selected' : ''}>ذكر</option><option value="أنثى" ${r.gender === 'أنثى' ? 'selected' : ''}>أنثى</option></select></div>
@@ -7585,6 +7595,7 @@
               guardianWorkPlace: document.getElementById('se-gwork').value.trim(),
               guardianPhone: document.getElementById('se-gphone').value.trim(),
               homePhone: document.getElementById('se-hphone').value.trim(),
+            submittedByTeacher: (document.getElementById('se-teacher')?.value || '').trim(),
               createdAt: existingRec ? existingRec.createdAt : Date.now()
             };
             if (!Array.isArray(db.studentCardForms)) db.studentCardForms = [];
@@ -7614,12 +7625,59 @@
         const updateSelInfo = () => {
           if (selInfo) selInfo.textContent = selIds.size ? `تم تحديد ${selIds.size} استمارة للتجميع والطباعة` : '';
         };
+        let activeTeacherFilter = '';
+        const renderTeacherSummary = () => {
+          const chipsEl = document.getElementById('stf-teachers-chips');
+          if (!chipsEl) return;
+          const counts = {};
+          visibleForms.forEach((f) => {
+            const t = (f.submittedByTeacher || '').trim() || 'غير محدد';
+            counts[t] = (counts[t] || 0) + 1;
+          });
+          const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+          if (!entries.length) {
+            chipsEl.innerHTML = '<small style="color:var(--text-muted);">لا توجد استمارات مستقبلة بعد.</small>';
+            return;
+          }
+          chipsEl.innerHTML = `
+            <button type="button" class="btn btn-sm ${!activeTeacherFilter ? 'btn-primary' : 'btn-outline'} btn-stf-teacher-chip" data-teacher="">الكل (${visibleForms.length})</button>
+            ${entries.map(([name, cnt]) => `
+              <button type="button" class="btn btn-sm ${activeTeacherFilter === name ? 'btn-primary' : 'btn-outline'} btn-stf-teacher-chip" data-teacher="${escapeHtml(name)}">${escapeHtml(name)} (${cnt})</button>
+            `).join('')}
+          `;
+          chipsEl.querySelectorAll('.btn-stf-teacher-chip').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              activeTeacherFilter = btn.getAttribute('data-teacher') || '';
+              renderTeacherSummary();
+              refreshFormsTable();
+            });
+          });
+        };
+
+        const deleteFormsByIds = (ids) => {
+          if (!Array.isArray(ids) || !ids.length) return;
+          const msg = ids.length === 1
+            ? 'هل أنت متأكد من حذف هذه الاستمارة نهائياً؟ (لن تظهر ضمن ملف التجميع)'
+            : `هل أنت متأكد من حذف (${ids.length}) استمارات محددة نهائياً؟`;
+          if (typeof confirm === 'function' && !confirm(msg)) return;
+          if (!db.deletedIds || typeof db.deletedIds !== 'object') db.deletedIds = {};
+          const delSet = new Set(ids);
+          ids.forEach((id) => { db.deletedIds[id] = 1; });
+          db.studentCardForms = (db.studentCardForms || []).filter((x) => !delSet.has(x.id));
+          saveDB();
+          try { if (typeof pushToFirebase === 'function') pushToFirebase(true); } catch (e) {}
+          showToast(`تم حذف ${ids.length === 1 ? 'الاستمارة' : ids.length + ' استمارات'} بنجاح ✓`);
+          renderStudentFormsTab(el);
+        };
+
         const refreshFormsTable = () => {
           const cid = fCenter ? fCenter.value : '';
           const q = (fQ ? fQ.value : '').trim();
           filteredForms = visibleForms.filter((f) => {
             if (cid && f.centerId !== cid) return false;
-            if (q && !arabicSearchMatch([f.fullName, f.studentNumber, f.centerName, f.circleName, f.guardianName, f.guardianPhone, f.studentPhone].join(' '), q)) return false;
+            const tName = (f.submittedByTeacher || '').trim() || 'غير محدد';
+            if (activeTeacherFilter && tName !== activeTeacherFilter) return false;
+            if (q && !arabicSearchMatch([f.fullName, f.studentNumber, f.centerName, f.circleName, f.submittedByTeacher, f.guardianName, f.guardianPhone, f.studentPhone].join(' '), q)) return false;
             return true;
           });
           if (!tbody) return;
@@ -7629,6 +7687,7 @@
               <td><span class="badge badge-gold">${escapeHtml(f.studentNumber || '-')}</span></td>
               <td><strong>${escapeHtml(f.fullName || '-')}</strong></td>
               <td><small>${escapeHtml(f.centerName || (f.centerId ? getCenterName(f.centerId) : '-'))}${f.circleName ? '<br>' + escapeHtml(f.circleName) : ''}</small></td>
+              <td><span class="badge" style="background:#e6f6f4; color:#0b5b52; font-size:0.75rem;">${escapeHtml(f.submittedByTeacher || 'غير محدد')}</span></td>
               <td>${escapeHtml(f.gender || '-')}</td>
               <td><small>${escapeHtml(f.guardianName || '-')}<br>${escapeHtml(f.guardianPhone || '')}</small></td>
               <td><small>${f.createdAt ? new Date(f.createdAt).toLocaleDateString('ar-YE') : '-'}</small></td>
@@ -7636,11 +7695,11 @@
                 <div style="display:flex; gap:4px; flex-wrap:wrap;">
                   <button type="button" class="btn btn-primary btn-sm btn-stf-print-one" data-fid="${escapeHtml(f.id)}">طباعة 🖨️</button>
                   <button type="button" class="btn btn-outline btn-sm btn-stf-edit-one" data-fid="${escapeHtml(f.id)}">تعديل ✏️</button>
-                  <button type="button" class="btn btn-danger btn-sm btn-stf-del-one" data-fid="${escapeHtml(f.id)}">حذف</button>
+                  <button type="button" class="btn btn-danger btn-sm btn-stf-del-one" data-fid="${escapeHtml(f.id)}">حذف 🗑️</button>
                 </div>
               </td>
             </tr>
-          `).join('') : '<tr><td colspan="8" style="text-align:center;">لا توجد استمارات مستقبلة بعد</td></tr>';
+          `).join('') : '<tr><td colspan="9" style="text-align:center;">لا توجد استمارات مطابقة حالياً</td></tr>';
 
           tbody.querySelectorAll('.stf-row-chk').forEach((chk) => {
             chk.addEventListener('change', () => {
@@ -7663,15 +7722,12 @@
           });
           tbody.querySelectorAll('.btn-stf-del-one').forEach((b) => {
             b.addEventListener('click', () => {
-              const id = b.getAttribute('data-fid');
-              db.studentCardForms = (db.studentCardForms || []).filter((x) => x.id !== id);
-              saveDB();
-              showToast('تم حذف الاستمارة بنجاح');
-              renderStudentFormsTab(el);
+              deleteFormsByIds([b.getAttribute('data-fid')]);
             });
           });
           updateSelInfo();
         };
+        renderTeacherSummary();
         fCenter?.addEventListener('change', refreshFormsTable);
         fQ?.addEventListener('input', refreshFormsTable);
         chkAll?.addEventListener('change', () => {
@@ -7679,6 +7735,10 @@
           else selIds.clear();
           tbody?.querySelectorAll('.stf-row-chk').forEach((c) => { c.checked = !!chkAll.checked; });
           updateSelInfo();
+        });
+        document.getElementById('stf-btn-del-selected')?.addEventListener('click', () => {
+          if (!selIds.size) return showToast('يرجى تحديد استمارة واحدة على الأقل للحذف', true);
+          deleteFormsByIds(Array.from(selIds));
         });
         document.getElementById('stf-btn-bundle-print')?.addEventListener('click', () => {
           const target = selIds.size ? filteredForms.filter((x) => selIds.has(x.id)) : filteredForms;
@@ -7718,6 +7778,11 @@
               ${getCenterFormLogoUrl(preCenter ? preCenter.id : '__gm__', preCenter ? preCenter.name : '') ? `<div style="background:#f7f7f7; border-radius:10px; padding:5px 8px; border:1px solid #d5e3df; display:flex; align-items:center; justify-content:center; flex-shrink:0;"><img src="${getCenterFormLogoUrl(preCenter ? preCenter.id : '__gm__', preCenter ? preCenter.name : '')}" alt="logo" style="max-height:66px; max-width:90px; object-fit:contain;" /></div>` : ''}
             </div>
             <form id="pub-stf-form" style="background:#fff; border:1px solid #d5e3df; border-top:none; border-radius:0 0 14px 14px; padding:18px 16px; box-shadow:0 8px 24px rgba(0,0,0,0.06);">
+              <div style="background:#f2fbfa; border:1.5px solid #00b4a2; border-radius:10px; padding:10px 12px; margin-bottom:14px;">
+                <label class="form-label" style="color:#0b5b52; font-weight:800;">اسم المعلم المرسل / القائم بتعبئة الاستمارة *</label>
+                <input type="text" id="ps-teacher" class="form-control" required placeholder="اكتب اسم المعلم الثلاثي أو الكامل" />
+                <small style="color:#4b6b67; display:block; margin-top:4px;">ملاحظة: اسم المعلم لا يظهر داخل الاستمارة المطبوعة، وإنما يُستخدم لمعرفة المعلمين الذين قاموا بتعبئة الاستمارات.</small>
+              </div>
               <div class="rafiq-compact-grid-2" style="margin-bottom:12px;">
                 <div class="form-group rafiq-span-2"><label class="form-label">الاسم الكامل للطالب *</label><input type="text" id="ps-name" class="form-control" required placeholder="الاسم الرباعي كاملاً" /></div>
                 <div class="form-group"><label class="form-label">الرقم (إن وُجد)</label><input type="text" id="ps-num" class="form-control" placeholder="مثال: TZ-1001" /></div>
@@ -7759,6 +7824,7 @@
           const cidVal = document.getElementById('ps-cid')?.value || '';
           const rec = {
             id: 'stf_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            submittedByTeacher: (document.getElementById('ps-teacher')?.value || '').trim(),
             fullName: document.getElementById('ps-name').value.trim(),
             studentNumber: document.getElementById('ps-num').value.trim(),
             gender: document.getElementById('ps-gender').value,
@@ -7807,24 +7873,32 @@
         const scopedExamsList = getScopedList(db.examResults || []);
         const avgExPct = scopedExamsList.length ? (scopedExamsList.reduce((s, x) => s + Number(x.pct || 0), 0) / scopedExamsList.length).toFixed(1) : '0.0';
 
+        const formsCount = (db.studentCardForms || []).length;
         el.innerHTML = `
           <div class="card no-print no-collapse" style="border-right:4px solid var(--emerald); background:linear-gradient(135deg,#ffffff,#f4faf6); margin-bottom:14px; padding:14px 16px;">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
               <div>
-                <div style="font-size:1.15rem; font-weight:800; color:var(--emerald);">🎓 الاختبارات والنتائج (الأرشيف والتقييم الموحد)</div>
-                <small style="color:var(--text-muted);">قسم واحد يجمع بين أرشيف ورفع اختبارات الفئات (مع النسخ وكشوفات الطلاب والرسومات) ورصد الدرجات الدورية (من 200).</small>
+                <div style="font-size:1.12rem; font-weight:800; color:var(--emerald);">🎓 الاختبارات والنتائج</div>
+                <small style="color:var(--text-muted);">اختر القسم الفرعي المطلوب أدناه للتركيز دون تشتت.</small>
               </div>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <span class="badge badge-emerald">اختبارات مؤرشفة: ${examsCount}</span>
-                <span class="badge badge-gold">درجات دورية: ${periodicCount}</span>
-                <span class="badge badge-success">المعدل العام: ${avgExPct}%</span>
+                <span class="badge badge-emerald">المعدل: ${avgExPct}%</span>
+                <button type="button" class="btn btn-sm ${activeSub === 'all' ? 'btn-primary' : 'btn-outline'} uex-tab-btn" data-usub="all" style="font-size:0.74rem; padding:4px 9px;">عرض الكل</button>
               </div>
             </div>
-            <div class="unified-exams-tabs">
-              <button type="button" class="btn btn-sm ${activeSub === 'exams_archive' ? 'btn-primary' : 'btn-outline'} uex-tab-btn" data-usub="exams_archive">🗂️ أرشيف ورفع الاختبارات والفئات (${examsCount})</button>
-              <button type="button" class="btn btn-sm ${activeSub === 'periodic' ? 'btn-primary' : 'btn-outline'} uex-tab-btn" data-usub="periodic">📊 الدرجات الدورية من 200 (${periodicCount})</button>
-              <button type="button" class="btn btn-sm ${activeSub === 'student_forms' ? 'btn-primary' : 'btn-outline'} uex-tab-btn" data-usub="student_forms">📄 استمارات الطلاب والروابط (${(db.studentCardForms || []).length})</button>
-              <button type="button" class="btn btn-sm ${activeSub === 'all' ? 'btn-primary' : 'btn-outline'} uex-tab-btn" data-usub="all">📋 عرض الكل</button>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px;">
+              <button type="button" class="btn uex-tab-btn ${activeSub === 'exams_archive' ? 'btn-primary' : 'btn-outline'}" data-usub="exams_archive" style="display:flex; flex-direction:column; align-items:center; gap:2px; padding:10px 8px; text-align:center; border-radius:11px;">
+                <span style="font-weight:800; font-size:0.86rem;">1. أرشيف الاختبارات</span>
+                <small style="opacity:0.85; font-size:0.73rem;">رفع ونسخ وكشوفات (${examsCount})</small>
+              </button>
+              <button type="button" class="btn uex-tab-btn ${activeSub === 'periodic' ? 'btn-primary' : 'btn-outline'}" data-usub="periodic" style="display:flex; flex-direction:column; align-items:center; gap:2px; padding:10px 8px; text-align:center; border-radius:11px;">
+                <span style="font-weight:800; font-size:0.86rem;">2. الدرجات الدورية</span>
+                <small style="opacity:0.85; font-size:0.73rem;">التقييم من 200 (${periodicCount})</small>
+              </button>
+              <button type="button" class="btn uex-tab-btn ${activeSub === 'student_forms' ? 'btn-primary' : 'btn-outline'}" data-usub="student_forms" style="display:flex; flex-direction:column; align-items:center; gap:2px; padding:10px 8px; text-align:center; border-radius:11px;">
+                <span style="font-weight:800; font-size:0.86rem;">3. استمارات الطلاب</span>
+                <small style="opacity:0.85; font-size:0.73rem;">روابط وتجميع وطباعة (${formsCount})</small>
+              </button>
             </div>
           </div>
           <div id="uex-pane-exams" class="${(activeSub === 'periodic' || activeSub === 'student_forms') ? 'hidden' : ''}"></div>
