@@ -1389,7 +1389,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.23';
+      const APP_VERSION = '5.24';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -4751,6 +4751,7 @@
 
           { id: 'daily_session', group: 'الحفظ والتقييم والتقارير', label: 'التسميع والحضور الموحد', show: hasPerm('record_new_mem') || hasPerm('record_review_sard') || hasPerm('record_attendance') },
           { id: 'grades', group: 'الحفظ والتقييم والتقارير', label: 'الدرجات والتقييم', show: true },
+          { id: 'exams', group: 'الحفظ والتقييم والتقارير', label: 'الاختبارات', show: true },
           { id: 'mem_archive', group: 'الحفظ والتقييم والتقارير', label: 'سجل الحفظ والمراجعة والتثبيت', show: hasPerm('view_mem_archive') || currentUser.role === 'general_manager' },
           { id: 'educational_circles', group: 'الحفظ والتقييم والتقارير', label: 'الحلقات التربوية', show: hasPerm('manage_edu_circles') || currentUser.role === 'general_manager' },
           { id: 'reports', group: 'الحفظ والتقييم والتقارير', label: 'التقارير الدورية', show: hasPerm('view_reports') },
@@ -4851,6 +4852,7 @@
         { id: 'registration', label: 'شؤون التسجيل' },
         { id: 'centers', label: 'إدارة المراكز' },
         { id: 'grades', label: 'الدرجات والتقييم' },
+        { id: 'exams', label: 'الاختبارات (أرشيف الدرجات)' },
         { id: 'plans', label: 'الخطط' },
         { id: 'supervision', label: 'الإشراف والتوجيه' },
         { id: 'competitions', label: 'المسابقات القرآنية' },
@@ -4871,6 +4873,11 @@
           { id: 'gr_periodic', label: 'فرع رصد الدرجات الدورية (من 200)', selectors: ['#grade-form'] },
           { id: 'gr_exams', label: 'فرع درجات الامتحانات واختبارات الفئات', selectors: ['#exam-upload-form', '#exam-results-table'] },
           { id: 'all_sub', label: 'نهاية قسم الدرجات (عام)' }
+        ],
+        exams: [
+          { id: 'exa_upload', label: 'فرع رفع درجة اختبار جديدة', selectors: ['#exa-upload-form'] },
+          { id: 'exa_archive', label: 'فرع أرشيف ومرجع الاختبارات', selectors: ['#exa-results-table'] },
+          { id: 'all_sub', label: 'نهاية قسم الاختبارات (عام)' }
         ],
         circles_teachers: [
           { id: 'ct_circle', label: 'فرع إضافة / بيانات الحلقة القرآنية', selectors: ['#ct-add-circle-form'] },
@@ -5140,6 +5147,7 @@
         teachers_circles: 'إدارة المعلمين والحلقات القرآنية (الموحدة)',
         teachers: 'إدارة المعلمين والحلقات القرآنية (الموحدة)',
         grades: 'الدرجات الشهرية والربعية',
+        exams: 'الاختبارات — أرشيف ومرجع الدرجات والفئات',
         trash: 'سلة المهملات والاستعادة',
         circles: 'إدارة المعلمين والحلقات القرآنية (الموحدة)',
         registration: 'شؤون التسجيل والقبول',
@@ -5173,6 +5181,7 @@
         if (tabKey === 'dashboard') renderDashboard(el);
         else if (tabKey === 'parent_portal') renderParentPortal(el);
         else if (tabKey === 'grades') renderGrades(el);
+        else if (tabKey === 'exams') renderExamsArchive(el);
         else if (tabKey === 'trash') renderTrash(el);
         else if (tabKey === 'tasks') renderTasks(el);
         else if (tabKey === 'plans') renderPlans(el);
@@ -5195,7 +5204,7 @@
         else if (tabKey === 'updates') renderUpdates(el);
         else if (tabKey === 'security') renderSecurityCenter(el);
         else if (tabKey === 'settings') renderSettings(el);
-        ['gr-stu', 'ex-stu', 'nm-stu', 'rs-stu', 'ts-stu', 'att-stu', 'ds-stu'].forEach((sid) => attachCenterCircleStudentCascade(sid));
+        ['gr-stu', 'ex-stu', 'exa-stu', 'nm-stu', 'rs-stu', 'ts-stu', 'att-stu', 'ds-stu'].forEach((sid) => attachCenterCircleStudentCascade(sid));
         injectCustomFieldsSection(el, tabKey);
         enhanceCardsIntoAccordions(el, tabKey);
         enhanceLongTablesCollapse(el);
@@ -7016,6 +7025,820 @@
         const avgNum = Number(((total / 200) * 100).toFixed(2));
         const rating = getGradeRating(avgNum);
         return { mem, rev, rec, perf, att, beh, les, total, avgNum, avgText: avgNum.toFixed(2) + '%', rating };
+      }
+
+      function rafiqCopyText(text, successMsg) {
+        const val = String(text || '');
+        if (!val) return showToast('لا يوجد محتوى للنسخ', true);
+        const done = () => showToast(successMsg || 'تم النسخ إلى الحافظة بنجاح ✓');
+        const fallback = () => {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = val;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.top = '-9999px';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            const ok = document.execCommand && document.execCommand('copy');
+            ta.remove();
+            if (ok) done();
+            else showToast('تعذر النسخ التلقائي — يرجى المحاولة يدوياً', true);
+          } catch (e) {
+            showToast('تعذر النسخ إلى الحافظة', true);
+          }
+        };
+        try {
+          if (navigator && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(val).then(done).catch(fallback);
+          } else {
+            fallback();
+          }
+        } catch (e) {
+          fallback();
+        }
+      }
+
+      function renderExamsArchive(el) {
+        const students = getScopedStudents();
+        const scopedCenters = isGlobalScopeUser() ? db.centers : getScopedCenters();
+        const isGlobal = isGlobalScopeUser();
+        const canUploadExams = hasPerm('manage_exam_uploads') || hasPerm('manage_grades') || isGeneralManager();
+        const canEditCatCriteria = hasPerm('manage_category_exam_criteria') || isGeneralManager();
+        const catCriteria = getCategoryExamCriteria();
+        const defaultSumMax = catCriteria.reduce((s, c) => s + Number(c.maxScore || 0), 0) || 100;
+        const ratingFromPct = (pct) => pct >= 90 ? 'ممتاز' : (pct >= 80 ? 'جيد جداً' : (pct >= 70 ? 'جيد' : (pct >= 60 ? 'مقبول' : 'ضعيف')));
+        const getExamCritCell = (ex, c) => {
+          if (!ex || !Array.isArray(ex.criteriaScores)) return '-';
+          const hit = ex.criteriaScores.find((x) => (x.id && x.id === c.id) || x.label === c.label);
+          if (!hit) return '-';
+          return hit.score + ' / ' + hit.maxScore;
+        };
+        const formatExamCopyBlock = (ex) => {
+          const stName = getStudentName(ex.studentId) || 'طالب';
+          const cName = getCenterName(ex.centerId) || '';
+          const cir = ex.circleName || '';
+          const critLines = Array.isArray(ex.criteriaScores) && ex.criteriaScores.length
+            ? '\nتفصيل البنود:\n' + ex.criteriaScores.map((cs) => `  • ${cs.label}: ${cs.score} / ${cs.maxScore}`).join('\n')
+            : '';
+          return [
+            `الطالب: ${stName} (${ex.studentId || '-'})`,
+            cName || cir ? `المركز / الحلقة: ${cName}${cir ? ' — ' + cir : ''}` : '',
+            `نوع الاختبار: ${ex.examType || '-'}`,
+            `العنوان / الفئة: ${ex.examTitle || '-'}`,
+            `التاريخ: ${ex.examDate || '-'}${critLines}`,
+            `المجموع: ${ex.score} / ${ex.maxScore}`,
+            `المعدل والتقدير: ${ex.pct}% (${ex.rating || ratingFromPct(Number(ex.pct || 0))})`,
+            ex.notes ? `ملاحظات: ${ex.notes}` : ''
+          ].filter(Boolean).join('\n');
+        };
+
+        const stuOpts = students.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.fullName)} (${escapeHtml(s.id)}) — ${escapeHtml(s.circleName || '')}</option>`).join('');
+        const allExams = getScopedList(db.examResults || []).slice().sort((a, b) => {
+          const da = (a.examDate || '') + ' ' + String(a.createdAt || '');
+          const db2 = (b.examDate || '') + ' ' + String(b.createdAt || '');
+          return db2.localeCompare(da);
+        });
+        const uniqueStuCount = new Set(allExams.map((x) => x.studentId)).size;
+        const avgAllPct = allExams.length ? (allExams.reduce((s, x) => s + Number(x.pct || 0), 0) / allExams.length).toFixed(1) : '0.0';
+        const maxAllPct = allExams.length ? Math.max(...allExams.map((x) => Number(x.pct || 0))).toFixed(1) : '0.0';
+
+        el.innerHTML = `
+          <div class="card no-print" style="border-right:4px solid var(--emerald); margin-bottom:14px;">
+            <div class="card-header">
+              <div>
+                <div class="card-title">🗂️ قسم الاختبارات — الأرشيف والمرجع الدائم</div>
+                <small style="color:var(--text-muted);">ارفع درجات الاختبارات والفئات، وابحث في أي وقت، وانسخ الدرجات مع اسم الطالب أو اطبع كشف أي طالب فوراً. مرتبط آلياً بقسم الدرجات والتقييم.</small>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                <span class="badge badge-gold">${allExams.length} سجل محفوظ</span>
+                ${isGeneralManager() ? `<button type="button" id="exa-btn-perms" class="btn btn-gold btn-sm">صلاحيات الاختبارات 🔐</button>` : ''}
+              </div>
+            </div>
+            <div class="grid-4">
+              <div class="kpi-card"><div class="kpi-label">إجمالي الاختبارات المؤرشفة</div><div class="kpi-value">${allExams.length}</div></div>
+              <div class="kpi-card"><div class="kpi-label">عدد الطلاب المختبرين</div><div class="kpi-value">${uniqueStuCount}</div></div>
+              <div class="kpi-card"><div class="kpi-label">المعدل العام</div><div class="kpi-value">${avgAllPct}%</div></div>
+              <div class="kpi-card"><div class="kpi-label">أعلى معدل مسجل</div><div class="kpi-value">${maxAllPct}%</div></div>
+            </div>
+          </div>
+
+          ${canEditCatCriteria ? `
+            <details class="card no-print" style="border-right:4px solid var(--gold); margin-bottom:14px; padding:12px 14px;">
+              <summary style="cursor:pointer; font-weight:800; color:var(--emerald);">⚙️ تخصيص بنود الاختبار والفئات (تسمية البنود والدرجة النهائية — ${catCriteria.length} بنود)</summary>
+              <div style="margin-top:10px;">
+                <div id="exa-cat-criteria-rows" style="display:flex; flex-direction:column; gap:8px; margin-bottom:10px;">
+                  ${catCriteria.map((c, idx) => `
+                    <div class="exa-cat-crit-row" data-cid="${escapeHtml(c.id)}" style="display:grid; grid-template-columns: 2fr 1fr auto; gap:8px; align-items:center;">
+                      <input type="text" class="form-control exa-cat-crit-label" value="${escapeHtml(c.label)}" placeholder="اسم البند ${idx + 1} (مثال: الحفظ / التلاوة / الأداء / المنهج)" />
+                      <input type="number" class="form-control exa-cat-crit-max" min="1" step="0.5" value="${c.maxScore}" placeholder="الدرجة النهائية" />
+                      <button type="button" class="btn btn-danger btn-sm btn-del-exa-cat-crit">حذف</button>
+                    </div>
+                  `).join('')}
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" id="btn-add-exa-cat-crit" class="btn btn-outline btn-sm">+ إضافة بند جديد</button>
+                  <button type="button" id="btn-save-exa-cat-crit" class="btn btn-primary btn-sm">حفظ البنود وتحديث الأرشيف آلياً ✓</button>
+                </div>
+              </div>
+            </details>
+          ` : ''}
+
+          ${canUploadExams ? `
+            <details class="card no-print" open style="border-top:4px solid var(--gold); margin-bottom:14px;">
+              <summary style="cursor:pointer; font-weight:800; color:var(--emerald); font-size:1.02rem; margin-bottom:8px;">📝 رفع وحفظ درجة اختبار / اختبار فئات جديد</summary>
+              <form id="exa-upload-form" style="margin-top:10px;">
+                <div class="grid-3">
+                  <div class="form-group"><label class="form-label">الطالب</label><select id="exa-stu" class="form-control" required>${stuOpts}</select></div>
+                  <div class="form-group">
+                    <label class="form-label">نوع الامتحان</label>
+                    <select id="exa-type" class="form-control">
+                      <option value="اختبار الفئات" selected>اختبار الفئات</option>
+                      <option value="امتحان أسبوعي">امتحان أسبوعي</option>
+                      <option value="امتحان شهري">امتحان شهري</option>
+                      <option value="امتحان ربعي">امتحان ربعي</option>
+                      <option value="امتحان نصفي">امتحان نصفي</option>
+                      <option value="امتحان سنوي">امتحان سنوي</option>
+                    </select>
+                  </div>
+                  <div class="form-group"><label class="form-label">عنوان الامتحان / الفئة</label><input type="text" id="exa-title" class="form-control" placeholder="مثال: فئة 5 أجزاء / اختبار شهر رجب" required /></div>
+                </div>
+
+                <div style="background:#fcfaf2; border:1.5px solid #e6d39a; border-radius:12px; padding:12px; margin-bottom:12px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:800; color:var(--emerald); margin:0;">
+                      <input type="checkbox" id="exa-use-criteria" checked />
+                      <span>📋 احتساب درجات البنود التفصيلية تلقائياً (${catCriteria.length} بنود)</span>
+                    </label>
+                    <span id="exa-live-avg-badge" class="badge badge-emerald">المجموع: 0 / ${defaultSumMax} • المعدل: 0%</span>
+                  </div>
+                  <div id="exa-crit-inputs-wrap" style="display:flex; flex-direction:column; gap:8px;">
+                    ${catCriteria.map((c) => `
+                      <div class="exa-crit-entry-row" data-cid="${escapeHtml(c.id)}" data-clabel="${escapeHtml(c.label)}" style="display:grid; grid-template-columns: 1.4fr 1fr 1fr; gap:8px; align-items:end; background:#fff; padding:8px; border-radius:8px; border:1px solid #ece4cb;">
+                        <div>
+                          <div style="font-size:0.75rem; color:var(--text-muted);">اسم البند</div>
+                          <strong style="color:var(--emerald); font-size:0.95rem;">${escapeHtml(c.label)}</strong>
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                          <label class="form-label" style="font-size:0.76rem;">الدرجة النهائية</label>
+                          <input type="number" class="form-control exa-crit-max-inp" min="1" step="0.5" value="${c.maxScore}" />
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                          <label class="form-label" style="font-size:0.76rem;">درجة الطالب الفعلية</label>
+                          <input type="number" class="form-control exa-crit-score-inp" min="0" step="0.5" value="0" />
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <div class="rafiq-compact-grid-2" style="margin-bottom:10px;">
+                  <div class="form-group"><label class="form-label">تاريخ الامتحان</label><input type="date" id="exa-date" class="form-control" value="${new Date().toISOString().split('T')[0]}" required /></div>
+                  <div class="form-group"><label class="form-label">المجموع (المحصلة)</label><input type="number" id="exa-score" class="form-control" min="0" step="0.5" value="0" required /></div>
+                  <div class="form-group"><label class="form-label">الدرجة النهائية الكلية</label><input type="number" id="exa-max" class="form-control" min="1" step="0.5" value="${defaultSumMax}" required /></div>
+                  <div class="form-group"><label class="form-label">ملاحظات</label><input type="text" id="exa-notes" class="form-control" placeholder="اختياري" /></div>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                  <button type="submit" class="btn btn-primary">رفع وحفظ في الأرشيف ✓</button>
+                  <label class="btn btn-outline btn-sm" style="cursor:pointer; margin:0;">
+                    استيراد جماعي من ملف CSV 📄
+                    <input type="file" id="exa-csv-file" accept=".csv,.txt" style="display:none;" />
+                  </label>
+                  <small style="color:var(--text-muted);">(صيغة CSV: رقم الطالب أو اسمه، الدرجة، الدرجة العظمى، ملاحظة)</small>
+                </div>
+              </form>
+            </details>
+          ` : ''}
+
+          <div class="card no-print" style="border-right:4px solid var(--emerald); margin-bottom:14px;">
+            <div class="card-header">
+              <div>
+                <div class="card-title">🔎 البحث والتصفية في أرشيف الاختبارات</div>
+                <small style="color:var(--text-muted);">اختر طالباً لعرض وطباعة كامل درجاته المؤرشفة أو صفِّ حسب المركز أو الحلقة أو التاريخ.</small>
+              </div>
+              <button type="button" id="exa-f-reset" class="btn btn-outline btn-sm">عرض الكل (${allExams.length})</button>
+            </div>
+            <div class="rafiq-compact-grid-2" style="margin-bottom:10px;">
+              ${isGlobal ? `
+                <div class="form-group">
+                  <label class="form-label">1. المركز</label>
+                  <select id="exa-f-center" class="form-control">
+                    <option value="">كل المراكز</option>
+                    ${scopedCenters.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}
+                  </select>
+                </div>
+              ` : `<input type="hidden" id="exa-f-center" value="${escapeHtml(currentUser.centerId || (scopedCenters[0] ? scopedCenters[0].id : ''))}" />`}
+              <div class="form-group">
+                <label class="form-label">${isGlobal ? '2. الحلقة' : '1. الحلقة'}</label>
+                <select id="exa-f-circle" class="form-control"><option value="">كل الحلقات</option></select>
+              </div>
+              <div class="form-group rafiq-span-2">
+                <label class="form-label">${isGlobal ? '3. الطالب (مرجع درجات طالب محدد)' : '2. الطالب'}</label>
+                <select id="exa-f-stu" class="form-control">
+                  <option value="">كل الطلاب</option>
+                  ${stuOpts}
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">نوع الاختبار</label>
+                <select id="exa-f-type" class="form-control">
+                  <option value="">كل الأنواع</option>
+                  <option value="اختبار الفئات">اختبار الفئات</option>
+                  <option value="امتحان أسبوعي">امتحان أسبوعي</option>
+                  <option value="امتحان شهري">امتحان شهري</option>
+                  <option value="امتحان ربعي">امتحان ربعي</option>
+                  <option value="امتحان نصفي">امتحان نصفي</option>
+                  <option value="امتحان سنوي">امتحان سنوي</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">اختيار شهر سريع</label>
+                <input type="month" id="exa-f-month" class="form-control" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">من تاريخ</label>
+                <input type="date" id="exa-f-from" class="form-control" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">إلى تاريخ</label>
+                <input type="date" id="exa-f-to" class="form-control" />
+              </div>
+              <div class="form-group rafiq-span-2">
+                <label class="form-label">بحث سريع (اسم الطالب / الرقم / العنوان / الفئة / الملاحظات)</label>
+                <input type="search" id="exa-f-q" class="form-control" placeholder="اكتب للبحث الفوري..." />
+              </div>
+            </div>
+            <div class="rafiq-action-grid" style="margin-bottom:6px;">
+              <button type="button" id="exa-btn-copy-all" class="btn btn-gold btn-sm">نسخ النتائج 📋</button>
+              <button type="button" id="exa-btn-print" class="btn btn-primary btn-sm">طباعة 🖨️</button>
+              <button type="button" id="exa-btn-pdf" class="btn btn-primary btn-sm">تصدير PDF 📄</button>
+              <button type="button" id="exa-btn-xls" class="btn btn-gold btn-sm">تصدير Excel 📥</button>
+              <button type="button" id="exa-btn-csv" class="btn btn-outline btn-sm">CSV 📊</button>
+              <button type="button" id="exa-btn-clear-chk" class="btn btn-outline btn-sm">إلغاء التحديد ✕</button>
+            </div>
+            <small id="exa-chk-info" style="color:var(--text-muted); font-weight:700; display:block;"></small>
+          </div>
+
+          <div id="exa-student-banner" class="hidden" style="margin-bottom:14px;"></div>
+
+          <div class="card" id="exa-results-card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">📋 سجل أرشيف الاختبارات واختبارات الفئات</div>
+                <small id="exa-results-sub" style="color:var(--text-muted);"></small>
+              </div>
+              <span class="badge badge-emerald" id="exa-count-badge">${allExams.length} نتيجة</span>
+            </div>
+            <div class="table-responsive">
+              <table id="exa-results-table">
+                <thead>
+                  <tr>
+                    <th class="no-print" style="width:34px;"><input type="checkbox" id="exa-chk-all" title="تحديد الكل" /></th>
+                    <th>التاريخ</th>
+                    <th>الطالب</th>
+                    <th>المركز / الحلقة</th>
+                    <th>نوع الاختبار</th>
+                    <th>العنوان / الفئة</th>
+                    ${catCriteria.map((c) => `<th>${escapeHtml(c.label)} (${c.maxScore})</th>`).join('')}
+                    <th>المجموع</th>
+                    <th>المعدل والتقدير</th>
+                    <th>ملاحظات</th>
+                    <th>بواسطة</th>
+                    <th class="no-print">نسخ / طباعة / إجراء</th>
+                  </tr>
+                </thead>
+                <tbody id="exa-results-tbody"></tbody>
+              </table>
+            </div>
+            <div id="exa-charts-wrap"></div>
+          </div>
+        `;
+
+        attachCenterCircleStudentCascade('exa-stu');
+
+        // GM permissions modal
+        document.getElementById('exa-btn-perms')?.addEventListener('click', () => {
+          const targetUsers = (db.users || []).filter((u) => u.role !== 'general_manager' && u.role !== 'student' && u.role !== 'parent');
+          openModal(`
+            <h3 style="color:var(--emerald); margin-bottom:10px;">صلاحيات قسم الاختبارات وبنود الفئات</h3>
+            <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:12px;">حدّد من يُسمح له برفع الدرجات ومن يُسمح له بتسمية وتعديل بنود اختبار الفئات:</p>
+            <div style="max-height:330px; overflow:auto; border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:14px;">
+              ${targetUsers.map((u) => {
+                const upOk = (u.permissions && typeof u.permissions === 'object') ? !!u.permissions.manage_exam_uploads : !!defaultPermsForRole(u.role).manage_exam_uploads;
+                const crOk = (u.permissions && typeof u.permissions === 'object') ? !!u.permissions.manage_category_exam_criteria : false;
+                return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 4px; border-bottom:1px solid #f0f0f0;">
+                  <span><strong>${escapeHtml(u.fullName)}</strong> <small style="color:var(--text-muted);">(${escapeHtml(ROLE_LABELS[u.role] || u.role)})</small></span>
+                  <div style="display:flex; gap:12px; font-size:0.84rem;">
+                    <label style="cursor:pointer;"><input type="checkbox" class="exa-p-up" data-uid="${escapeHtml(u.id)}" ${upOk ? 'checked' : ''} /> رفع الدرجات</label>
+                    <label style="cursor:pointer;"><input type="checkbox" class="exa-p-cr" data-uid="${escapeHtml(u.id)}" ${crOk ? 'checked' : ''} /> تسمية بنود الفئات</label>
+                  </div>
+                </div>`;
+              }).join('')}
+            </div>
+            <div style="display:flex; gap:8px; justify-content:flex-end;">
+              <button type="button" id="exa-perm-cancel" class="btn btn-outline">إلغاء</button>
+              <button type="button" id="exa-perm-save" class="btn btn-primary">حفظ الصلاحيات ✓</button>
+            </div>
+          `);
+          document.getElementById('exa-perm-cancel')?.addEventListener('click', closeModal);
+          document.getElementById('exa-perm-save')?.addEventListener('click', () => {
+            document.querySelectorAll('.exa-p-up').forEach((chk) => {
+              const uid = chk.getAttribute('data-uid');
+              const u = (db.users || []).find((x) => x.id === uid);
+              if (!u) return;
+              if (!u.permissions || typeof u.permissions !== 'object') u.permissions = Object.assign({}, defaultPermsForRole(u.role));
+              u.permissions.manage_exam_uploads = !!chk.checked;
+            });
+            document.querySelectorAll('.exa-p-cr').forEach((chk) => {
+              const uid = chk.getAttribute('data-uid');
+              const u = (db.users || []).find((x) => x.id === uid);
+              if (!u) return;
+              if (!u.permissions || typeof u.permissions !== 'object') u.permissions = Object.assign({}, defaultPermsForRole(u.role));
+              u.permissions.manage_category_exam_criteria = !!chk.checked;
+            });
+            saveDB();
+            closeModal();
+            showToast('تم حفظ صلاحيات الاختبارات بنجاح ✓');
+          });
+        });
+
+        // Criteria editor
+        const exaCritRowsWrap = document.getElementById('exa-cat-criteria-rows');
+        const wireExaCritDel = () => {
+          exaCritRowsWrap?.querySelectorAll('.btn-del-exa-cat-crit').forEach((b) => {
+            b.onclick = () => b.closest('.exa-cat-crit-row')?.remove();
+          });
+        };
+        wireExaCritDel();
+        document.getElementById('btn-add-exa-cat-crit')?.addEventListener('click', () => {
+          if (!exaCritRowsWrap) return;
+          const idx = exaCritRowsWrap.querySelectorAll('.exa-cat-crit-row').length + 1;
+          const div = document.createElement('div');
+          div.className = 'exa-cat-crit-row';
+          div.setAttribute('data-cid', 'cr_' + Date.now() + '_' + idx);
+          div.style.cssText = 'display:grid; grid-template-columns: 2fr 1fr auto; gap:8px; align-items:center;';
+          div.innerHTML = `<input type="text" class="form-control exa-cat-crit-label" placeholder="اسم البند ${idx}" /><input type="number" class="form-control exa-cat-crit-max" min="1" step="0.5" value="25" placeholder="الدرجة النهائية" /><button type="button" class="btn btn-danger btn-sm btn-del-exa-cat-crit">حذف</button>`;
+          exaCritRowsWrap.appendChild(div);
+          wireExaCritDel();
+        });
+        document.getElementById('btn-save-exa-cat-crit')?.addEventListener('click', () => {
+          if (!exaCritRowsWrap) return;
+          const nextList = [];
+          exaCritRowsWrap.querySelectorAll('.exa-cat-crit-row').forEach((row, i) => {
+            const label = (row.querySelector('.exa-cat-crit-label')?.value || '').trim();
+            const maxScore = Math.max(1, Number(row.querySelector('.exa-cat-crit-max')?.value || 100));
+            if (label) nextList.push({ id: row.getAttribute('data-cid') || ('cr_' + i), label, maxScore });
+          });
+          if (!nextList.length) return showToast('أضف بنداً واحداً على الأقل', true);
+          if (!db.settings) db.settings = {};
+          db.settings.categoryExamCriteria = nextList;
+          saveDB();
+          showToast('تم حفظ البنود وتحديث الأرشيف آلياً ✓');
+          renderExamsArchive(el);
+        });
+
+        // Upload form criteria auto-calc
+        const exaUseCritChk = document.getElementById('exa-use-criteria');
+        const exaCritInputsWrap = document.getElementById('exa-crit-inputs-wrap');
+        const exaLiveBadge = document.getElementById('exa-live-avg-badge');
+        const recalcExaCriteria = () => {
+          const scoreInp = document.getElementById('exa-score');
+          const maxInp = document.getElementById('exa-max');
+          if (!scoreInp || !maxInp) return;
+          if (exaUseCritChk && exaUseCritChk.checked && exaCritInputsWrap) {
+            let sumScore = 0, sumMax = 0;
+            exaCritInputsWrap.querySelectorAll('.exa-crit-entry-row').forEach((row) => {
+              const mx = Math.max(1, Number(row.querySelector('.exa-crit-max-inp')?.value || 1));
+              const sc = Math.min(mx, Math.max(0, Number(row.querySelector('.exa-crit-score-inp')?.value || 0)));
+              sumScore += sc;
+              sumMax += mx;
+            });
+            scoreInp.value = sumScore;
+            maxInp.value = Math.max(1, sumMax);
+            const pct = Number(((sumScore / Math.max(1, sumMax)) * 100).toFixed(1));
+            if (exaLiveBadge) exaLiveBadge.textContent = `المجموع: ${sumScore} / ${sumMax} • المعدل: ${pct}% (${ratingFromPct(pct)})`;
+          } else {
+            const sc = Number(scoreInp.value || 0);
+            const mx = Math.max(1, Number(maxInp.value || 100));
+            const pct = Number(((sc / mx) * 100).toFixed(1));
+            if (exaLiveBadge) exaLiveBadge.textContent = `المجموع: ${sc} / ${mx} • المعدل: ${pct}% (${ratingFromPct(pct)})`;
+          }
+        };
+        exaUseCritChk?.addEventListener('change', () => {
+          if (exaCritInputsWrap) exaCritInputsWrap.classList.toggle('hidden', !exaUseCritChk.checked);
+          recalcExaCriteria();
+        });
+        exaCritInputsWrap?.querySelectorAll('.exa-crit-max-inp, .exa-crit-score-inp').forEach((inp) => inp.addEventListener('input', recalcExaCriteria));
+        document.getElementById('exa-score')?.addEventListener('input', recalcExaCriteria);
+        document.getElementById('exa-max')?.addEventListener('input', recalcExaCriteria);
+
+        document.getElementById('exa-upload-form')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const stuId = document.getElementById('exa-stu').value;
+          const stu = db.students.find((x) => x.id === stuId);
+          if (!stu) return showToast('اختر الطالب أولاً', true);
+          const examType = document.getElementById('exa-type').value;
+          let criteriaScores = [];
+          if (exaUseCritChk && exaUseCritChk.checked && exaCritInputsWrap) {
+            exaCritInputsWrap.querySelectorAll('.exa-crit-entry-row').forEach((row) => {
+              const mx = Math.max(1, Number(row.querySelector('.exa-crit-max-inp')?.value || 1));
+              const sc = Math.min(mx, Math.max(0, Number(row.querySelector('.exa-crit-score-inp')?.value || 0)));
+              criteriaScores.push({
+                id: row.getAttribute('data-cid') || '',
+                label: row.getAttribute('data-clabel') || '',
+                score: sc,
+                maxScore: mx
+              });
+            });
+          }
+          const score = Number(document.getElementById('exa-score').value || 0);
+          const maxScore = Math.max(1, Number(document.getElementById('exa-max').value || 100));
+          const pct = Number(((score / maxScore) * 100).toFixed(1));
+          if (!Array.isArray(db.examResults)) db.examResults = [];
+          db.examResults.push({
+            id: 'ex_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            studentId: stuId,
+            centerId: stu.centerId,
+            circleName: stu.circleName || '',
+            examType,
+            examTitle: document.getElementById('exa-title').value.trim(),
+            examDate: document.getElementById('exa-date').value,
+            score,
+            maxScore,
+            pct,
+            rating: ratingFromPct(pct),
+            criteriaScores,
+            notes: document.getElementById('exa-notes').value.trim(),
+            recordedBy: currentUser.fullName,
+            createdAt: Date.now()
+          });
+          saveDB();
+          logOperation('رفع درجة في أرشيف الاختبارات', stu.fullName + ' — ' + score + '/' + maxScore);
+          showToast('تم حفظ الدرجة في أرشيف الاختبارات بنجاح ✓');
+          renderExamsArchive(el);
+        });
+
+        document.getElementById('exa-csv-file')?.addEventListener('change', function () {
+          const f = this.files && this.files[0];
+          if (!f) return;
+          const examType = document.getElementById('exa-type')?.value || 'اختبار الفئات';
+          const examTitle = document.getElementById('exa-title')?.value.trim() || ('دفعة ' + examType);
+          const examDate = document.getElementById('exa-date')?.value || new Date().toISOString().split('T')[0];
+          const r = new FileReader();
+          r.onload = (ev) => {
+            const lines = String(ev.target.result || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+            if (!Array.isArray(db.examResults)) db.examResults = [];
+            let added = 0;
+            lines.forEach((ln) => {
+              const cols = ln.split(/[,;\t]/).map((c) => c.trim().replace(/^"|"$/g, ''));
+              if (cols.length < 2) return;
+              const key = cols[0];
+              const sc = Number(cols[1]);
+              if (Number.isNaN(sc)) return;
+              const mx = Math.max(1, Number(cols[2] || 100));
+              const stu = students.find((s) => s.id === key || s.fullName === key || (s.fullName && s.fullName.includes(key)));
+              if (!stu) return;
+              const pct = Number(((sc / mx) * 100).toFixed(1));
+              db.examResults.push({
+                id: 'ex_' + Date.now() + '_' + added + '_' + Math.floor(Math.random() * 100),
+                studentId: stu.id,
+                centerId: stu.centerId,
+                circleName: stu.circleName || '',
+                examType,
+                examTitle,
+                examDate,
+                score: sc,
+                maxScore: mx,
+                pct,
+                rating: ratingFromPct(pct),
+                notes: cols[3] || '',
+                recordedBy: currentUser.fullName,
+                createdAt: Date.now()
+              });
+              added++;
+            });
+            if (added > 0) {
+              saveDB();
+              logOperation('استيراد درجات CSV في الاختبارات', added + ' نتيجة');
+              showToast('تم رفع ' + added + ' درجة امتحان إلى الأرشيف ✓');
+              renderExamsArchive(el);
+            } else {
+              showToast('لم يتم التعرف على بيانات صالحة في الملف', true);
+            }
+          };
+          r.readAsText(f, 'UTF-8');
+        });
+
+        // Archive Filtering, Selection, Copy, Print, Export
+        const fCenter = document.getElementById('exa-f-center');
+        const fCircle = document.getElementById('exa-f-circle');
+        const fStu = document.getElementById('exa-f-stu');
+        const fType = document.getElementById('exa-f-type');
+        const fMonth = document.getElementById('exa-f-month');
+        const fFrom = document.getElementById('exa-f-from');
+        const fTo = document.getElementById('exa-f-to');
+        const fQ = document.getElementById('exa-f-q');
+        const chkAll = document.getElementById('exa-chk-all');
+        const chkInfo = document.getElementById('exa-chk-info');
+        const tbody = document.getElementById('exa-results-tbody');
+        const stuBanner = document.getElementById('exa-student-banner');
+        const countBadge = document.getElementById('exa-count-badge');
+        const resSub = document.getElementById('exa-results-sub');
+
+        let lastFilteredExams = allExams.slice();
+        const selectedExIds = new Set();
+
+        const syncFilterCircles = () => {
+          if (!fCircle || fCircle.tagName !== 'SELECT') return;
+          const cid = fCenter ? fCenter.value : '';
+          const cirMap = new Map();
+          (cid ? getActiveCirclesForCenter(cid) : getActiveCirclesForCenter('')).forEach((c) => {
+            const k = normAr(c);
+            if (k && !cirMap.has(k)) cirMap.set(k, c);
+          });
+          students.filter((s) => !cid || s.centerId === cid).forEach((s) => {
+            const raw = String(s.circleName || '').trim();
+            const k = normAr(raw);
+            if (k && !cirMap.has(k)) cirMap.set(k, raw);
+          });
+          const cur = fCircle.value;
+          fCircle.innerHTML = '<option value="">كل الحلقات</option>' + Array.from(cirMap.values()).map((c) => `<option value="${escapeHtml(c)}" ${normAr(c) === normAr(cur) ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
+        };
+        const syncFilterStudents = () => {
+          if (!fStu || fStu.tagName !== 'SELECT') return;
+          const cid = fCenter ? fCenter.value : '';
+          const cir = fCircle ? fCircle.value : '';
+          const cur = fStu.value;
+          const list = sortArabicByName(students.filter((s) => (!cid || s.centerId === cid) && (!cir || normAr(s.circleName) === normAr(cir))), (s) => s.fullName);
+          fStu.innerHTML = `<option value="">كل الطلاب (${list.length})</option>` + list.map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === cur ? 'selected' : ''}>${escapeHtml(s.fullName)} (${escapeHtml(s.id)})</option>`).join('');
+          if (cur && !list.some((s) => s.id === cur)) fStu.value = '';
+        };
+        syncFilterCircles();
+        syncFilterStudents();
+
+        const examExportHeaders = ['التاريخ', 'الطالب', 'المركز / الحلقة', 'نوع الاختبار', 'العنوان / الفئة', ...catCriteria.map((c) => c.label + ' (' + c.maxScore + ')'), 'المجموع', 'المعدل والتقدير', 'ملاحظات', 'بواسطة'];
+        const examToRowArray = (ex) => [
+          ex.examDate || '',
+          getStudentName(ex.studentId) + ' (' + (ex.studentId || '') + ')',
+          (getCenterName(ex.centerId) || '') + (ex.circleName ? ' — ' + ex.circleName : ''),
+          ex.examType || '',
+          ex.examTitle || '',
+          ...catCriteria.map((c) => getExamCritCell(ex, c)),
+          ex.score + ' / ' + ex.maxScore,
+          ex.pct + '% — ' + (ex.rating || '-'),
+          ex.notes || '-',
+          ex.recordedBy || '-'
+        ];
+        const getActiveExportExams = () => selectedExIds.size ? lastFilteredExams.filter((x) => selectedExIds.has(x.id)) : lastFilteredExams;
+        const updateChkInfo = () => {
+          if (chkInfo) chkInfo.textContent = selectedExIds.size ? `تم تحديد ${selectedExIds.size} نتيجة للنسخ أو الطباعة أو التصدير` : '';
+        };
+
+        const printExamsList = (list, title, subtitle, isPdf) => {
+          const rows = list.map(examToRowArray);
+          const bodyHtml = `<div style="margin-bottom:10px;"><h2 style="color:#0B3D2E; margin:0 0 4px;">${escapeHtml(title)}</h2>${subtitle ? `<p style="color:#555; margin:0; font-size:0.9rem;">${escapeHtml(subtitle)}</p>` : ''}</div><table><thead><tr>` +
+            examExportHeaders.map((h) => '<th>' + escapeHtml(h) + '</th>').join('') +
+            '</tr></thead><tbody>' +
+            (rows.length ? rows.map((r) => '<tr>' + r.map((c) => '<td>' + escapeHtml(c) + '</td>').join('') + '</tr>').join('') : `<tr><td colspan="${examExportHeaders.length}" style="text-align:center;">لا توجد نتائج مطابقة</td></tr>`) +
+            '</tbody></table>';
+          rafiqPrintHtml(title, bodyHtml, !!isPdf);
+        };
+
+        const refreshArchive = () => {
+          const cid = fCenter ? fCenter.value : '';
+          const cir = fCircle ? fCircle.value : '';
+          const sid = fStu ? fStu.value : '';
+          const tp = fType ? fType.value : '';
+          const dFrom = fFrom ? fFrom.value : '';
+          const dTo = fTo ? fTo.value : '';
+          const q = (fQ ? fQ.value : '').trim();
+          const nCir = normAr(cir);
+
+          lastFilteredExams = allExams.filter((ex) => {
+            if (cid && ex.centerId !== cid) return false;
+            if (nCir && normAr(ex.circleName) !== nCir) return false;
+            if (sid && ex.studentId !== sid) return false;
+            if (tp && (ex.examType || '') !== tp) return false;
+            if (dFrom && (ex.examDate || '') < dFrom) return false;
+            if (dTo && (ex.examDate || '') > dTo) return false;
+            if (q) {
+              const hay = [
+                getStudentName(ex.studentId), ex.studentId, getCenterName(ex.centerId),
+                ex.circleName, ex.examType, ex.examTitle, ex.notes, ex.recordedBy,
+                (ex.criteriaScores || []).map((c) => c.label + ' ' + c.score).join(' ')
+              ].join(' ');
+              if (!arabicSearchMatch(hay, q)) return false;
+            }
+            return true;
+          });
+
+          if (countBadge) countBadge.textContent = lastFilteredExams.length + ' نتيجة';
+          if (resSub) resSub.textContent = lastFilteredExams.length ? `معروض ${lastFilteredExams.length} من أصل ${allExams.length} سجل` : 'لا توجد نتائج مطابقة للتصفية الحالية';
+
+          // Student reference banner
+          if (stuBanner) {
+            if (sid) {
+              const stu = students.find((s) => s.id === sid);
+              const avgS = lastFilteredExams.length ? (lastFilteredExams.reduce((s, x) => s + Number(x.pct || 0), 0) / lastFilteredExams.length).toFixed(1) : '0.0';
+              const hiS = lastFilteredExams.length ? Math.max(...lastFilteredExams.map((x) => Number(x.pct || 0))).toFixed(1) : '0.0';
+              stuBanner.classList.remove('hidden');
+              stuBanner.innerHTML = `
+                <div class="card" style="border-right:4px solid var(--gold); background:#fcfaf2; padding:12px 16px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                    <div>
+                      <div style="font-weight:800; color:var(--emerald); font-size:1rem;">🎓 ملف ومرجع درجات الطالب: ${escapeHtml(stu ? stu.fullName : getStudentName(sid))} (${escapeHtml(sid)})</div>
+                      <small style="color:var(--text-muted);">${escapeHtml(stu ? (getCenterName(stu.centerId) + ' — ' + (stu.circleName || '')) : '')} • عدد الاختبارات: <strong>${lastFilteredExams.length}</strong> • المعدل التراكمي: <strong>${avgS}%</strong> • أعلى نتيجة: <strong>${hiS}%</strong></small>
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <button type="button" id="exa-stu-copy" class="btn btn-gold btn-sm">نسخ كشف الطالب 📋</button>
+                      <button type="button" id="exa-stu-print" class="btn btn-primary btn-sm">طباعة كشف الطالب 🖨️</button>
+                    </div>
+                  </div>
+                </div>
+              `;
+              document.getElementById('exa-stu-copy')?.addEventListener('click', () => {
+                if (!lastFilteredExams.length) return showToast('لا توجد درجات لهذا الطالب', true);
+                const hdr = `🎓 كشف درجات الاختبارات — ${stu ? stu.fullName : getStudentName(sid)} (${sid})\nعدد الاختبارات: ${lastFilteredExams.length} | المعدل: ${avgS}%\n------------------\n`;
+                rafiqCopyText(hdr + lastFilteredExams.map(formatExamCopyBlock).join('\n------------------\n'), 'تم نسخ كشف درجات الطالب بالكامل ✓');
+              });
+              document.getElementById('exa-stu-print')?.addEventListener('click', () => {
+                printExamsList(lastFilteredExams, 'كشف درجات الاختبارات — ' + (stu ? stu.fullName : getStudentName(sid)), `الرقم: ${sid} • عدد الاختبارات: ${lastFilteredExams.length} • المعدل التراكمي: ${avgS}%`, false);
+              });
+            } else {
+              stuBanner.classList.add('hidden');
+              stuBanner.innerHTML = '';
+            }
+          }
+
+          if (tbody) {
+            tbody.innerHTML = lastFilteredExams.length ? lastFilteredExams.map((ex) => `
+              <tr data-exid="${escapeHtml(ex.id)}">
+                <td class="no-print"><input type="checkbox" class="exa-row-chk" data-exid="${escapeHtml(ex.id)}" ${selectedExIds.has(ex.id) ? 'checked' : ''} /></td>
+                <td>${escapeHtml(ex.examDate || '')}</td>
+                <td><strong>${escapeHtml(getStudentName(ex.studentId))}</strong><br><small style="color:var(--text-muted);">${escapeHtml(ex.studentId || '')}</small></td>
+                <td><small>${escapeHtml(getCenterName(ex.centerId) || '')}${ex.circleName ? '<br>' + escapeHtml(ex.circleName) : ''}</small></td>
+                <td><span class="badge badge-gold">${escapeHtml(ex.examType || '')}</span></td>
+                <td>${escapeHtml(ex.examTitle || '')}</td>
+                ${catCriteria.map((c) => `<td>${escapeHtml(getExamCritCell(ex, c))}</td>`).join('')}
+                <td><strong>${ex.score} / ${ex.maxScore}</strong></td>
+                <td><span class="badge badge-emerald">${ex.pct}% — ${escapeHtml(ex.rating || '-')}</span></td>
+                <td>${escapeHtml(ex.notes || '-')}</td>
+                <td><small>${escapeHtml(ex.recordedBy || '-')}</small></td>
+                <td class="no-print" style="white-space:nowrap;">
+                  <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-gold btn-sm btn-exa-copy-one" data-exid="${escapeHtml(ex.id)}" title="نسخ الدرجة مع اسم الطالب">نسخ 📋</button>
+                    <button type="button" class="btn btn-outline btn-sm btn-exa-print-one" data-exid="${escapeHtml(ex.id)}" title="طباعة بطاقة نتيجة هذا الاختبار">طباعة 🖨️</button>
+                    ${canUploadExams ? `<button type="button" class="btn btn-danger btn-sm btn-exa-del-one" data-exid="${escapeHtml(ex.id)}">حذف</button>` : ''}
+                  </div>
+                </td>
+              </tr>
+            `).join('') : `<tr><td colspan="${11 + catCriteria.length}" style="text-align:center;">لا توجد اختبارات مطابقة للبحث</td></tr>`;
+
+            tbody.querySelectorAll('.exa-row-chk').forEach((chk) => {
+              chk.addEventListener('change', () => {
+                const id = chk.getAttribute('data-exid');
+                if (chk.checked) selectedExIds.add(id);
+                else selectedExIds.delete(id);
+                updateChkInfo();
+              });
+            });
+            tbody.querySelectorAll('.btn-exa-copy-one').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                const ex = allExams.find((x) => x.id === btn.getAttribute('data-exid'));
+                if (ex) rafiqCopyText(formatExamCopyBlock(ex), 'تم نسخ درجة ' + getStudentName(ex.studentId) + ' ✓');
+              });
+            });
+            tbody.querySelectorAll('.btn-exa-print-one').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                const ex = allExams.find((x) => x.id === btn.getAttribute('data-exid'));
+                if (!ex) return;
+                const critHtml = Array.isArray(ex.criteriaScores) && ex.criteriaScores.length
+                  ? `<table style="margin-top:12px;"><thead><tr><th>البند</th><th>الدرجة الفعلية</th><th>الدرجة النهائية</th></tr></thead><tbody>${ex.criteriaScores.map((c) => `<tr><td>${escapeHtml(c.label)}</td><td>${c.score}</td><td>${c.maxScore}</td></tr>`).join('')}</tbody></table>`
+                  : '';
+                const cardHtml = `<div style="border:2px solid #0B3D2E; border-radius:12px; padding:18px; max-width:680px; margin:0 auto;">
+                  <h2 style="color:#0B3D2E; margin:0 0 8px;">إشعار نتيجة اختبار — ${escapeHtml(ex.examTitle || ex.examType || '')}</h2>
+                  <p style="margin:4px 0;"><strong>اسم الطالب:</strong> ${escapeHtml(getStudentName(ex.studentId))} (${escapeHtml(ex.studentId || '')})</p>
+                  <p style="margin:4px 0;"><strong>المركز / الحلقة:</strong> ${escapeHtml(getCenterName(ex.centerId) || '')}${ex.circleName ? ' — ' + escapeHtml(ex.circleName) : ''}</p>
+                  <p style="margin:4px 0;"><strong>نوع الاختبار:</strong> ${escapeHtml(ex.examType || '')} • <strong>التاريخ:</strong> ${escapeHtml(ex.examDate || '')}</p>
+                  ${critHtml}
+                  <div style="margin-top:14px; padding:10px; background:#f4f7f5; border-radius:8px; font-weight:800; color:#0B3D2E; font-size:1.05rem;">
+                    المجموع: ${ex.score} / ${ex.maxScore} &nbsp;|&nbsp; المعدل: ${ex.pct}% &nbsp;|&nbsp; التقدير: ${escapeHtml(ex.rating || '-')}
+                  </div>
+                  ${ex.notes ? `<p style="margin-top:10px;"><strong>ملاحظات:</strong> ${escapeHtml(ex.notes)}</p>` : ''}
+                  <p style="margin-top:12px; font-size:0.84rem; color:#666;">رُصدت بواسطة: ${escapeHtml(ex.recordedBy || '-')}</p>
+                </div>`;
+                rafiqPrintHtml('نتيجة اختبار — ' + getStudentName(ex.studentId), cardHtml, false);
+              });
+            });
+            tbody.querySelectorAll('.btn-exa-del-one').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                const exid = btn.getAttribute('data-exid');
+                db.examResults = (db.examResults || []).filter((x) => x.id !== exid);
+                saveDB();
+                showToast('تم حذف نتيجة الاختبار من الأرشيف');
+                renderExamsArchive(el);
+              });
+            });
+          }
+
+          enhanceLongTablesCollapse(document.getElementById('exa-results-card'), 12);
+
+          // Visual Charts Panel (isolated with try/catch)
+          const exaChWrap = document.getElementById('exa-charts-wrap');
+          if (exaChWrap && typeof renderRafiqChartsPanel === 'function') {
+            try {
+              const sortedEx = lastFilteredExams.slice().sort((a, b) => (a.examDate || '').localeCompare(b.examDate || ''));
+              const exDates = sortedEx.slice(-12).map((x) => x.examDate || '-');
+              const exPcts = sortedEx.slice(-12).map((x) => Number(x.pct || 0));
+              const stuMap = {};
+              sortedEx.forEach((x) => { stuMap[getStudentName(x.studentId) || 'طالب'] = Number(x.pct || 0); });
+              let cEx = 0, cVg = 0, cGd = 0, cLow = 0;
+              sortedEx.forEach((x) => {
+                const p = Number(x.pct || 0);
+                if (p >= 90) cEx++; else if (p >= 80) cVg++; else if (p >= 70) cGd++; else cLow++;
+              });
+              renderRafiqChartsPanel(exaChWrap, {
+                title: 'رسومات ومنحنيات أرشيف الاختبارات',
+                subtitle: `تحليل بصري للنتائج المعروضة (${lastFilteredExams.length} سجل)`,
+                charts: [
+                  { type: 'line', title: 'منحنى المعدلات (%)', labels: exDates, series: [{ label: 'المعدل %', data: exPcts, color: '#0B3D2E', fill: 'rgba(11,61,46,0.14)' }], legend: [{ label: 'المعدل %', color: '#0B3D2E' }] },
+                  { type: 'bar', title: 'نتائج الطلاب (%)', maxValue: 100, unit: '%', items: Object.entries(stuMap).slice(-7).map(([k, v]) => ({ label: k, value: v })) },
+                  { type: 'donut', title: 'توزيع التقديرات', slices: [{ label: 'ممتاز', value: cEx, color: '#0B3D2E' }, { label: 'جيد جداً', value: cVg, color: '#1F7A5C' }, { label: 'جيد', value: cGd, color: '#C89B2B' }, { label: 'مقبول/ضعيف', value: cLow, color: '#C0392B' }] }
+                ]
+              });
+            } catch (eExaCh) { console.warn('Exams chart error:', eExaCh); }
+          }
+          updateChkInfo();
+        };
+
+        fCenter?.addEventListener('change', () => { syncFilterCircles(); syncFilterStudents(); refreshArchive(); });
+        fCircle?.addEventListener('change', () => { syncFilterStudents(); refreshArchive(); });
+        fStu?.addEventListener('change', refreshArchive);
+        fType?.addEventListener('change', refreshArchive);
+        fMonth?.addEventListener('change', () => {
+          const mv = fMonth.value;
+          if (mv && /^\d{4}-\d{2}$/.test(mv)) {
+            const [yy, mm] = mv.split('-').map(Number);
+            const lastD = new Date(yy, mm, 0).getDate();
+            if (fFrom) fFrom.value = mv + '-01';
+            if (fTo) fTo.value = mv + '-' + String(lastD).padStart(2, '0');
+          }
+          refreshArchive();
+        });
+        fFrom?.addEventListener('change', refreshArchive);
+        fTo?.addEventListener('change', refreshArchive);
+        fQ?.addEventListener('input', refreshArchive);
+
+        document.getElementById('exa-f-reset')?.addEventListener('click', () => {
+          if (isGlobal && fCenter) fCenter.value = '';
+          syncFilterCircles();
+          if (fCircle) fCircle.value = '';
+          syncFilterStudents();
+          if (fStu) fStu.value = '';
+          if (fType) fType.value = '';
+          if (fMonth) fMonth.value = '';
+          if (fFrom) fFrom.value = '';
+          if (fTo) fTo.value = '';
+          if (fQ) fQ.value = '';
+          selectedExIds.clear();
+          refreshArchive();
+        });
+
+        chkAll?.addEventListener('change', () => {
+          if (chkAll.checked) lastFilteredExams.forEach((x) => selectedExIds.add(x.id));
+          else selectedExIds.clear();
+          tbody?.querySelectorAll('.exa-row-chk').forEach((c) => { c.checked = !!chkAll.checked; });
+          updateChkInfo();
+        });
+        document.getElementById('exa-btn-clear-chk')?.addEventListener('click', () => {
+          selectedExIds.clear();
+          if (chkAll) chkAll.checked = false;
+          tbody?.querySelectorAll('.exa-row-chk').forEach((c) => { c.checked = false; });
+          updateChkInfo();
+        });
+
+        document.getElementById('exa-btn-copy-all')?.addEventListener('click', () => {
+          const list = getActiveExportExams();
+          if (!list.length) return showToast('لا توجد نتائج لنسخها', true);
+          const hdr = `📋 أرشيف درجات الاختبارات (${list.length} نتيجة)\n==================\n`;
+          rafiqCopyText(hdr + list.map(formatExamCopyBlock).join('\n------------------\n'), `تم نسخ ${list.length} نتيجة اختبار مع أسماء الطلاب ✓`);
+        });
+        document.getElementById('exa-btn-print')?.addEventListener('click', () => {
+          printExamsList(getActiveExportExams(), 'أرشيف وكشف درجات الاختبارات', '', false);
+        });
+        document.getElementById('exa-btn-pdf')?.addEventListener('click', () => {
+          printExamsList(getActiveExportExams(), 'أرشيف وكشف درجات الاختبارات', '', true);
+        });
+        document.getElementById('exa-btn-xls')?.addEventListener('click', () => {
+          exportTableToExcel('exams_archive', 'أرشيف الاختبارات', examExportHeaders, getActiveExportExams().map(examToRowArray));
+        });
+        document.getElementById('exa-btn-csv')?.addEventListener('click', () => {
+          exportTableToCSV('exams_archive', examExportHeaders, getActiveExportExams().map(examToRowArray));
+        });
+
+        refreshArchive();
       }
 
       function renderGrades(el) {
