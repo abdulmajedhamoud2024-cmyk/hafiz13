@@ -1394,7 +1394,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.37';
+      const APP_VERSION = '5.38';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -4866,6 +4866,32 @@
         { id: 'tasks', label: 'قائمة المهام' }
       ];
 
+      // Single Source of Truth for ALL Exams & Results branches (auto-synced with Custom Optional Fields, tabs & injectors)
+      const EXAMS_BRANCHES_REGISTRY = [
+        { id: 'cat_links', title: '1. روابط وتسجيل الفئات', label: 'فرع 1: روابط وتسجيل طلاب الفئات', sub: 'روابط + إدخال يدوي', selectors: ['[data-uex-branch="cat_links"]', '#cen-tbody'] },
+        { id: 'cat_results', title: '2. نتائج اختبار الفئات', label: 'فرع 2: نتائج اختبار الفئات (يدوي / صورة)', sub: 'يدوي أو صورة/ملف', selectors: ['[data-uex-branch="cat_results"]', '#crs-btn-manual'] },
+        { id: 'upload_grades', title: '3. رفع وحفظ الدرجات', label: 'فرع 3: رفع وحفظ درجات الاختبار', sub: 'إدخال درجة اختبار', selectors: ['#exa-upload-form', '#exam-upload-form'] },
+        { id: 'criteria', title: '4. تخصيص بنود الاختبار', label: 'فرع 4: تخصيص بنود الاختبار والفئات', sub: 'البنود والدرجة النهائية', selectors: ['#exa-cat-criteria-rows'] },
+        { id: 'archive', title: '5. الأرشيف وكشف الطالب', label: 'فرع 5: الأرشيف وكشف الطالب', sub: 'سجل الاختبارات', selectors: ['#exa-results-table', '#exam-results-table'] },
+        { id: 'periodic', title: '6. الدرجات الدورية', label: 'فرع 6: الدرجات الدورية (من 200)', sub: 'التقييم من 200', selectors: ['#grade-form', '#uex-pane-periodic'] },
+        { id: 'student_forms', title: '7. استمارات الطلاب', label: 'فرع 7: استمارات الطلاب والروابط', sub: 'روابط وتجميع 3/صفحة', selectors: ['#stf-table', '#uex-pane-forms'] }
+      ];
+      const EXAMS_LEGACY_SUB_ALIAS = {
+        gr_periodic: 'periodic',
+        exa_upload: 'upload_grades',
+        exa_archive: 'archive',
+        exams_archive: 'archive'
+      };
+      function normalizeExamsSubKey(k) {
+        return EXAMS_LEGACY_SUB_ALIAS[k] || k;
+      }
+      function getDynamicGradesSubTargets() {
+        return [
+          ...EXAMS_BRANCHES_REGISTRY.map((b) => ({ id: b.id, label: b.label, selectors: b.selectors })),
+          { id: 'all_sub', label: 'نهاية قسم الاختبارات والنتائج (عام)' }
+        ];
+      }
+
       const CUSTOM_FIELD_SUBTARGETS = {
         all: [{ id: 'all_sub', label: 'نهاية القسم (عام)' }],
         daily_session: [
@@ -4875,12 +4901,7 @@
           { id: 'ds_att', label: 'فرع الحضور والغياب', selectors: ['#dsatt-form', '#att-form'] },
           { id: 'all_sub', label: 'نهاية صفحة التسميع (عام)' }
         ],
-        grades: [
-          { id: 'gr_periodic', label: 'فرع رصد الدرجات الدورية (من 200)', selectors: ['#grade-form'] },
-          { id: 'exa_upload', label: 'فرع رفع درجات الاختبارات والفئات', selectors: ['#exa-upload-form', '#exam-upload-form'] },
-          { id: 'exa_archive', label: 'فرع أرشيف ومرجع الاختبارات والنتائج', selectors: ['#exa-results-table', '#exam-results-table'] },
-          { id: 'all_sub', label: 'نهاية قسم الاختبارات والنتائج (عام)' }
-        ],
+        grades: getDynamicGradesSubTargets(),
         circles_teachers: [
           { id: 'ct_circle', label: 'فرع إضافة / بيانات الحلقة القرآنية', selectors: ['#ct-add-circle-form'] },
           { id: 'ct_teacher', label: 'فرع إضافة / بيانات المعلم', selectors: ['#ct-add-teacher-form'] },
@@ -4924,7 +4945,8 @@
 
       function getSubTargetLabel(modId, subId) {
         const list = CUSTOM_FIELD_SUBTARGETS[modId] || CUSTOM_FIELD_SUBTARGETS.all;
-        const hit = list.find((s) => s.id === (subId || 'all_sub'));
+        const normSub = modId === 'grades' || modId === 'exams' ? normalizeExamsSubKey(subId || 'all_sub') : (subId || 'all_sub');
+        const hit = list.find((s) => s.id === normSub);
         return hit ? hit.label : 'الموضع الافتراضي';
       }
 
@@ -4945,7 +4967,9 @@
         const maxC = Math.max(0, Number(cfg.maxCount ?? 5));
         if (maxC <= 0) return;
 
-        const effectiveMod = ['new_mem', 'review_sard', 'tathbit_sard', 'attendance'].includes(tabId) ? 'daily_session' : tabId;
+        const effectiveMod = ['new_mem', 'review_sard', 'tathbit_sard', 'attendance'].includes(tabId)
+          ? 'daily_session'
+          : (tabId === 'exams' ? 'grades' : tabId);
         const activeFields = (cfg.fields || [])
           .filter((f) => (f.targetModule === 'all' || f.targetModule === effectiveMod || f.targetModule === tabId) && canUserUseCustomField(f))
           .slice(0, maxC);
@@ -4957,7 +4981,8 @@
         // Group fields by exact subTarget
         const groups = new Map();
         activeFields.forEach((f) => {
-          const subKey = (f.targetModule === effectiveMod || f.targetModule === tabId) ? (f.subTarget || 'all_sub') : 'all_sub';
+          const rawSub = (f.targetModule === effectiveMod || f.targetModule === tabId) ? (f.subTarget || 'all_sub') : 'all_sub';
+          const subKey = effectiveMod === 'grades' ? normalizeExamsSubKey(rawSub) : rawSub;
           if (!groups.has(subKey)) groups.set(subKey, []);
           groups.get(subKey).push(f);
         });
@@ -7908,7 +7933,7 @@
         if (!activeSub) {
           try { activeSub = sessionStorage.getItem(EXA_SUB_KEY) || 'cat_links'; } catch (e) { activeSub = 'cat_links'; }
         }
-        if (activeSub === 'exams_archive') activeSub = 'archive';
+        activeSub = normalizeExamsSubKey(activeSub);
         if (!VALID_BRANCHES.includes(activeSub)) activeSub = 'cat_links';
         window._unifiedExamsSubTab = activeSub;
         try { sessionStorage.setItem(EXA_SUB_KEY, activeSub); } catch (e) {}
@@ -7921,15 +7946,18 @@
         const scopedExamsList = getScopedList(db.examResults || []);
         const avgExPct = scopedExamsList.length ? (scopedExamsList.reduce((s, x) => s + Number(x.pct || 0), 0) / scopedExamsList.length).toFixed(1) : '0.0';
 
-        const branches = [
-          { id: 'cat_links', title: '1. روابط وتسجيل الفئات', sub: `روابط + إدخال يدوي (${nomsCount})` },
-          { id: 'cat_results', title: '2. نتائج اختبار الفئات', sub: `يدوي أو صورة/ملف (${sheetsCount})` },
-          { id: 'upload_grades', title: '3. رفع وحفظ الدرجات', sub: 'إدخال درجة اختبار' },
-          { id: 'criteria', title: '4. تخصيص بنود الاختبار', sub: 'البنود والدرجة النهائية' },
-          { id: 'archive', title: '5. الأرشيف وكشف الطالب', sub: `سجل الاختبارات (${examsCount})` },
-          { id: 'periodic', title: '6. الدرجات الدورية', sub: `التقييم من 200 (${periodicCount})` },
-          { id: 'student_forms', title: '7. استمارات الطلاب', sub: `روابط وتجميع 3/صفحة (${formsCount})` }
-        ];
+        const branchCountMap = {
+          cat_links: ` (${nomsCount})`,
+          cat_results: ` (${sheetsCount})`,
+          archive: ` (${examsCount})`,
+          periodic: ` (${periodicCount})`,
+          student_forms: ` (${formsCount})`
+        };
+        const branches = EXAMS_BRANCHES_REGISTRY.map((b) => ({
+          id: b.id,
+          title: b.title,
+          sub: `${b.sub}${branchCountMap[b.id] || ''}`
+        }));
 
         el.innerHTML = `
           <style>
@@ -8011,6 +8039,7 @@
         };
 
         mountActivePanes(activeSub);
+        if (typeof injectCustomFieldsSection === 'function') injectCustomFieldsSection(el, 'grades');
 
         el.querySelectorAll('.uex-tab-btn').forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -8023,6 +8052,7 @@
               b.classList.toggle('btn-outline', !isAct);
             });
             mountActivePanes(nextSub);
+            if (typeof injectCustomFieldsSection === 'function') injectCustomFieldsSection(el, 'grades');
           });
         });
       }
