@@ -1394,7 +1394,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.38';
+      const APP_VERSION = '5.39';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -2848,7 +2848,7 @@
           'users', 'students', 'teachers', 'circleDetails', 'newMemorization',
           'reviewSard', 'attendance', 'grades', 'examResults', 'plans', 'supervisionRecords',
           'circulars', 'suggestions', 'publicMessages', 'privateMessages', 'tasks',
-          'registrations', 'competitions', 'competitionRegistrations', 'customFieldRecords', 'eduCircles', 'eduStudents', 'eduLessons', 'eduAttendance'
+          'registrations', 'competitions', 'competitionRegistrations', 'customFieldRecords', 'eduCircles', 'eduStudents', 'eduLessons', 'eduAttendance', 'studentCardForms', 'categoryExamNominations', 'categoryExamResultSheets'
         ];
         mergeKeys.forEach((k) => {
           merged[k] = mergeArrayById(
@@ -2896,7 +2896,7 @@
           ...c,
           circles: (c.circles || []).filter((cn) => !mergedDelCir[c.id + '::' + cn])
         }));
-        ['users', 'students', 'teachers', 'circleDetails', 'plans', 'tasks', 'registrations', 'supervisionRecords', 'eduCircles', 'eduStudents'].forEach((k) => {
+        ['users', 'students', 'teachers', 'circleDetails', 'plans', 'tasks', 'registrations', 'supervisionRecords', 'eduCircles', 'eduStudents', 'studentCardForms', 'categoryExamNominations', 'categoryExamResultSheets'].forEach((k) => {
           if (Array.isArray(merged[k])) {
             merged[k] = merged[k].filter((item) => item && !mergedDelIds[item.id]);
           }
@@ -3187,6 +3187,81 @@
         }
       }
 
+      async function appendRecordsSafelyToCloud(arrayKey, newItems) {
+        const items = (Array.isArray(newItems) ? newItems : [newItems]).filter((x) => x && typeof x === 'object' && x.id);
+        if (!items.length) return { ok: false, count: 0 };
+        if (!Array.isArray(db[arrayKey])) db[arrayKey] = [];
+        // Merge into local first immediately so nothing is lost even if offline
+        db[arrayKey] = mergeArrayById(items, db[arrayKey]);
+        const baseUrl = getFirebaseUrl();
+        if (!baseUrl || !navigator.onLine) {
+          saveDB();
+          setPendingOfflineSync(true);
+          return { ok: true, offline: true, count: db[arrayKey].length };
+        }
+        try {
+          // Always pull the latest live server list right before pushing so concurrent/older tabs never wipe previous submissions
+          let remoteList = [];
+          let remoteDelIds = {};
+          try {
+            const getRes = await fetchWithTimeout(baseUrl + '/rafiq_db.json', { cache: 'no-store' }, 6500);
+            if (getRes.ok) {
+              const remDb = await getRes.json();
+              if (remDb && typeof remDb === 'object') {
+                if (Array.isArray(remDb[arrayKey])) remoteList = remDb[arrayKey];
+                if (remDb.deletedIds && typeof remDb.deletedIds === 'object') remoteDelIds = remDb.deletedIds;
+              }
+            }
+          } catch (eFetch) {}
+
+          const mergedDel = Object.assign({}, remoteDelIds, db.deletedIds || {});
+          const safeRemote = remoteList.filter((x) => x && x.id && !mergedDel[x.id]);
+          const safeLocal = (db[arrayKey] || []).filter((x) => x && x.id && !mergedDel[x.id]);
+          // Union: new items + local items + live remote items (never drops prior valid submissions)
+          const mergedAll = mergeArrayById(mergeArrayById(items, safeLocal), safeRemote);
+          db[arrayKey] = mergedAll;
+          db.deletedIds = mergedDel;
+          const nowMs = Date.now();
+          db.lastModifiedAt = nowMs;
+          saveDB();
+
+          // Targeted PATCH for ONLY this array + lastModifiedAt (never overwrites unrelated DB keys)
+          const patchPayload = { lastModifiedAt: nowMs };
+          patchPayload[arrayKey] = mergedAll;
+          const patchRes = await fetchWithTimeout(baseUrl + '/rafiq_db.json', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(patchPayload)
+          }, 8000);
+          if (patchRes.ok) {
+            if (_lastSyncedSnapshots) {
+              try { _lastSyncedSnapshots[arrayKey] = JSON.stringify(mergedAll); } catch (eSnap) {}
+            }
+            setPendingOfflineSync(false);
+            const secUrls = getSecondaryFirebaseUrls();
+            secUrls.forEach((secUrl) => {
+              fetchWithTimeout(secUrl + '/rafiq_db.json', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(patchPayload)
+              }, 15000).catch(() => {});
+            });
+            return { ok: true, count: mergedAll.length };
+          }
+          // Fallback to regular push if PATCH endpoint rejects
+          if (typeof pushToFirebase === 'function') {
+            const fbOk = await pushToFirebase(false);
+            return { ok: fbOk, count: mergedAll.length };
+          }
+          setPendingOfflineSync(true);
+          return { ok: false, count: mergedAll.length };
+        } catch (err) {
+          saveDB();
+          setPendingOfflineSync(true);
+          return { ok: false, count: (db[arrayKey] || []).length };
+        }
+      }
+
       async function pullFromFirebase(silent) {
         const baseUrl = getFirebaseUrl();
         if (!baseUrl || isSyncing) return false;
@@ -3216,7 +3291,10 @@
             }
             const localRicher = (db.centers || []).length > (remote.centers || []).length ||
               (db.students || []).length > (remote.students || []).length ||
-              (db.circleDetails || []).length > (remote.circleDetails || []).length;
+              (db.circleDetails || []).length > (remote.circleDetails || []).length ||
+              (db.studentCardForms || []).length > (remote.studentCardForms || []).length ||
+              (db.categoryExamNominations || []).length > (remote.categoryExamNominations || []).length ||
+              (db.categoryExamResultSheets || []).length > (remote.categoryExamResultSheets || []).length;
             if (localRicher || (db.lastModifiedAt && remote.lastModifiedAt && Number(db.lastModifiedAt) > Number(remote.lastModifiedAt))) {
               saveAutoSnapshot('قبل الدمج السحابي', false);
               db = mergeDBSafely(db, remote);
@@ -7855,7 +7933,7 @@
           if (btn) { btn.disabled = true; btn.textContent = 'جاري الإرسال...'; }
           const cidVal = document.getElementById('ps-cid')?.value || '';
           const rec = {
-            id: 'stf_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            id: 'stf_' + Date.now() + '_' + Math.floor(Math.random() * 100000),
             submittedByTeacher: (document.getElementById('ps-teacher')?.value || '').trim(),
             fullName: document.getElementById('ps-name').value.trim(),
             studentNumber: document.getElementById('ps-num').value.trim(),
@@ -7879,11 +7957,10 @@
             homePhone: document.getElementById('ps-hphone').value.trim(),
             createdAt: Date.now()
           };
-          if (!Array.isArray(db.studentCardForms)) db.studentCardForms = [];
-          db.studentCardForms.push(rec);
-          saveDB();
-          try { if (typeof pushToFirebase === 'function' && getFirebaseUrl() && navigator.onLine) await pushToFirebase(); } catch (ePush) {}
-          if (msg) msg.innerHTML = `<div style="padding:12px; border-radius:10px; background:#e8f8f5; color:#0B3D2E; font-weight:800; text-align:center;">✓ تم إرسال استمارة الطالب بنجاح! شكراً لك.</div>`;
+          const saveRes = await appendRecordsSafelyToCloud('studentCardForms', [rec]);
+          if (msg) msg.innerHTML = saveRes && saveRes.offline
+            ? `<div style="padding:12px; border-radius:10px; background:#fff8e1; color:#7a5200; font-weight:800; text-align:center;">✓ تم حفظ استمارة الطالب محلياً وسيتم رفعها تلقائياً عند توفر الاتصال!</div>`
+            : `<div style="padding:12px; border-radius:10px; background:#e8f8f5; color:#0B3D2E; font-weight:800; text-align:center;">✓ تم إرسال استمارة الطالب وحفظها بأمان مع جميع الاستمارات السابقة! شكراً لك.</div>`;
           e.target.reset();
           if (btn) { btn.disabled = false; btn.textContent = 'إرسال استمارة أخرى ✓'; }
         });
@@ -9165,10 +9242,14 @@
             if (msg) { msg.style.color = '#b91c1c'; msg.textContent = 'يرجى إدخال اسم طالب واحد على الأقل في أي فئة قبل الإرسال.'; }
             return;
           }
-          if (!Array.isArray(db.categoryExamNominations)) db.categoryExamNominations = [];
-          records.forEach((r) => db.categoryExamNominations.push(r));
-          saveDB();
-          try { if (getFirebaseUrl() && navigator.onLine) await pushToFirebase(true); } catch (e) {}
+          if (typeof appendRecordsSafelyToCloud === 'function') {
+            await appendRecordsSafelyToCloud('categoryExamNominations', records);
+          } else {
+            if (!Array.isArray(db.categoryExamNominations)) db.categoryExamNominations = [];
+            records.forEach((r) => db.categoryExamNominations.push(r));
+            saveDB();
+            try { if (getFirebaseUrl() && navigator.onLine) await pushToFirebase(false); } catch (e) {}
+          }
           if (msg) { msg.style.color = '#0B3D2E'; msg.textContent = `تم إرسال وحفظ (${records.length}) طلاب بنجاح لحلقة «${circle}» ✓`; }
           rootEl.querySelectorAll(`.${pre}-stu-name, .${pre}-stu-note`).forEach((inp) => { inp.value = ''; });
           if (typeof onSaved === 'function') onSaved(records);
