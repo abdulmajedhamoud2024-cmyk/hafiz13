@@ -1394,7 +1394,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.39';
+      const APP_VERSION = '5.40';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -4194,7 +4194,7 @@
       }
 
       function escapeHtml(str) {
-        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
       }
 
       function getCenterName(centerId) {
@@ -4204,8 +4204,9 @@
 
       function renderAvatarHtml(photoDataUrl, name, sizePx) {
         const sz = sizePx || 30;
-        if (photoDataUrl) {
-          return `<img src="${photoDataUrl}" alt="${escapeHtml(name || '')}" class="avatar-circle" style="width:${sz}px; height:${sz}px;" />`;
+        const safePhoto = String(photoDataUrl || '').trim();
+        if (safePhoto && (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(safePhoto) || /^https?:\/\//i.test(safePhoto))) {
+          return `<img src="${escapeHtml(safePhoto)}" alt="${escapeHtml(name || '')}" class="avatar-circle" style="width:${sz}px; height:${sz}px;" />`;
         }
         const ch = (name || '؟').trim().charAt(0) || '؟';
         const fs = Math.max(11, Math.round(sz * 0.44));
@@ -4753,7 +4754,7 @@
             }
           });
           const matchedId = bufToB64Url(assertion.rawId);
-          const entry = entries.find((x) => x.credId === matchedId) || entries[0];
+          const entry = entries.find((x) => x.credId === matchedId) || null;
           const user = entry ? db.users.find((u) => u.id === entry.userId) : null;
           const susp = user ? isUserSuspended(user) : null;
           if (!user || (susp && susp.suspended)) {

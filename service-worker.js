@@ -1,10 +1,11 @@
-const CACHE_NAME = 'rafiq-al-hafiz-v4-cache-139';
+const CACHE_NAME = 'rafiq-al-hafiz-v4-cache-140';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './manifest.json',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './muadh-logo.png'
 ];
 
 self.addEventListener('install', (event) => {

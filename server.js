@@ -5,6 +5,17 @@ const path = require('path');
 const PORT = Number(process.env.PORT || 3000);
 const ROOT_DIR = __dirname;
 const FIREBASE_URL = (process.env.FIREBASE_URL || 'https://hafiz4-cb215-default-rtdb.firebaseio.com').replace(/\/+$/, '');
+const CLOUDFLARE_D1_URL = (process.env.CLOUDFLARE_D1_URL || '').replace(/\/+$/, '');
+const API_SECRET_KEY = (process.env.API_SECRET_KEY || '').trim();
+const ALLOWED_ORIGIN = (process.env.ALLOWED_ORIGIN || '*').trim();
+const PUBLIC_STATIC_FILES = new Set(['index.html', 'manifest.json', 'service-worker.js', 'icon-192.png', 'icon-512.png', 'muadh-logo.png']);
+function getActiveDbBaseUrl() { return CLOUDFLARE_D1_URL || FIREBASE_URL; }
+function isApiAuthorized(req) {
+  if (!API_SECRET_KEY) return true;
+  const auth = String(req.headers['authorization'] || '').replace(/^Bearer\s+/i, '').trim();
+  const xKey = String(req.headers['x-api-key'] || '').trim();
+  return (auth && auth === API_SECRET_KEY) || (xKey && xKey === API_SECRET_KEY);
+}
 const TG_TOKEN = (process.env.TG_TOKEN || '').trim();
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 const WA_PHONE_ID = (process.env.WA_PHONE_ID || '').trim();
@@ -25,9 +36,9 @@ const MIME_TYPES = {
 function sendJson(res, status, data) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type'
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key'
   });
   res.end(JSON.stringify(data));
 }
@@ -35,18 +46,30 @@ function sendJson(res, status, data) {
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     let raw = '';
+    let settled = false;
     req.on('data', (chunk) => {
+      if (settled) return;
       raw += chunk;
-      if (raw.length > 2 * 1024 * 1024) reject(new Error('Body too large'));
+      if (raw.length > 2 * 1024 * 1024) {
+        settled = true;
+        try { req.destroy(); } catch (e) {}
+        reject(new Error('Body too large'));
+      }
     });
     req.on('end', () => {
+      if (settled) return;
+      settled = true;
       try {
         resolve(raw ? JSON.parse(raw) : {});
       } catch (e) {
         reject(new Error('Invalid JSON'));
       }
     });
-    req.on('error', reject);
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
   });
 }
 
@@ -138,12 +161,32 @@ function getServerPeriodKey(periodLabel, sendTime, parts) {
 }
 
 let isCronRunning = false;
+let lastAttemptedPeriodKey = '';
+function filterRecordsByPeriod(list, periodLabel, parts) {
+  if (!Array.isArray(list)) return [];
+  const todayStr = `${parts.year}-${parts.month}-${parts.day}`;
+  if (periodLabel === 'يومي') {
+    return list.filter((x) => x && String(x.date || '') === todayStr);
+  }
+  if (periodLabel === 'شهري') {
+    const ym = `${parts.year}-${parts.month}`;
+    return list.filter((x) => x && String(x.date || '').startsWith(ym));
+  }
+  // أسبوعي (آخر 7 أيام)
+  const todayMs = Date.parse(todayStr + 'T00:00:00Z');
+  return list.filter((x) => {
+    if (!x || !x.date) return false;
+    const ms = Date.parse(String(x.date).slice(0, 10) + 'T00:00:00Z');
+    return !Number.isNaN(ms) && ms >= todayMs - 6 * 86400000 && ms <= todayMs + 86400000;
+  });
+}
 async function runScheduledParentReports() {
-  if (isCronRunning || !FIREBASE_URL) return;
+  const dbBaseUrl = getActiveDbBaseUrl();
+  if (isCronRunning || !dbBaseUrl) return;
   if (!TG_TOKEN && !(WA_PHONE_ID && WA_TOKEN)) return;
   isCronRunning = true;
   try {
-    const dbRes = await fetch(`${FIREBASE_URL}/rafiq_db.json`, { cache: 'no-store' });
+    const dbRes = await fetch(`${dbBaseUrl}/rafiq_db.json`, { cache: 'no-store' });
     if (!dbRes.ok) return;
     const db = await dbRes.json();
     if (!db || !db.settings) return;
@@ -158,7 +201,8 @@ async function runScheduledParentReports() {
     if (parts.timeStr < sendTime) return;
 
     const periodKey = getServerPeriodKey(periodLabel, sendTime, parts);
-    if (st.whatsappLastAutoRun === periodKey) return;
+    if (st.whatsappLastAutoRun === periodKey || lastAttemptedPeriodKey === periodKey) return;
+    lastAttemptedPeriodKey = periodKey;
 
     const students = Array.isArray(db.students) ? db.students : [];
     const newMems = Array.isArray(db.newMemorization) ? db.newMemorization : [];
@@ -173,9 +217,9 @@ async function runScheduledParentReports() {
       const target = ch === 'telegram' ? (stu.parentTelegram || stu.parentPhone || '') : (stu.parentPhone || '');
       if (!String(target).trim()) continue;
 
-      const sNew = newMems.filter((m) => m.studentId === stu.id);
-      const sRev = revSards.filter((r) => r.studentId === stu.id);
-      const sAtt = atts.filter((a) => a.studentId === stu.id);
+      const sNew = filterRecordsByPeriod(newMems, periodLabel, parts).filter((m) => m.studentId === stu.id);
+      const sRev = filterRecordsByPeriod(revSards, periodLabel, parts).filter((r) => r.studentId === stu.id);
+      const sAtt = filterRecordsByPeriod(atts, periodLabel, parts).filter((a) => a.studentId === stu.id);
       const newPages = sNew.reduce((sum, m) => sum + Number(m.pages || 0), 0);
       const revPages = sRev.reduce((sum, r) => sum + Number(r.pages || 0), 0);
       const absCount = sAtt.filter((a) => a.status !== 'حاضر').length;
@@ -191,7 +235,7 @@ async function runScheduledParentReports() {
       ].join('\n');
 
       let ok = false;
-      if (ch === 'telegram' && TG_TOKEN && /^\d{6,14}$/.test(String(target).trim())) {
+      if (ch === 'telegram' && TG_TOKEN && /^-?\d{6,16}$/.test(String(target).trim())) {
         const r = await sendTelegramMessage(target, msg);
         ok = r.ok;
       } else if (ch === 'whatsapp' && WA_PHONE_ID && WA_TOKEN) {
@@ -201,14 +245,12 @@ async function runScheduledParentReports() {
       if (ok) sentCount++;
     }
 
-    if (sentCount > 0) {
-      await fetch(`${FIREBASE_URL}/rafiq_db/settings/whatsappLastAutoRun.json`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(periodKey)
-      });
-      console.log(`[Scheduler] Sent ${sentCount} parent reports for ${periodKey}`);
-    }
+    await fetch(`${dbBaseUrl}/rafiq_db/settings/whatsappLastAutoRun.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(periodKey)
+    }).catch(() => {});
+    console.log(`[Scheduler] Completed period ${periodKey}: sent ${sentCount} parent reports`);
   } catch (err) {
     console.error('[Scheduler Error]', err.message);
   } finally {
@@ -221,9 +263,9 @@ setInterval(runScheduledParentReports, 60 * 1000);
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type'
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key'
     });
     return res.end();
   }
@@ -231,6 +273,7 @@ const server = http.createServer(async (req, res) => {
   const reqPath = (req.url || '/').split('?')[0];
 
   if ((req.method === 'GET' || req.method === 'POST') && reqPath === '/api/telegram-sync') {
+    if (!isApiAuthorized(req)) return sendJson(res, 401, { ok: false, error: 'غير مصرح' });
     try {
       let body = {};
       if (req.method === 'POST') body = await readJsonBody(req).catch(() => ({}));
@@ -268,7 +311,9 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ok: true,
       serverMode: true,
-      version: '4.58',
+      version: '5.40',
+      dbSource: CLOUDFLARE_D1_URL ? 'cloudflare-d1' : 'firebase',
+      apiAuthRequired: !!API_SECRET_KEY,
       hasTelegram: !!TG_TOKEN,
       hasGemini: !!GEMINI_API_KEY,
       hasWhatsApp: !!(WA_PHONE_ID && WA_TOKEN)
@@ -276,6 +321,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && reqPath === '/api/send-report') {
+    if (!isApiAuthorized(req)) return sendJson(res, 401, { ok: false, error: 'غير مصرح' });
     try {
       const body = await readJsonBody(req);
       const ch = body.channel || 'whatsapp';
@@ -297,6 +343,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && reqPath === '/api/gemini') {
+    if (!isApiAuthorized(req)) return sendJson(res, 401, { ok: false, error: 'غير مصرح' });
     try {
       const body = await readJsonBody(req);
       const apiKey = (GEMINI_API_KEY || body.apiKey || '').trim();
@@ -328,8 +375,14 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  let filePath = path.join(ROOT_DIR, reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, ''));
-  if (!filePath.startsWith(ROOT_DIR) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+  const cleanRel = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
+  const baseName = path.basename(cleanRel);
+  const blockedServerFiles = new Set(['server.js', 'package.json', 'package-lock.json', 'render.yaml', 'README.md']);
+  if (cleanRel.startsWith('.') || blockedServerFiles.has(baseName) || baseName.endsWith('.py') || baseName.endsWith('.zip')) {
+    return sendJson(res, 403, { ok: false, error: 'Access denied' });
+  }
+  let filePath = path.resolve(ROOT_DIR, cleanRel);
+  if (!filePath.startsWith(ROOT_DIR + path.sep) || !PUBLIC_STATIC_FILES.has(cleanRel) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     filePath = path.join(ROOT_DIR, 'index.html');
   }
   const ext = path.extname(filePath).toLowerCase();
@@ -338,7 +391,8 @@ const server = http.createServer(async (req, res) => {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'SAMEORIGIN',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'X-XSS-Protection': '1; mode=block'
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+    'Content-Security-Policy': "frame-ancestors 'self'; object-src 'none'; base-uri 'self';"
   };
   if (ext === '.html' || path.basename(filePath) === 'service-worker.js') {
     headers['Cache-Control'] = 'no-store, no-cache, must-revalidate';
@@ -348,5 +402,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Rafiq Al-Hafiz V4 unified server listening on port ${PORT}`);
+  console.log(`Rafiq Al-Hafiz v5.40 server listening on port ${PORT} (db=${CLOUDFLARE_D1_URL ? 'cloudflare-d1' : 'firebase'}, apiAuth=${API_SECRET_KEY ? 'on' : 'off'})`);
+  if (!API_SECRET_KEY) console.warn('[Security] API_SECRET_KEY is not set; /api/* endpoints are currently unauthenticated.');
 });
