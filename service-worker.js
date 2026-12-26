@@ -1,21 +1,25 @@
-const CACHE_NAME = 'rafiq-al-hafiz-v4-cache-139';
+const CACHE_NAME = 'rafiq-al-hafiz-v6-cache-2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './manifest.json',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './muadh-logo.png'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(ASSETS_TO_CACHE))
+      .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -38,7 +42,14 @@ async function fetchRealAppHtml(request) {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = event.request.url;
-  if (url.includes('firebaseio.com') || url.includes('firebasedatabase.app') || url.includes('api.telegram.org') || url.includes('workers.dev') || url.includes('googleapis.com') || url.includes('/api/')) {
+  if (
+    url.includes('firebaseio.com') ||
+    url.includes('firebasedatabase.app') ||
+    url.includes('api.telegram.org') ||
+    url.includes('workers.dev') ||
+    url.includes('googleapis.com') ||
+    url.includes('/api/')
+  ) {
     return;
   }
   const isHtmlNav = event.request.mode === 'navigate' || url.endsWith('/') || url.includes('index.html');

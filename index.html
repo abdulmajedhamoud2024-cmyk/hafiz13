@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-  <title>رفيق الحافظ V4 — النظام المؤسسي لإدارة مراكز تحفيظ القرآن الكريم</title>
+  <title>رفيق الحافظ — النظام المؤسسي لإدارة مراكز وحلقات تحفيظ القرآن الكريم</title>
   <meta name="theme-color" content="#0B3D2E" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -839,6 +839,368 @@
     @media print {
       #rafiq-notif-popup-wrap { display: none !important; }
     }
+
+    /* === RAFIQ AL-HAFIZ v6.0.0 VISUAL ENHANCEMENTS & DARK MODE === */
+    :root {
+      --font-arabic: 'Tajawal', 'Cairo', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, Arial, sans-serif;
+      --font-quran: 'Amiri Quran', 'Amiri', 'Traditional Arabic', 'Scheherazade New', serif;
+      --shadow-soft: 0 6px 24px rgba(11, 61, 46, 0.08);
+      --shadow-elevated: 0 18px 46px rgba(7, 42, 31, 0.22);
+      --surface: #FFFFFF;
+      --surface-alt: #F7FBF9;
+    }
+
+    body {
+      font-family: var(--font-arabic);
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    .login-card {
+      box-shadow: var(--shadow-elevated);
+      border: 1.5px solid rgba(212, 175, 106, 0.72);
+      animation: rafiqCardIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+      backdrop-filter: blur(8px);
+    }
+
+    @keyframes rafiqCardIn {
+      from { opacity: 0; transform: translateY(14px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .login-date-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(11, 61, 46, 0.06);
+      border: 1px solid rgba(212, 175, 106, 0.45);
+      color: var(--emerald);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+
+    .pw-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .pw-input-wrap .form-control {
+      padding-left: 42px;
+    }
+    .pw-toggle-btn {
+      position: absolute;
+      left: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 5px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      transition: color 0.2s, background-color 0.2s;
+    }
+    .pw-toggle-btn:hover {
+      color: var(--emerald);
+      background: rgba(11, 61, 46, 0.08);
+    }
+
+    .login-subtitle-lines {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      line-height: 1.55;
+      margin-bottom: 16px;
+      color: var(--text-muted);
+      font-size: 0.89rem;
+    }
+    .login-subtitle-loc {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--emerald-light);
+    }
+
+    .btn {
+      transition: transform 0.16s ease, box-shadow 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+    }
+    .btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+    .btn:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .card {
+      transition: box-shadow 0.22s ease, transform 0.18s ease, border-color 0.22s ease;
+    }
+
+    .kpi-card {
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .kpi-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-soft);
+    }
+
+    /* Daily Quranic Inspiration Card */
+    .ayah-banner {
+      background: linear-gradient(135deg, #072A1F 0%, #0B3D2E 58%, #135943 100%);
+      color: #FBF8F1;
+      border-radius: 16px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      border: 1px solid rgba(212, 175, 106, 0.55);
+      box-shadow: 0 10px 26px rgba(7, 42, 31, 0.16);
+      position: relative;
+      overflow: hidden;
+    }
+    .ayah-banner::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at top left, rgba(212, 175, 106, 0.18), transparent 55%);
+      pointer-events: none;
+    }
+    .ayah-banner-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+      position: relative;
+      z-index: 1;
+      flex-wrap: wrap;
+    }
+    .ayah-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--gold-light);
+      letter-spacing: 0.2px;
+    }
+    .ayah-text {
+      font-family: var(--font-quran);
+      font-size: 1.28rem;
+      line-height: 2.05;
+      color: #FFFFFF;
+      text-align: center;
+      margin: 6px 0 8px;
+      position: relative;
+      z-index: 1;
+    }
+    .ayah-source {
+      font-size: 0.8rem;
+      color: rgba(232, 204, 140, 0.92);
+      text-align: center;
+      font-weight: 700;
+      position: relative;
+      z-index: 1;
+    }
+    .ayah-next-btn {
+      background: rgba(255, 255, 255, 0.12);
+      color: #FBF8F1;
+      border: 1px solid rgba(212, 175, 106, 0.45);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ayah-next-btn:hover {
+      background: rgba(212, 175, 106, 0.28);
+    }
+
+    /* 30-Juz Visual Progress Grid */
+    .juz-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .juz-cell {
+      border-radius: 10px;
+      padding: 7px 4px;
+      text-align: center;
+      font-size: 0.76rem;
+      font-weight: 800;
+      border: 1px solid var(--border);
+      background: #F4F7F5;
+      color: var(--text-muted);
+      transition: transform 0.15s ease;
+    }
+    .juz-cell:hover { transform: scale(1.04); }
+    .juz-cell.is-done {
+      background: linear-gradient(135deg, #0B3D2E, #135943);
+      color: #FBF8F1;
+      border-color: #0B3D2E;
+    }
+    .juz-cell.is-partial {
+      background: linear-gradient(135deg, #FEF6E6, #F7E4B5);
+      color: #7A4F0B;
+      border-color: #D4AF6A;
+    }
+    .juz-cell small {
+      display: block;
+      font-size: 0.65rem;
+      font-weight: 600;
+      opacity: 0.85;
+      margin-top: 2px;
+    }
+
+    .wird-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .wird-box {
+      border-radius: 14px;
+      padding: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+    }
+    .wird-box.is-new { background: #EBF7F1; border-color: #75B798; }
+    .wird-box.is-near { background: #FEF8E8; border-color: #D4AF6A; }
+    .wird-box.is-far { background: #EEF4FD; border-color: #93C5FD; }
+    .wird-box h4 {
+      margin: 0 0 6px;
+      font-size: 0.92rem;
+      color: var(--emerald);
+      font-weight: 800;
+    }
+    .wird-box p {
+      margin: 0;
+      font-size: 0.84rem;
+      line-height: 1.65;
+      color: var(--text-main);
+    }
+
+    /* Quick Command Search Overlay */
+    .quick-cmd-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 25, 19, 0.58);
+      backdrop-filter: blur(4px);
+      z-index: 9990;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 8vh 14px 20px;
+    }
+    .quick-cmd-backdrop.hidden { display: none !important; }
+    .quick-cmd-box {
+      width: min(560px, 100%);
+      background: var(--surface);
+      border: 1.5px solid var(--gold);
+      border-radius: 16px;
+      box-shadow: var(--shadow-elevated);
+      overflow: hidden;
+    }
+    .quick-cmd-input {
+      width: 100%;
+      border: none;
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px;
+      font-size: 0.98rem;
+      font-family: inherit;
+      outline: none;
+      background: var(--surface);
+      color: var(--text-main);
+    }
+    .quick-cmd-results {
+      max-height: 55vh;
+      overflow-y: auto;
+      padding: 8px;
+    }
+    .quick-cmd-item {
+      width: 100%;
+      text-align: right;
+      background: transparent;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.88rem;
+    }
+    .quick-cmd-item:hover {
+      background: rgba(11, 61, 46, 0.08);
+    }
+
+    /* Dark Mode / Night Reading Theme */
+    body[data-theme="dark"] {
+      --bg: #081813;
+      --ivory: #10261F;
+      --surface: #0F251E;
+      --surface-alt: #132F26;
+      --text-main: #ECF5F1;
+      --text-muted: #A9C2B8;
+      --border: #204538;
+      background: #081813 !important;
+      color: #ECF5F1 !important;
+    }
+    body[data-theme="dark"] .topbar,
+    body[data-theme="dark"] .card,
+    body[data-theme="dark"] .kpi-card,
+    body[data-theme="dark"] .modal-content,
+    #login-screen { background-color: var(--emerald-dark) !important; color: var(--text-main); }
+    body[data-theme="dark"] .login-card,
+    body[data-theme="dark"] .quick-cmd-box {
+      background: #0F251E !important;
+      color: #ECF5F1 !important;
+      border-color: #234C3E !important;
+    }
+    body[data-theme="dark"] .form-control,
+    body[data-theme="dark"] .quick-cmd-input,
+    body[data-theme="dark"] select,
+    body[data-theme="dark"] textarea {
+      background: #091B15 !important;
+      color: #ECF5F1 !important;
+      border-color: #2A5747 !important;
+    }
+    body[data-theme="dark"] .table-responsive table th {
+      background: #133127 !important;
+      color: #E8CC8C !important;
+      border-color: #234C3E !important;
+    }
+    body[data-theme="dark"] .table-responsive table td {
+      border-color: #1B3B30 !important;
+      color: #E6F2EC !important;
+    }
+    body[data-theme="dark"] .compact-act-row {
+      background: #0F251E !important;
+      border-color: #204538 !important;
+    }
+    body[data-theme="dark"] .wird-box.is-new { background: #103227; border-color: #2B6E55; }
+    body[data-theme="dark"] .wird-box.is-near { background: #2D2614; border-color: #8F6F28; }
+    body[data-theme="dark"] .wird-box.is-far { background: #12263C; border-color: #366494; }
+    body[data-theme="dark"] .wird-box h4 { color: #E8CC8C; }
+    body[data-theme="dark"] .juz-cell { background: #132F26; color: #9DBAB0; border-color: #234C3E; }
+    body[data-theme="dark"] .juz-cell.is-partial { background: #3A2E13; color: #F5D58E; border-color: #B48A34; }
+    body[data-theme="dark"] .card-title,
+    body[data-theme="dark"] #page-title {
+      color: #E8CC8C !important;
+    }
+    body[data-theme="dark"] .btn-outline {
+      background: transparent !important;
+      color: #E6F2EC !important;
+      border-color: #336755 !important;
+    }
+    body[data-theme="dark"] .btn-outline:hover {
+      background: rgba(212, 175, 106, 0.14) !important;
+    }
   </style>
   <script>
     (function () {
@@ -853,28 +1215,46 @@
 </head>
 <body>
 
-  <!-- Login Screen (No password hints, no default credentials displayed) -->
+  <!-- Login Screen (No hardcoded credentials, first-time secure setup supported) -->
   <section id="login-screen" class="islamic-pattern">
     <div class="login-card">
+      <div class="login-date-pill" id="login-hijri-date">جاري تحديث التاريخ الهجري...</div>
       <div class="login-logo" id="login-logo-box"></div>
-      <h1 class="login-title" id="login-app-name">رفيق الحافظ V4</h1>
-      <p class="login-subtitle" id="login-app-header">النظام المؤسسي لإدارة مراكز وحلقات تحفيظ القرآن الكريم — تعز، اليمن</p>
+      <h1 class="login-title" id="login-app-name">رفيق الحافظ</h1>
+      <div class="login-subtitle-lines" id="login-app-header">
+        <span>النظام المؤسسي لإدارة مراكز وحلقات تحفيظ القرآن الكريم</span>
+        <span class="login-subtitle-loc">تعز، الجمهورية اليمنية</span>
+      </div>
 
       <form id="login-form" style="text-align: right;" autocomplete="off">
         <div class="form-group">
           <label class="form-label" for="login-username">اسم المستخدم</label>
-          <input type="text" id="login-username" class="form-control" placeholder="أدخل اسم المستخدم" required autocomplete="off" />
+          <input type="text" id="login-username" class="form-control" placeholder="أدخل اسم المستخدم" required autocomplete="username" />
         </div>
         <div class="form-group">
           <label class="form-label" for="login-password">كلمة المرور</label>
-          <input type="password" id="login-password" class="form-control" placeholder="أدخل كلمة المرور" required autocomplete="off" />
+          <input type="password" id="login-password" class="form-control" placeholder="أدخل كلمة المرور" required autocomplete="current-password" />
         </div>
         <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 6px;">
           تسجيل الدخول
         </button>
       </form>
 
-      <div style="margin-top: 12px;">
+      <div id="first-time-setup-box" class="hidden" style="text-align: right; margin-top: 10px; padding: 14px; border-radius: 12px; border: 1.5px solid var(--gold); background: rgba(212,175,106,0.08);">
+        <div style="font-weight: 800; color: var(--emerald); margin-bottom: 6px;">إعداد حساب المدير العام لأول مرة</div>
+        <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 10px;">
+          هذه قاعدة بيانات جديدة خالية من الحسابات. أنشئ الآن حساب المدير العام (تُحفظ كلمة المرور بتجزئة SHA-256 مملّحة).
+        </p>
+        <form id="first-setup-form" autocomplete="off">
+          <div class="form-group"><label class="form-label">الاسم الكامل</label><input type="text" id="setup-gm-name" class="form-control" required value="المدير العام" /></div>
+          <div class="form-group"><label class="form-label">اسم المستخدم</label><input type="text" id="setup-gm-user" class="form-control" required placeholder="مثال: admin_gm" /></div>
+          <div class="form-group"><label class="form-label">كلمة مرور قوية (8 أحرف فأكثر)</label><input type="password" id="setup-gm-pass" class="form-control" required minlength="8" placeholder="أدخل كلمة مرور قوية" /></div>
+          <div class="form-group"><label class="form-label">تأكيد كلمة المرور</label><input type="password" id="setup-gm-pass2" class="form-control" required minlength="8" placeholder="أعد إدخال كلمة المرور" /></div>
+          <button type="submit" class="btn btn-primary" style="width: 100%;">إنشاء حساب المدير والدخول</button>
+        </form>
+      </div>
+
+      <div style="margin-top: 12px;" id="webauthn-login-wrap">
         <button type="button" id="btn-webauthn-login" class="btn btn-gold" style="width: 100%;">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 008 11a4 4 0 118 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0015.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 008 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/></svg>
           الدخول ببصمة الإصبع
@@ -883,9 +1263,9 @@
 
       <p id="login-error" style="color: var(--danger); font-size: 0.88rem; font-weight: 700; margin-top: 12px;" class="hidden"></p>
 
-      <div style="margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 0.8rem; color: var(--text-muted);">
+      <div style="margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 0.8rem; color: var(--text-muted); line-height: 1.7;">
         الدخول مقتصر على الحسابات المعتمدة من الإدارة العامة<br/>
-        تصميم <strong>م.عبدالماجد حمود الشرعبي</strong> — 782352422
+        تصميم <strong>م. عبدالماجد حمود الشرعبي</strong> — 782352422 &bull; الإصدار <span id="login-ver-badge">6.0.0</span>
       </div>
     </div>
   </section>
@@ -901,7 +1281,7 @@
         <button type="button" id="btn-maint-logout" class="btn btn-outline">تسجيل الخروج</button>
       </div>
       <div style="font-size:0.78rem; color:var(--text-muted); border-top:1px solid var(--ivory); padding-top:10px;">
-        تصميم م.عبدالماجد حمود الشرعبي — 782352422
+        تصميم م. عبدالماجد حمود الشرعبي — 782352422
       </div>
     </div>
   </section>
@@ -920,7 +1300,7 @@
       <nav class="nav-list" id="sidebar-nav"></nav>
 
       <div class="sidebar-footer">
-        <div>تصميم م.عبدالماجد حمود الشرعبي</div>
+        <div>تصميم م. عبدالماجد حمود الشرعبي</div>
         <div>هاتف: 782352422 | تعز - اليمن</div>
       </div>
     </aside>
@@ -939,6 +1319,8 @@
 
         <div class="topbar-left">
           <span class="badge badge-success" id="net-status-badge" style="font-size:0.78rem;">متصل</span>
+          <button type="button" id="btn-quick-cmd" class="btn btn-outline btn-sm" title="بحث سريع في الطلاب والحلقات والأقسام (Ctrl+K)">🔍 بحث</button>
+          <button type="button" id="btn-theme-toggle" class="btn btn-outline btn-sm" title="تبديل الوضع الليلي / النهاري">🌙</button>
           <button type="button" id="btn-sound-toggle" class="btn btn-outline btn-sm hidden" title="تشغيل/كتم أصوات التنبيهات">🔔</button>
           <button type="button" id="btn-quick-settings" class="btn btn-outline btn-sm hidden" title="الإعدادات والحساب">⚙️</button>
           <button type="button" id="btn-sync-cloud" class="btn btn-outline btn-sm">مزامنة السحابة</button>
@@ -956,7 +1338,7 @@
           </div>
           <div style="text-align: left; font-size: 0.85rem;">
             <div>تاريخ الطباعة: <span id="print-date"></span></div>
-            <div>تصميم م.عبدالماجد حمود الشرعبي - 782352422</div>
+            <div>تصميم م. عبدالماجد حمود الشرعبي — 782352422</div>
           </div>
         </div>
 
@@ -976,6 +1358,12 @@
   <div id="toast-container"></div>
   <div id="rafiq-notif-popup-wrap" class="no-print"></div>
   <div id="rafiq-print-root" dir="rtl"></div>
+  <div id="quick-cmd-backdrop" class="quick-cmd-backdrop hidden no-print" role="dialog" aria-modal="true" aria-label="البحث السريع">
+    <div class="quick-cmd-box">
+      <input type="search" id="quick-cmd-input" class="quick-cmd-input" placeholder="ابحث عن طالب، معلم، حلقة، أو قسم... (Esc للإغلاق)" autocomplete="off" />
+      <div class="quick-cmd-results" id="quick-cmd-results"></div>
+    </div>
+  </div>
 
   <script>
     (function () {
@@ -1274,6 +1662,243 @@
       const SESSION_KEY = 'rafiq_al_hafiz_v4_session';
       const WEBAUTHN_KEY = 'rafiq_al_hafiz_v4_webauthn';
 
+      // === v6.0.0 SECURITY HELPERS (SALTED SHA-256, SANITIZE, API AUTH, HIJRI) ===
+      const FB_AUTH_TOKEN_KEY = 'rafiq_fb_auth_secret';
+      const API_ACCESS_KEY_STORAGE = 'rafiq_api_access_key';
+      const THEME_STORAGE_KEY = 'rafiq_theme_mode';
+      const PASSWORD_HASH_PREFIX = 'sha256$';
+
+      function getFirebaseAuthSecret() {
+        try { return (localStorage.getItem(FB_AUTH_TOKEN_KEY) || '').trim(); } catch (e) { return ''; }
+      }
+      function getApiAccessKey() {
+        try { return (localStorage.getItem(API_ACCESS_KEY_STORAGE) || '').trim(); } catch (e) { return ''; }
+      }
+      function buildApiHeaders(extra) {
+        const h = Object.assign({ 'Content-Type': 'application/json' }, extra || {});
+        const k = getApiAccessKey();
+        if (k) h['X-Api-Key'] = k;
+        return h;
+      }
+      function buildCloudDbUrl(baseUrl, subPath) {
+        const clean = normFbUrl(baseUrl);
+        if (!clean) return '';
+        const url = clean + (subPath || '/rafiq_db.json');
+        const tok = getFirebaseAuthSecret();
+        if (tok && (clean.includes('firebaseio.com') || clean.includes('firebasedatabase.app'))) {
+          return url + (url.includes('?') ? '&' : '?') + 'auth=' + encodeURIComponent(tok);
+        }
+        return url;
+      }
+      function sanitizeImageUrl(url) {
+        const s = String(url || '').trim();
+        if (!s) return '';
+        if (/^data:image\/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(s)) return s;
+        if (/^https:\/\//i.test(s) || /^\.\/[\w./-]+$/.test(s)) return s;
+        return '';
+      }
+      function sanitizeDbForCloud(dataObj) {
+        try {
+          const clone = JSON.parse(JSON.stringify(dataObj || {}));
+          if (clone.settings && typeof clone.settings === 'object') {
+            // Never push sensitive bot/API keys to shared cloud JSON
+            delete clone.settings.telegramBotToken;
+            delete clone.settings.geminiApiKey;
+          }
+          return clone;
+        } catch (e) {
+          return dataObj;
+        }
+      }
+      function isHashedPassword(val) {
+        return typeof val === 'string' && val.startsWith(PASSWORD_HASH_PREFIX) && val.split('$').length === 3;
+      }
+      function constantTimeEqual(a, b) {
+        const sa = String(a || '');
+        const sb = String(b || '');
+        if (sa.length !== sb.length) return false;
+        let diff = 0;
+        for (let i = 0; i < sa.length; i++) diff |= (sa.charCodeAt(i) ^ sb.charCodeAt(i));
+        return diff === 0;
+      }
+      function randomSaltHex(byteLen) {
+        const arr = new Uint8Array(byteLen || 16);
+        crypto.getRandomValues(arr);
+        return Array.from(arr).map((b) => b.toString(16).padStart(2, '0')).join('');
+      }
+      // Minimal pure-JS SHA-256 fallback for insecure non-HTTPS dev contexts lacking crypto.subtle
+      function sha256HexFallback(str) {
+        function rr(n, x) { return (x >>> n) | (x << (32 - n)); }
+        const bytes = new TextEncoder().encode(String(str || ''));
+        const l = bytes.length * 8;
+        const padded = new Uint8Array((((bytes.length + 9) + 63) >> 6) << 6);
+        padded.set(bytes);
+        padded[bytes.length] = 0x80;
+        const dv = new DataView(padded.buffer);
+        dv.setUint32(padded.length - 4, l, false);
+        const K = [
+          0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+          0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+          0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+          0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+          0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+          0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+          0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+          0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+        ];
+        const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+        const w = new Uint32Array(64);
+        for (let i = 0; i < padded.length; i += 64) {
+          for (let j = 0; j < 16; j++) w[j] = dv.getUint32(i + j * 4, false);
+          for (let j = 16; j < 64; j++) {
+            const s0 = rr(7, w[j - 15]) ^ rr(18, w[j - 15]) ^ (w[j - 15] >>> 3);
+            const s1 = rr(17, w[j - 2]) ^ rr(19, w[j - 2]) ^ (w[j - 2] >>> 10);
+            w[j] = (w[j - 16] + s0 + w[j - 7] + s1) >>> 0;
+          }
+          let [a,b,c,d,e,f,g,h] = H;
+          for (let j = 0; j < 64; j++) {
+            const S1 = rr(6, e) ^ rr(11, e) ^ rr(25, e);
+            const ch = (e & f) ^ ((~e) & g);
+            const t1 = (h + S1 + ch + K[j] + w[j]) >>> 0;
+            const S0 = rr(2, a) ^ rr(13, a) ^ rr(22, a);
+            const maj = (a & b) ^ (a & c) ^ (b & c);
+            const t2 = (S0 + maj) >>> 0;
+            h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+          }
+          H[0]=(H[0]+a)>>>0; H[1]=(H[1]+b)>>>0; H[2]=(H[2]+c)>>>0; H[3]=(H[3]+d)>>>0;
+          H[4]=(H[4]+e)>>>0; H[5]=(H[5]+f)>>>0; H[6]=(H[6]+g)>>>0; H[7]=(H[7]+h)>>>0;
+        }
+        return H.map((x) => x.toString(16).padStart(8, '0')).join('');
+      }
+      async function sha256Hex(str) {
+        if (window.crypto && crypto.subtle && typeof crypto.subtle.digest === 'function') {
+          const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(str || '')));
+          return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+        }
+        return sha256HexFallback(str);
+      }
+      async function hashPasswordSecure(plain, existingSalt) {
+        const salt = existingSalt || randomSaltHex(16);
+        const digest = await sha256Hex(salt + ':' + String(plain || ''));
+        return PASSWORD_HASH_PREFIX + salt + '$' + digest;
+      }
+      async function verifyPasswordSecure(plain, stored) {
+        const p = String(plain || '');
+        const s = String(stored || '');
+        if (!p || !s) return { ok: false, needsUpgrade: false };
+        if (isHashedPassword(s)) {
+          const parts = s.split('$');
+          const expected = await hashPasswordSecure(p, parts[1]);
+          return { ok: constantTimeEqual(expected, s), needsUpgrade: false };
+        }
+        // Smooth backward-compatibility: verify legacy plaintext and flag for immediate auto-upgrade
+        return { ok: constantTimeEqual(p, s), needsUpgrade: true };
+      }
+
+      // === OFFLINE HIJRI DATE & DAILY QURANIC INSPIRATIONS ===
+      function getHijriDateFormatted(dateObj) {
+        try {
+          const d = dateObj || new Date();
+          return new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', {
+            weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+          }).format(d);
+        } catch (e) {
+          return new Date().toLocaleDateString('ar-YE');
+        }
+      }
+      function getHijriShort(dateObj) {
+        try {
+          return new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', {
+            day: 'numeric', month: 'long', year: 'numeric'
+          }).format(dateObj || new Date());
+        } catch (e) {
+          return '';
+        }
+      }
+      const QURAN_INSPIRATIONS = [
+        { type: 'حديث شريف', text: 'خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ', source: 'رواه البخاري' },
+        { type: 'آية قرآنية', text: '﴿ وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ فَهَلْ مِن مُّدَّكِرٍ ﴾', source: 'سورة القمر — آية 17' },
+        { type: 'حديث شريف', text: 'يُقَالُ لِصَاحِبِ الْقُرْآنِ: اقْرَأْ وَارْتَقِ وَرَتِّلْ كَمَا كُنْتَ تُرَتِّلُ فِي الدُّنْيَا، فَإِنَّ مَنْزِلَكَ عِنْدَ آخِرِ آيَةٍ تَقْرَؤُهَا', source: 'رواه أبو داود والترمذي' },
+        { type: 'حديث شريف', text: 'الْمَاهِرُ بِالْقُرْآنِ مَعَ السَّفَرَةِ الْكِرَامِ الْبَرَرَةِ، وَالَّذِي يَقْرَأُ الْقُرْآنَ وَيَتَتَعْتَعُ فِيهِ وَهُوَ عَلَيْهِ شَاقٌّ لَهُ أَجْرَانِ', source: 'متفق عليه' },
+        { type: 'آية قرآنية', text: '﴿ إِنَّ الَّذِينَ يَتْلُونَ كِتَابَ اللَّهِ وَأَقَامُوا الصَّلَاةَ وَأَنفَقُوا مِمَّا رَزَقْنَاهُمْ سِرًّا وَعَلَانِيَةً يَرْجُونَ تِجَارَةً لَّن تَبُورَ ﴾', source: 'سورة فاطر — آية 29' },
+        { type: 'حديث شريف', text: 'تَعَاهَدُوا الْقُرْآنَ، فَوَالَّذِي نَفْسِي بِيَدِهِ لَهُوَ أَشَدُّ تَفَصِّيًا مِنَ الإِبِلِ فِي عُقُلِهَا', source: 'متفق عليه' },
+        { type: 'آية قرآنية', text: '﴿ إِنَّ هَٰذَا الْقُرْآنَ يَهْدِي لِلَّتِي هِيَ أَقْوَمُ ﴾', source: 'سورة الإسراء — آية 9' },
+        { type: 'حديث شريف', text: 'اقْرَءُوا الْقُرْآنَ فَإِنَّهُ يَأْتِي يَوْمَ الْقِيَامَةِ شَفِيعًا لِأَصْحَابِهِ', source: 'رواه مسلم' },
+        { type: 'آية قرآنية', text: '﴿ كِتَابٌ أَنزَلْنَاهُ إِلَيْكَ مُبَارَكٌ لِّيَدَّبَّرُوا آيَاتِهِ وَلِيَتَذَكَّرَ أُولُو الْأَلْبَابِ ﴾', source: 'سورة ص — آية 29' },
+        { type: 'أثر مبارك', text: 'ما جالس أحدٌ القرآنَ إلّا قام عنه بزيادةٍ أو نقصان؛ زيادةٍ في هُدى، ونقصانٍ في عمى', source: 'مأثور عن السلف' }
+      ];
+      let _ayahRotationOffset = 0;
+      function getDailyInspiration(offset) {
+        const now = new Date();
+        const start = new Date(now.getFullYear(), 0, 0);
+        const dayOfYear = Math.floor((now - start) / 86400000);
+        const idx = (dayOfYear + (offset || 0)) % QURAN_INSPIRATIONS.length;
+        return QURAN_INSPIRATIONS[(idx + QURAN_INSPIRATIONS.length) % QURAN_INSPIRATIONS.length];
+      }
+
+      // === CROSS-TAB REAL-TIME REACTIVE SYNC CHANNEL ===
+      const _rafiqChannel = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('rafiq_sync_v6') : null;
+      let _isApplyingBroadcast = false;
+      function broadcastUiRefresh(reason) {
+        try {
+          if (_rafiqChannel && !_isApplyingBroadcast) {
+            _rafiqChannel.postMessage({ type: 'db_updated', reason: reason || 'save', at: Date.now() });
+          }
+        } catch (e) {}
+      }
+
+      // === GLOBAL THEME (LIGHT / DARK) ===
+      function applyThemeMode(mode) {
+        const m = mode === 'dark' ? 'dark' : 'light';
+        document.body.setAttribute('data-theme', m);
+        try { localStorage.setItem(THEME_STORAGE_KEY, m); } catch (e) {}
+        const btn = document.getElementById('btn-theme-toggle');
+        if (btn) {
+          btn.textContent = m === 'dark' ? '☀️' : '🌙';
+          btn.title = m === 'dark' ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي';
+        }
+      }
+      function initThemeMode() {
+        let saved = 'light';
+        try { saved = localStorage.getItem(THEME_STORAGE_KEY) || 'light'; } catch (e) {}
+        applyThemeMode(saved);
+      }
+
+      // === GLOBAL BRANDING & LINKED UI AUTO-SYNC ===
+      function applyGlobalBrandUI() {
+        if (!db || !db.settings) return;
+        const appName = db.settings.appName || 'رفيق الحافظ';
+        const appSub = db.settings.appSubtitle || 'النظام المؤسسي لإدارة مراكز وحلقات تحفيظ القرآن الكريم';
+        document.title = appName + ' — النظام المؤسسي لإدارة مراكز وحلقات تحفيظ القرآن الكريم';
+        const setTxt = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+        setTxt('login-app-name', appName);
+        setTxt('sidebar-app-name', appName);
+        setTxt('print-app-name', appName);
+        setTxt('maint-app-name', appName);
+        setTxt('sidebar-app-header', appSub);
+        setTxt('print-app-sub', appSub);
+        setTxt('login-ver-badge', APP_VERSION);
+        const hDate = document.getElementById('login-hijri-date');
+        if (hDate) hDate.textContent = getHijriDateFormatted(new Date());
+        // Do NOT override --emerald brand accent with page bgColor (often #ffffff in light mode).
+        const loginHdrEl = document.getElementById('login-app-header');
+        if (loginHdrEl && appSub) {
+          const parts = String(appSub).split(/\s*[—–]\s*/);
+          if (parts.length >= 2) {
+            loginHdrEl.innerHTML = '<span>' + escapeHtml(parts[0].trim()) + '</span><span class="login-subtitle-loc">' + escapeHtml(parts.slice(1).join(' — ').trim()) + '</span>';
+          } else {
+            loginHdrEl.textContent = appSub;
+          }
+        }
+        const safeLogo = sanitizeImageUrl(db.settings.logoDataUrl);
+        ['sidebar-logo-box', 'login-logo-box'].forEach((lid) => {
+          const box = document.getElementById(lid);
+          if (box && safeLogo) {
+            box.innerHTML = '<img src="' + safeLogo + '" alt="logo" style="width:100%;height:100%;object-fit:contain;border-radius:10px;" />';
+          }
+        });
+      }
+
       function normFbUrl(u) {
         return String(u || '').trim().replace(/\/+$/, '');
       }
@@ -1394,7 +2019,7 @@
         student: 'طالب'
       };
 
-      const APP_VERSION = '5.39';
+      const APP_VERSION = '6.0.0';
       const PERMISSION_DEFS = [
         { key: 'add_students', label: 'إضافة وتعديل الطلاب' },
         { key: 'delete_students', label: 'حذف الطلاب' },
@@ -1555,21 +2180,9 @@
           eduLessons: [],
           eduAttendance: [],
           examResults: [],
-          // ONLY the General Manager account exists initially. No default demo user passwords.
-          users: [
-            {
-              id: 'u_gm_1',
-              username: 'abdulmajed_gm4',
-              password: 'Mj#78235@2026!',
-              fullName: 'عبد الماجد حمود الشرعبي',
-              role: 'general_manager',
-              centerId: '',
-              circleName: '',
-              studentId: '',
-              permissions: defaultPermsForRole('general_manager'),
-              active: true
-            }
-          ],
+          // Secure v6.0.0: NO hardcoded passwords or default credentials. First-time setup creates the GM account.
+          khatmaPlans: [],
+          users: [],
           students: [
             { id: 'TZ-1001', fullName: 'محمد عبدالرحمن أحمد علي', centerId: 'c1', circleName: 'حلقة أبي بكر الصديق', createdAt: today },
             { id: 'TZ-1002', fullName: 'يوسف صالح قاسم ناجي', centerId: 'c1', circleName: 'حلقة أبي بكر الصديق', createdAt: today }
@@ -1602,7 +2215,7 @@
           'attendance', 'grades', 'plans', 'supervisionRecords', 'circulars',
           'suggestions', 'publicMessages', 'privateMessages', 'tasks', 'registrations',
           'trash', 'auditLog', 'competitionRegistrations', 'appUpdates', 'circleDetails',
-          'aiChats', 'securityLog', 'customFieldRecords', 'eduCircles', 'eduStudents', 'eduLessons', 'eduAttendance', 'examResults', 'studentCardForms', 'categoryExamNominations', 'categoryExamResultSheets'
+          'aiChats', 'securityLog', 'customFieldRecords', 'eduCircles', 'eduStudents', 'eduLessons', 'eduAttendance', 'examResults', 'studentCardForms', 'khatmaPlans', 'categoryExamNominations', 'categoryExamResultSheets'
         ];
         if (!parsed.deletedIds || typeof parsed.deletedIds !== 'object') parsed.deletedIds = {};
         if (!parsed.settings || typeof parsed.settings !== 'object') parsed.settings = {};
@@ -1691,27 +2304,7 @@
           } catch (e) {}
           parsed.settings.v509DefaultCfDone = true;
         }
-        if (!parsed.settings.v500SecResetDone) {
-          parsed.users = (parsed.users || []).map((u) => {
-            if (u && (u.id === 'u_gm_1' || (u.role === 'general_manager' && u.username === 'almajed_gm'))) {
-              return {
-                ...u,
-                username: 'abdulmajed_gm4',
-                password: 'Mj#78235@2026!',
-                permissions: defaultPermsForRole('general_manager'),
-                active: true,
-                suspendType: '',
-                suspendedUntil: '',
-                suspendReason: ''
-              };
-            }
-            return u;
-          });
-          parsed.settings.gmSessionEpoch = Math.max(Number(parsed.settings.gmSessionEpoch || 0), 500);
-          parsed.settings.gmDeviceLockEnabled = true;
-          parsed.settings.gmTrustedDeviceIds = [];
-          parsed.settings.v500SecResetDone = true;
-        }
+        // Removed legacy v500 hardcoded password reset migration (security hardening v6.0.0).
         parsed.users = (parsed.users || []).map((u) => {
           if (u && u.id === 'u_gm_1') {
             return { ...u, active: true, suspendType: '', suspendedUntil: '', permissions: defaultPermsForRole('general_manager') };
@@ -2863,7 +3456,7 @@
         const primaryS = newerIsLoc ? locS : remS;
         const secondaryS = newerIsLoc ? remS : locS;
         const mergedSettings = Object.assign({}, secondaryS, primaryS);
-        ['logoDataUrl', 'coverDataUrl', 'certHeaderDataUrl', 'bgColor', 'appName', 'appSubtitle', 'telegramBotToken', 'whatsappNumber'].forEach((sk) => {
+        ['logoDataUrl', 'coverDataUrl', 'certHeaderDataUrl', 'bgColor', 'appName', 'appSubtitle', 'whatsappNumber'].forEach((sk) => {
           if (!mergedSettings[sk] && secondaryS[sk]) mergedSettings[sk] = secondaryS[sk];
         });
         const mergedCB = Object.assign({}, secondaryS.centerBranding || {}, primaryS.centerBranding || {});
@@ -3147,20 +3740,21 @@
               usePatch = true;
             }
           }
-          const res = await fetchWithTimeout(baseUrl + '/rafiq_db.json', {
+          const _cloudBody = sanitizeDbForCloud(usePatch ? patchObj : db);
+          const res = await fetchWithTimeout(buildCloudDbUrl(baseUrl, '/rafiq_db.json'), {
             method: usePatch ? 'PATCH' : 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(usePatch ? patchObj : db)
+            body: JSON.stringify(_cloudBody)
           }, usePatch ? 3500 : 6000);
           if (res.ok) {
             _lastSyncedSnapshots = curSnap;
             setPendingOfflineSync(false);
             const secUrls = getSecondaryFirebaseUrls();
             secUrls.forEach((secUrl) => {
-              fetchWithTimeout(secUrl + '/rafiq_db.json', {
+              fetchWithTimeout(buildCloudDbUrl(secUrl, '/rafiq_db.json'), {
                 method: usePatch ? 'PATCH' : 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(usePatch ? patchObj : db)
+                body: JSON.stringify(_cloudBody)
               }, 20000).then((r2) => {
                 if (!r2.ok && usePatch) {
                   return fetchWithTimeout(secUrl + '/rafiq_db.json', {
@@ -3279,7 +3873,7 @@
               return false;
             }
           }
-          const res = await fetchWithTimeout(baseUrl + '/rafiq_db.json', { cache: 'no-store' }, 4500);
+          const res = await fetchWithTimeout(buildCloudDbUrl(baseUrl, '/rafiq_db.json'), { cache: 'no-store' }, 4500);
           if (!res.ok) throw new Error('HTTP ' + res.status);
           const remote = await res.json();
           if (remote && Array.isArray(remote.users) && remote.users.length > 0) {
@@ -3365,8 +3959,126 @@
         }
       }
 
+      // === v6.0.0 AUTOMATIC CASCADING REFERENTIAL INTEGRITY ENGINE ===
+      let _isCascading = false;
+      function runGlobalCascadeIntegritySync() {
+        if (!db || _isCascading) return;
+        _isCascading = true;
+        try {
+          const centersMap = new Map();
+          (db.centers || []).forEach((c) => {
+            if (c && c.id && !c.deleted) centersMap.set(c.id, c);
+          });
+          const circlesById = new Map();
+          (db.circleDetails || []).forEach((cd) => {
+            if (cd && cd.id && !cd.deleted) circlesById.set(cd.id, cd);
+          });
+          const teachersById = new Map();
+          (db.teachers || []).forEach((t) => {
+            if (t && t.id && !t.deleted) teachersById.set(t.id, t);
+          });
+          const studentsById = new Map();
+          (db.students || []).forEach((s) => {
+            if (s && s.id && !s.deleted) {
+              const c = centersMap.get(s.centerId);
+              if (c) s.centerName = c.name;
+              if (s.circleId && circlesById.has(s.circleId)) {
+                s.circleName = circlesById.get(s.circleId).name;
+              }
+              studentsById.set(s.id, s);
+            }
+          });
+          // Cascade teacher name & circle links
+          (db.circleDetails || []).forEach((cd) => {
+            if (!cd || cd.deleted) return;
+            const c = centersMap.get(cd.centerId);
+            if (c) cd.centerName = c.name;
+            if (cd.teacherId && teachersById.has(cd.teacherId)) {
+              const t = teachersById.get(cd.teacherId);
+              cd.teacherName = t.fullName;
+              t.circleId = cd.id;
+              t.circleName = cd.name;
+              if (cd.centerId) t.centerId = cd.centerId;
+            }
+          });
+          // Cascade centerName & circleName across linked operational tables
+          const linkedCollections = [
+            'teachers', 'users', 'registrations', 'plans', 'supervisionRecords',
+            'circulars', 'newMemorization', 'reviewSard', 'attendance', 'grades',
+            'examResults', 'studentCardForms', 'categoryExamNominations',
+            'categoryExamResultSheets', 'competitionRegistrations', 'khatmaPlans'
+          ];
+          linkedCollections.forEach((colKey) => {
+            const arr = db[colKey];
+            if (!Array.isArray(arr)) return;
+            arr.forEach((rec) => {
+              if (!rec || typeof rec !== 'object') return;
+              if (rec.studentId && studentsById.has(rec.studentId)) {
+                const s = studentsById.get(rec.studentId);
+                if ('studentName' in rec && rec.studentName !== s.fullName) rec.studentName = s.fullName;
+                if (colKey !== 'users') {
+                  if (s.centerId && 'centerId' in rec) rec.centerId = s.centerId;
+                  if (s.circleName && 'circleName' in rec) rec.circleName = s.circleName;
+                } else if (rec.role === 'student' || rec.role === 'parent') {
+                  if (s.centerId) rec.centerId = s.centerId;
+                  if (s.circleName) rec.circleName = s.circleName;
+                }
+              }
+              if (rec.circleId && circlesById.has(rec.circleId)) {
+                const cd = circlesById.get(rec.circleId);
+                if ('circleName' in rec) rec.circleName = cd.name;
+                if (cd.centerId && 'centerId' in rec && colKey !== 'circulars') rec.centerId = cd.centerId;
+              }
+              if (rec.teacherId && teachersById.has(rec.teacherId)) {
+                const t = teachersById.get(rec.teacherId);
+                if ('teacherName' in rec) rec.teacherName = t.fullName;
+                if (colKey === 'users' && rec.role === 'teacher') {
+                  if (t.centerId) rec.centerId = t.centerId;
+                  if (t.circleName) rec.circleName = t.circleName;
+                }
+              }
+              if (rec.centerId && centersMap.has(rec.centerId) && 'centerName' in rec) {
+                rec.centerName = centersMap.get(rec.centerId).name;
+              }
+            });
+          });
+        } catch (e) {
+          console.warn('Cascade integrity check warning:', e);
+        } finally {
+          _isCascading = false;
+        }
+      }
+
+      function refreshLinkedUiAfterSave() {
+        try {
+          applyGlobalBrandUI();
+          if (typeof currentUser !== 'undefined' && currentUser) {
+            const freshUser = (db.users || []).find((u) => u.id === currentUser.id);
+            if (freshUser) {
+              currentUser = freshUser;
+              const badge = document.getElementById('current-user-badge');
+              if (badge) {
+                badge.innerHTML =
+                  '<span style="display:inline-flex; align-items:center; gap:6px;">' +
+                  renderAvatarHtml(freshUser.photoDataUrl, freshUser.fullName, 22) +
+                  '<span>' + escapeHtml(freshUser.fullName) + ' (' + escapeHtml(ROLE_LABELS[freshUser.role] || freshUser.role) + ')</span></span>';
+              }
+            }
+          }
+          // Auto-refresh any open floating windows so edits reflect everywhere immediately
+          if (typeof openFloatWindows !== 'undefined' && Array.isArray(openFloatWindows)) {
+            openFloatWindows.forEach((win) => {
+              if (win && !win.minimized && win.bodyEl && win.tabKey) {
+                try { renderTabIntoContainer(win.tabKey, win.bodyEl); } catch (e) {}
+              }
+            });
+          }
+        } catch (e) {}
+      }
+
       function saveDB(fastMode) {
         db = normalizeDB(db);
+        runGlobalCascadeIntegritySync();
         const nowMs = Date.now();
         db.lastModifiedAt = nowMs;
         idbPut('main_db', db);
@@ -3390,6 +4102,8 @@
             console.warn('localStorage quota fallback (IndexedDB active):', err2);
           }
         }
+        refreshLinkedUiAfterSave();
+        broadcastUiRefresh('saveDB');
         if (getFirebaseUrl()) {
           setPendingOfflineSync(true);
           if (navigator.onLine) {
@@ -4194,7 +4908,7 @@
       }
 
       function escapeHtml(str) {
-        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
       }
 
       function getCenterName(centerId) {
@@ -4204,8 +4918,9 @@
 
       function renderAvatarHtml(photoDataUrl, name, sizePx) {
         const sz = sizePx || 30;
-        if (photoDataUrl) {
-          return `<img src="${photoDataUrl}" alt="${escapeHtml(name || '')}" class="avatar-circle" style="width:${sz}px; height:${sz}px;" />`;
+        const safeAvatar = sanitizeImageUrl(photoDataUrl);
+        if (safeAvatar) {
+          return `<img src="${escapeHtml(safeAvatar)}" alt="${escapeHtml(name || '')}" class="avatar-circle" style="width:${sz}px; height:${sz}px;" />`;
         }
         const ch = (name || '؟').trim().charAt(0) || '؟';
         const fs = Math.max(11, Math.round(sz * 0.44));
@@ -4620,12 +5335,19 @@
       if (getFirebaseUrl() && navigator.onLine) {
           await pullFromFirebase(true);
         }
-        const found = db.users.find((u) => u.username === uname && u.password === pass);
-        if (!found) {
+        const found = (db.users || []).find((u) => u.username === uname);
+        const passCheck = found ? await verifyPasswordSecure(pass, found.password) : { ok: false, needsUpgrade: false };
+        if (!found || !passCheck.ok) {
           errEl.textContent = 'بيانات الدخول غير صحيحة';
           errEl.classList.remove('hidden');
           logOperation('محاولة دخول فاشلة', 'اسم المستخدم: ' + uname);
           return;
+        }
+        // Automatically upgrade legacy plaintext password to salted SHA-256 on successful login
+        if (passCheck.needsUpgrade) {
+          found.password = await hashPasswordSecure(pass);
+          saveDB(true);
+          logSecurityEvent('info', 'تمت ترقية كلمة المرور تلقائياً إلى تشفير SHA-256 مملّح', found.username);
         }
         const susp = isUserSuspended(found);
         if (susp.suspended) {
@@ -4753,8 +5475,13 @@
             }
           });
           const matchedId = bufToB64Url(assertion.rawId);
-          const entry = entries.find((x) => x.credId === matchedId) || entries[0];
-          const user = entry ? db.users.find((u) => u.id === entry.userId) : null;
+          const entry = entries.find((x) => x.credId === matchedId);
+          if (!entry) {
+            logSecurityEvent('warning', 'رفض محاولة بصمة بمعرف غير مطابق', matchedId.slice(0, 12));
+            showToast('معرف البصمة غير مطابق لأي حساب مسجل على هذا الجهاز', true);
+            return;
+          }
+          const user = db.users.find((u) => u.id === entry.userId);
           const susp = user ? isUserSuspended(user) : null;
           if (!user || (susp && susp.suspended)) {
             showToast(susp && susp.suspended ? formatSuspensionNotice(susp) : 'لم يتم التعرف على البصمة', true);
@@ -4837,6 +5564,7 @@
 
           { id: 'daily_session', group: 'الحفظ والتقييم والتقارير', label: 'التسميع والحضور الموحد', show: hasPerm('record_new_mem') || hasPerm('record_review_sard') || hasPerm('record_attendance') },
           { id: 'grades', group: 'الحفظ والتقييم والتقارير', label: 'الاختبارات والنتائج', show: true },
+          { id: 'khatma_planner', group: 'الحفظ والتقييم والتقارير', label: 'مخطط الختمة والورد الذكي', show: true },
           { id: 'mem_archive', group: 'الحفظ والتقييم والتقارير', label: 'سجل الحفظ والمراجعة والتثبيت', show: hasPerm('view_mem_archive') || currentUser.role === 'general_manager' },
           { id: 'educational_circles', group: 'الحفظ والتقييم والتقارير', label: 'الحلقات التربوية', show: hasPerm('manage_edu_circles') || currentUser.role === 'general_manager' },
           { id: 'reports', group: 'الحفظ والتقييم والتقارير', label: 'التقارير الدورية', show: hasPerm('view_reports') },
@@ -5262,6 +5990,7 @@
         review_sard: 'المراجعة (مستقل ومزمن)',
         tathbit_sard: 'التثبيت والسرد (خانة مستقلة ومزمنة)',
         attendance: 'الحضور والغياب',
+        khatma_planner: 'مخطط الختمة والورد الثلاثي الذكي',
         mem_archive: 'سجل الحفظ والمراجعة والتثبيت الشامل',
         educational_circles: 'الحلقات التربوية (المعلمين • الطلاب • الدروس • الحضور)',
         reports: 'التقارير الدورية (أسبوعية ← سنوية)',
@@ -5296,6 +6025,7 @@
         else if (tabKey === 'registration') renderRegistration(el);
         else if (tabKey === 'students') renderStudents(el);
         else if (tabKey === 'daily_session' || tabKey === 'new_mem' || tabKey === 'review_sard' || tabKey === 'tathbit_sard' || tabKey === 'attendance') renderDailySession(el);
+        else if (tabKey === 'khatma_planner') renderKhatmaPlanner(el);
         else if (tabKey === 'mem_archive') renderMemArchive(el);
         else if (tabKey === 'educational_circles') renderEducationalCircles(el);
         else if (tabKey === 'reports') renderReports(el);
@@ -5660,6 +6390,273 @@
       }
 
       // =========================================================================
+
+      // =========================================================================
+      // 6B. KHATMA PLANNER, 3-PART SMART WIRD, JUZ GRID & STREAK TRACKER (v6.0.0)
+      // =========================================================================
+      function calcStudentStreakDays(studentId) {
+        const dates = new Set();
+        (db.newMemorization || []).forEach((m) => { if (m && m.studentId === studentId && m.date) dates.add(String(m.date).slice(0, 10)); });
+        (db.reviewSard || []).forEach((r) => { if (r && r.studentId === studentId && r.date) dates.add(String(r.date).slice(0, 10)); });
+        let streak = 0;
+        const d = new Date();
+        for (let i = 0; i < 365; i++) {
+          const ds = d.toISOString().split('T')[0];
+          if (dates.has(ds)) {
+            streak++;
+          } else if (i === 0) {
+            // Allow today not yet logged
+          } else {
+            break;
+          }
+          d.setUTCDate(d.getUTCDate() - 1);
+        }
+        return streak;
+      }
+
+      function computeSmartWird(stu) {
+        const sNew = (db.newMemorization || []).filter((m) => m && m.studentId === stu.id).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+        const sRev = (db.reviewSard || []).filter((r) => r && r.studentId === stu.id).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+        const totalPages = Number(sumUniquePagesByStudent(sNew).toFixed(2));
+        const remPages = Math.max(0, Number((604 - totalPages).toFixed(2)));
+        const juzDone = (totalPages / 20.13).toFixed(1);
+
+        let newTask = 'البدء من سورة الفاتحة أو سورة النبأ (صفحة جديدة مع التسميع والتجويد).';
+        if (sNew.length) {
+          const last = sNew[0];
+          const sur = getSurahById(last.surahId);
+          newTask = `مواصلة الحفظ بعد: سورة ${sur ? sur.name : ('رقم ' + last.surahId)} (إلى الآية ${last.toAyah || '-'}) — آخر تسجيل: ${last.date || '-'}.`;
+        }
+
+        const nearList = sNew.slice(0, 5).map((m) => {
+          const sur = getSurahById(m.surahId);
+          return sur ? sur.name : '';
+        }).filter(Boolean);
+        const nearTask = nearList.length
+          ? `ربط ومراجعة أحدث المحفوظات: ${Array.from(new Set(nearList)).join('، ')}.`
+          : 'مراجعة آخر 3 صفحات تم حفظها مع قراءة متأنية.';
+
+        // Far review: pick oldest memorized surahs that were least recently reviewed
+        const lastReviewedBySurah = {};
+        sRev.forEach((r) => { if (r.surahId && !lastReviewedBySurah[r.surahId]) lastReviewedBySurah[r.surahId] = String(r.date || ''); });
+        const farCandidates = sNew.slice(5)
+          .map((m) => m.surahId)
+          .filter((sid, idx, arr) => sid && arr.indexOf(sid) === idx)
+          .sort((a, b) => String(lastReviewedBySurah[a] || '0000-00-00').localeCompare(String(lastReviewedBySurah[b] || '0000-00-00')))
+          .slice(0, 3)
+          .map((sid) => { const s = getSurahById(sid); return s ? s.name : ''; })
+          .filter(Boolean);
+        const farTask = farCandidates.length
+          ? `تثبيت وسرد المحفوظ القديم (الأقدم مراجعةً): ${farCandidates.join('، ')}.`
+          : 'تثبيت ما سبق حفظه بسرد متصل لصفحتين أو جزء واحد.';
+
+        const lastRevDate = sRev.length ? String(sRev[0].date || '') : '';
+        const daysSinceRev = lastRevDate ? Math.floor((Date.now() - new Date(lastRevDate).getTime()) / 86400000) : 999;
+
+        return { totalPages, remPages, juzDone, newTask, nearTask, farTask, lastRevDate, daysSinceRev, streak: calcStudentStreakDays(stu.id) };
+      }
+
+      function estimateCompletionDate(remainingPages, pagesPerSession, daysPerWeek) {
+        const pace = Math.max(0.1, Number(pagesPerSession || 1));
+        const dpw = Math.min(7, Math.max(1, Number(daysPerWeek || 5)));
+        const sessionsNeeded = Math.ceil(Math.max(0, Number(remainingPages || 0)) / pace);
+        const calDays = Math.ceil((sessionsNeeded / dpw) * 7);
+        const target = new Date();
+        target.setDate(target.getDate() + calDays);
+        return { sessionsNeeded, calDays, dateObj: target, greg: target.toISOString().split('T')[0], hijri: getHijriShort(target) };
+      }
+
+      function buildParentPraiseMessage(stu, wird) {
+        const appName = (db.settings && db.settings.appName) || 'رفيق الحافظ';
+        return [
+          'السلام عليكم ورحمة الله وبركاته',
+          `🌟 بطاقة متابعة وتشجيع — ${appName}`,
+          `📅 ${getHijriDateFormatted(new Date())}`,
+          `👤 الطالب/ـة: ${stu.fullName}`,
+          `🏫 المركز: ${getCenterName(stu.centerId)} | الحلقة: ${stu.circleName || '-'}`,
+          `📊 إجمالي الحفظ: ${wird.totalPages} صفحة (~${wird.juzDone} جزء من 30)`,
+          `🔥 سلسلة المواظبة الحالية: ${wird.streak} يوم`,
+          '',
+          '📌 الورد المقترح لليوم:',
+          `• الحفظ الجديد: ${wird.newTask}`,
+          `• المراجعة القريبة: ${wird.nearTask}`,
+          `• المراجعة البعيدة: ${wird.farTask}`,
+          '',
+          'نسأل الله أن يبارك في حفظه ويثبت القرآن في صدره ويجعله قرة عين لوالديه.'
+        ].join('\n');
+      }
+
+      function renderKhatmaPlanner(el) {
+        const students = getScopedStudents();
+        const selectedId = (window._khatmaStuId && students.some((s) => s.id === window._khatmaStuId))
+          ? window._khatmaStuId
+          : (students[0] ? students[0].id : '');
+        const stu = students.find((s) => s.id === selectedId) || null;
+        if (!Array.isArray(db.khatmaPlans)) db.khatmaPlans = [];
+        const savedPlan = stu ? db.khatmaPlans.find((p) => p && p.studentId === stu.id) : null;
+        const paceVal = savedPlan ? Number(savedPlan.pagesPerSession || 1) : 1;
+        const dpwVal = savedPlan ? Number(savedPlan.daysPerWeek || 5) : 5;
+        const wird = stu ? computeSmartWird(stu) : null;
+        const est = wird ? estimateCompletionDate(wird.remPages, paceVal, dpwVal) : null;
+
+        // Top streak students + review-overdue students
+        const stuMetrics = students.map((s) => ({ s, w: computeSmartWird(s) }));
+        const topStreaks = [...stuMetrics].sort((a, b) => b.w.streak - a.w.streak).slice(0, 5);
+        const overdueRev = stuMetrics.filter((x) => x.w.daysSinceRev >= 7).sort((a, b) => b.w.daysSinceRev - a.w.daysSinceRev).slice(0, 8);
+
+        const doneJuzCount = wird ? Math.floor(wird.totalPages / 20.133) : 0;
+        const partialJuzIdx = (wird && wird.totalPages % 20.133 > 0.2 && doneJuzCount < 30) ? doneJuzCount + 1 : -1;
+
+        el.innerHTML = `
+          <div class="card no-collapse">
+            <div class="card-header">
+              <div class="card-title">مخطط الختمة والورد الثلاثي الذكي (الحفظ • الربط • التثبيت)</div>
+              <span class="badge badge-gold">${escapeHtml(getHijriShort(new Date()))}</span>
+            </div>
+            ${!students.length ? '<p style="color:var(--text-muted);">لا يوجد طلاب في نطاق صلاحيتك حالياً. أضف طلاباً لبدء تخطيط الختمات والأوراد.</p>' : `
+              <div class="grid-3">
+                <div class="form-group">
+                  <label class="form-label" for="kp-student">اختر الطالب</label>
+                  <select id="kp-student" class="form-control">
+                    ${students.map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === selectedId ? 'selected' : ''}>${escapeHtml(s.fullName)} — ${escapeHtml(s.circleName || 'بدون حلقة')}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="kp-pace">مقدار الحفظ في الجلسة (صفحات)</label>
+                  <select id="kp-pace" class="form-control">
+                    ${[0.25, 0.5, 1, 1.5, 2, 3, 5, 10, 20].map((v) => `<option value="${v}" ${v === paceVal ? 'selected' : ''}>${v === 0.25 ? 'ربع صفحة' : v === 0.5 ? 'نصف صفحة' : v === 20 ? 'جزء كامل (20 صفحة)' : (v + ' صفحة')}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="kp-days">أيام التسميع في الأسبوع</label>
+                  <select id="kp-days" class="form-control">
+                    ${[3, 4, 5, 6, 7].map((d) => `<option value="${d}" ${d === dpwVal ? 'selected' : ''}>${d} أيام أسبوعياً</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+
+              ${wird && est ? `
+                <div class="kpi-grid" style="margin-top:8px;">
+                  <div class="kpi-card">
+                    <div class="kpi-label">إجمالي المحفوظ</div>
+                    <div class="kpi-value">${wird.totalPages} <small style="font-size:0.75rem;">صفحة</small></div>
+                    <div style="font-size:0.78rem; color:var(--text-muted); margin-top:4px;">~ ${wird.juzDone} جزء من 30</div>
+                  </div>
+                  <div class="kpi-card">
+                    <div class="kpi-label">المتبقي للختمة</div>
+                    <div class="kpi-value">${wird.remPages} <small style="font-size:0.75rem;">صفحة</small></div>
+                    <div class="progress-bar-bg" style="margin-top:6px;"><div class="progress-bar-fill" style="width:${Math.min(100, (wird.totalPages / 604) * 100).toFixed(1)}%;"></div></div>
+                  </div>
+                  <div class="kpi-card">
+                    <div class="kpi-label">الختمة المتوقعة</div>
+                    <div class="kpi-value" style="font-size:1.15rem;">${escapeHtml(est.hijri || est.greg)}</div>
+                    <div style="font-size:0.76rem; color:var(--text-muted); margin-top:4px;">${escapeHtml(est.greg)} (${est.sessionsNeeded} جلسة)</div>
+                  </div>
+                  <div class="kpi-card">
+                    <div class="kpi-label">سلسلة المواظبة</div>
+                    <div class="kpi-value">${wird.streak} <small style="font-size:0.75rem;">يوم</small></div>
+                    <div style="font-size:0.76rem; color:var(--text-muted); margin-top:4px;">آخر مراجعة: ${escapeHtml(wird.lastRevDate || 'لا توجد بعد')}</div>
+                  </div>
+                </div>
+
+                <div class="wird-grid">
+                  <div class="wird-box is-new"><h4>1) الحفظ الجديد (الدرس)</h4><p>${escapeHtml(wird.newTask)}</p></div>
+                  <div class="wird-box is-near"><h4>2) المراجعة القريبة (الربط)</h4><p>${escapeHtml(wird.nearTask)}</p></div>
+                  <div class="wird-box is-far"><h4>3) المراجعة البعيدة (التثبيت)</h4><p>${escapeHtml(wird.farTask)}</p></div>
+                </div>
+
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:14px;">
+                  <button type="button" id="kp-save-plan" class="btn btn-primary">حفظ خطة الختمة للطالب</button>
+                  <button type="button" id="kp-copy-wird" class="btn btn-outline">نسخ الورد وبطاقة التشجيع</button>
+                  <button type="button" id="kp-wa-parent" class="btn btn-gold">إرسال لولي الأمر عبر واتساب</button>
+                  <button type="button" id="kp-print" class="btn btn-outline">طباعة البطاقة</button>
+                </div>
+
+                <div style="margin-top:18px;">
+                  <div style="font-weight:800; color:var(--emerald); font-size:0.9rem;">خريطة الأجزاء الثلاثين (${doneJuzCount} جزء مكتمل)</div>
+                  <div class="juz-grid">
+                    ${Array.from({ length: 30 }, (_, idx) => {
+                      const j = idx + 1;
+                      const cls = j <= doneJuzCount ? 'is-done' : (j === partialJuzIdx ? 'is-partial' : '');
+                      const st = j <= doneJuzCount ? 'مكتمل' : (j === partialJuzIdx ? 'جاري' : 'قادم');
+                      return `<div class="juz-cell ${cls}">ج${j}<small>${st}</small></div>`;
+                    }).join('')}
+                  </div>
+                </div>
+              ` : ''}
+            `}
+          </div>
+
+          <div class="grid-2" style="margin-top:14px;">
+            <div class="card no-collapse">
+              <div class="card-header"><div class="card-title">نجوم المواظبة (أطول سلسلة تسميع)</div><span class="badge badge-success">تحفيز</span></div>
+              ${topStreaks.length ? topStreaks.map((x, i) => `
+                <div class="compact-act-row">
+                  <div><strong>#${i + 1} ${escapeHtml(x.s.fullName)}</strong> <small style="color:var(--text-muted);">(${escapeHtml(x.s.circleName || '-')})</small></div>
+                  <span class="badge badge-emerald">${x.w.streak} يوم • ${x.w.totalPages} ص</span>
+                </div>
+              `).join('') : '<p style="color:var(--text-muted); font-size:0.85rem;">لا توجد بيانات بعد.</p>'}
+            </div>
+            <div class="card no-collapse">
+              <div class="card-header"><div class="card-title">تنبيه المراجعة (7 أيام فأكثر دون مراجعة)</div><span class="badge ${overdueRev.length ? 'badge-warning' : 'badge-success'}">${overdueRev.length}</span></div>
+              ${overdueRev.length ? overdueRev.map((x) => `
+                <div class="compact-act-row">
+                  <div><strong>${escapeHtml(x.s.fullName)}</strong> <small style="color:var(--text-muted);">(${escapeHtml(x.s.circleName || '-')})</small></div>
+                  <button type="button" class="btn btn-outline btn-sm kp-pick-stu" data-sid="${escapeHtml(x.s.id)}">${x.w.daysSinceRev >= 999 ? 'لم يُراجع' : (x.w.daysSinceRev + ' يوم')}</button>
+                </div>
+              `).join('') : '<p style="color:var(--emerald); font-weight:700; font-size:0.86rem;">ممتاز! جميع الطلاب لديهم مراجعات حديثة خلال الأسبوع الأخير.</p>'}
+            </div>
+          </div>
+        `;
+
+        const selStu = document.getElementById('kp-student');
+        const selPace = document.getElementById('kp-pace');
+        const selDays = document.getElementById('kp-days');
+        if (selStu) selStu.addEventListener('change', function () { window._khatmaStuId = this.value; renderKhatmaPlanner(el); });
+        const recalc = () => {
+          if (!stu) return;
+          const p = Number(selPace.value || 1);
+          const d = Number(selDays.value || 5);
+          const exIdx = db.khatmaPlans.findIndex((x) => x && x.studentId === stu.id);
+          const obj = {
+            id: exIdx >= 0 ? db.khatmaPlans[exIdx].id : ('kp_' + stu.id),
+            studentId: stu.id,
+            studentName: stu.fullName,
+            centerId: stu.centerId || '',
+            centerName: getCenterName(stu.centerId),
+            circleName: stu.circleName || '',
+            pagesPerSession: p,
+            daysPerWeek: d,
+            updatedAt: new Date().toISOString()
+          };
+          if (exIdx >= 0) db.khatmaPlans[exIdx] = obj;
+          else db.khatmaPlans.push(obj);
+          saveDB(true);
+          renderKhatmaPlanner(el);
+        };
+        const saveBtn = document.getElementById('kp-save-plan');
+        if (saveBtn) saveBtn.addEventListener('click', () => { recalc(); showToast('تم حفظ خطة الختمة ومزامنتها تلقائياً ✓'); });
+        const copyBtn = document.getElementById('kp-copy-wird');
+        if (copyBtn && stu && wird) copyBtn.addEventListener('click', async () => {
+          const msg = buildParentPraiseMessage(stu, wird);
+          try { await navigator.clipboard.writeText(msg); showToast('تم نسخ بطاقة الورد والتشجيع ✓'); }
+          catch (e) { showToast('تعذر النسخ التلقائي — يمكنك استخدام زر واتساب', true); }
+        });
+        const waBtn = document.getElementById('kp-wa-parent');
+        if (waBtn && stu && wird) waBtn.addEventListener('click', () => {
+          const msg = buildParentPraiseMessage(stu, wird);
+          const rawPhone = String(stu.parentPhone || '').replace(/[^\d]/g, '');
+          const intl = rawPhone ? (rawPhone.startsWith('967') ? rawPhone : ('967' + rawPhone.replace(/^0/, ''))) : '';
+          window.open(intl ? `https://wa.me/${intl}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+        });
+        const prBtn = document.getElementById('kp-print');
+        if (prBtn) prBtn.addEventListener('click', () => window.print());
+        el.querySelectorAll('.kp-pick-stu').forEach((b) => b.addEventListener('click', function () {
+          window._khatmaStuId = this.getAttribute('data-sid');
+          renderKhatmaPlanner(el);
+        }));
+      }
+
       // 7. DASHBOARD VIEW (WITH COVER BANNER)
       // =========================================================================
       function renderDashboard(el) {
@@ -5676,8 +6673,9 @@
         const totalSessions = newMems.length + revSards.length;
         const pct = Math.min(100, ((newPages / Math.max(1, students.length * 604)) * 100)).toFixed(1);
 
-        const coverStyle = db.settings.coverDataUrl
-          ? `background-image: url('${db.settings.coverDataUrl}');`
+        const safeCoverUrl = sanitizeImageUrl(db.settings.coverDataUrl);
+        const coverStyle = safeCoverUrl
+          ? `background-image: url('${escapeHtml(safeCoverUrl)}');`
           : '';
 
         const activities = [
@@ -5691,8 +6689,32 @@
             <div class="cover-banner-content">
               <div style="font-size:1.35rem; font-weight:800; color:var(--gold-light);">${escapeHtml(db.settings.appName)}</div>
               <div style="font-size:0.92rem; opacity:0.92;">مرحباً ${escapeHtml(currentUser.fullName)} — ${ROLE_LABELS[currentUser.role] || ''}</div>
+              <div style="font-size:0.78rem; color:var(--gold-light); margin-top:4px; opacity:0.95;">${escapeHtml(getHijriDateFormatted(new Date()))} &bull; ${escapeHtml(new Date().toLocaleDateString('ar-YE'))}</div>
             </div>
           </div>
+
+          ${(() => {
+            const insp = getDailyInspiration(_ayahRotationOffset);
+            const reviewDueCount = students.filter((s) => {
+              const sRevs = revSards.filter((r) => r.studentId === s.id).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+              if (!sRevs.length) return true;
+              const diffDays = Math.floor((Date.now() - new Date(sRevs[0].date).getTime()) / 86400000);
+              return diffDays >= 7;
+            }).length;
+            return `
+              <div class="ayah-banner no-print">
+                <div class="ayah-banner-top">
+                  <span class="ayah-badge">إشراقة قرآنية • ${escapeHtml(insp.type)}</span>
+                  <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                    ${reviewDueCount > 0 ? `<button type="button" class="ayah-next-btn" id="btn-dash-open-wird">طلاب بحاجة لمراجعة (${reviewDueCount})</button>` : ''}
+                    <button type="button" class="ayah-next-btn" id="btn-dash-next-ayah">إشراقة أخرى</button>
+                  </div>
+                </div>
+                <div class="ayah-text">${escapeHtml(insp.text)}</div>
+                <div class="ayah-source">${escapeHtml(insp.source)}</div>
+              </div>
+            `;
+          })()}
 
           <div class="card no-print" style="margin-bottom:16px;">
             <div class="card-header">
@@ -5785,6 +6807,13 @@
           dashActivitiesOpen = !dashActivitiesOpen;
           renderDashboard(el);
         });
+        const nextAyahBtn = document.getElementById('btn-dash-next-ayah');
+        if (nextAyahBtn) nextAyahBtn.addEventListener('click', () => {
+          _ayahRotationOffset++;
+          renderDashboard(el);
+        });
+        const openWirdBtn = document.getElementById('btn-dash-open-wird');
+        if (openWirdBtn) openWirdBtn.addEventListener('click', () => navigateToTab('khatma_planner'));
         el.querySelectorAll('.dash-quick-btn').forEach((b) => b.addEventListener('click', function () {
           navigateToTab(this.getAttribute('data-tab'));
         }));
@@ -7168,7 +8197,7 @@
       // =========================================================================
       // STUDENT CARD FORMS ("استمارة طالب") — PUBLIC LINKS, BUNDLE 3/PAGE & CRUD
       // =========================================================================
-      const MUADH_LOGO_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDAgQDAwMEBAQFBgoGBgUFBgwICQcKDgwPDg4MDQ0PERYTDxAVEQ0NExoTFRcYGRkZDxIbHRsYHRYYGRj/2wBDAQQEBAYFBgsGBgsYEA0QGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBj/wAARCADWAI4DASIAAhEBAxEB/8QAHQAAAQQDAQEAAAAAAAAAAAAAAAEFBgcCBAgDCf/EAEkQAAEDBAAEAwYCBgcGAwkAAAECAwQABQYRBxIhMRNBURQiMmFxgQgVFiMzQpGhF1JicrHB8FNWgpKU0SSD4TZDVXOEo8LS4v/EABsBAAIDAQEBAAAAAAAAAAAAAAACAQMEBgUH/8QAMhEAAgIBBAADBwIFBQAAAAAAAAECAxEEEiExBRRRBhMiQWFxkTOBFTJDYtFSobHB8P/aAAwDAQACEQMRAD8A7kooooAKKKKACiiigAooo+XTrQQzFxxtpouOuIbQBsqWQAB8yayHUb8vWotlnsd13j811AiLbLstJVrmSdhCPXqdnp/V+Yrw4cXhdwxZy1y5KZE+zvG3vOgglxKQC2s681IKSf7Wx5VG4fY8ZJhRRRUihRRRQAUUUUAFKACetJQPlQAUUUUAFFFFABRRRQAUdfIkb6dKKPPROgeh6UEoaERLeq53mU/GirdBaSXFoTv4DobP8ar7hIllOd594IQE+3tfDr0X6f6/hUQe4m5BceOlxxGLb2mYTFxMKTdHWxIbYWd+FzIUtI68hHQHXmRus+EPEK93zjTMsU2wRIEd6MuS3MYaDXtrSVrQhfIlSgPhV369R060uOR0/gwdCb3RSDWho0tMVhRRRQAUUUUAFKO9JSjvUrsGJRRRUAFFFFABRRRQAedQDizlP6LY1anlXd21sTLkIj8lhvncCfAecAQPUqbQN6Pep/VPfiWCI/A1y9ezvPP2yW1KZDDxZXzaUjQWOqdhZST6E1DeFkmKy8FL2m4cPI2SX+dcMOvV3ffciyfzF5tfiLIDhcUVEjrtTfYDuKb1XnGMPsmR3rG7XcMayMTVC2vqQramAGwUjZIUkq5zr5ioDBupF5U4q22xCUzksFEpxchao6E7c5ion3ivpzdfp2rQdu8qXZF3Ry1xmpASzLIhPKZUHCvSkDsAPDCSR8j061SrG2bXp8LJ3TwVyq65vwGxvKr2425PnMLW8ttPIlRDik83L8wB/Cp7UK4P2+Pa+AWGwYrYQ03Z4x0Dv3i2Co/UnZ7+dTWru0Yn2FFFFSQFFFFABSjvSUoGz3A+p1QiUJRSFSU91AfMmsfFb/rp+xoFfWTOjrvsaxC21khK0K11I3v/AEOlU5efxIYbbZ1xah2u8XiNAdLLsmCwFpUsb5wB30Na3rXWknZGHMngshVKf8qyXL23vyo86ofFPxPY1lVvYdh24tyCthDsR2U0l5jmWoOKWkq2A2nlUfXy31q6bdebXdGEuwJjLwPQcqt9e/8APvTJprKFcWnho36rjjrYmsh4KT4DiSpXtURTY5yhJV7S2nSiAemlHyqwlyozR07JZR/eWBUW4guxpXDuahp9pwh2OrSVA9pDZ/yo7DDRQFu4SQInEdy2vLjIR+XS3lJbZ8QcwdZ/rk9fePUAedVtxcxm34Vh8i4xWG5Mh999IdJU0pshlOjoEj6DVdLLG+MEhQ7flkxO/wDzWKoP8SQP9GwVo69qkdf/ACU1XLCNcfXJ1dwrJPAvDSokqNkh7J8z4KN1LqiPDFbbfBLEEqWlJFlhjRPb9QipZ4jf+0T1+dWpPBizkyoqPXzNMesLB9puDLj51yR2lhSlHv19B06k9qhF6/ERw0x88lzuunipSUR2AHXVhJA2EJ2Ts/L09RUSaissaMXN4jyWxRUNw/iVYczDaYbcuG+6kKbYmtFpxexs6B7661MC4hJ0paQfQmkrtjYsweUPZXKt4msMyo+tYh1snQcST9aXYUPdIP3qwrxnsoZvEmc2/EBxKZvd+yBDdumwURGIdwWw2205AZUdBPqsLP3p+/oQwxX7WXkbp9V3iR/koVlbCLZ+LHL4augu9jt9wbB8yyp5lX8ij+VWNrqD261848d1epp1k4KbSN1MYuHREMRwewYXmwNkTOT7ZBd8YSprsgK5HGuU6WogHSj2reyjhRhWVPLlTLUIk8k6nwVll7f9YkdFf8QNOUpfgXu0ylj3Q+WVqPkHEEAf8wQPrqpH26eg1/M10/gF3mtHm3l5fZVa3VPdF4+xyvnf4YZssqkRmIWTpHVC16hz29duVxPuqOt9TqqgesvEXCLumLb7/cHG0qJcsWRBUZx3y0iQO/l72+uhuvoPWjdbLab5AVCvNsiXCOoaLUltLif5jp9q9J6NweaJOP8Aui5axTWL4bl+GcX4vxFwmDeUxuIj2T4q8vQH5ggyoqj/AGX/AHgE/UVdcbCMZyq0C4Y/eYl7t6xzc8F8O9O/XwihQ+oSdVuZL+Hmxz4zgxyeqEHAQqDPR7ZFX8glXvJH3Oq5/wAj4D5LgtxXerGL1iUhB5vzLHZC3oij/bbHVIP9oaFHmLav1o5Xqg8rRd+jPD9H/kvG1Wa42HLXrhLuj86F+XPo1IIcUylS2yVpc6cyE8qQoKAUnY2POo5fuHTPESW23f8An/KW1e1tREq8IvpdSAFOuaJSkhPuoSCog76CqHzPiX+Io8KbzjTcq25BCuLfgP3u2I1L8PWlApSeiiOhVrdbGHcU+PN14V2O0SMgs+PxLex7I1dXU+LPcQAAkBJ374ACdkb909vNvO0bd6l/kPJajOzZ+507Ix2xYTj7Ui/ZOxjlqiNBLftMgRg2hI6ABwuK+W9JJ12qm8q4m2fIbkqJg0nLMvSg65kFUOIk+hf2kqH0TXlivAW95bcm75dIV0yGSpXP+cZU+tLQPmW2Ts6+gIroLG+CFitjLZvkt25OI+GM0PZ4yfo2nqR9/tVD1N936NeF6stWnop/Wsy/RHMNn4d59mlxW1dL9LTHUsj8qsAPK0lXcLkEc29dN7HerzwP8ONqsLSXXokS2K6FaWQHX1HXZTit/wAR171e0KBCtsVMWBDYisp+FtlASkfTWv8ACtj77/lQvD9/xXzcv+CJeIbVtogor/3Yz2bF7HYUJFugNocHUuq95e/Pqf8AXyqIZNgePZpmMuTfEz1KhttR2hGnPR0oBTznohQB+IddeVWP/wB6jltV479wnjol+UvkHolADY/iUE/8VYfaC7yei20/DysYMlcpWzc5vOSD/wBCOGhQ8KZkbXUfDeZHT+KjVAfinsVy4bYbj8jBcryeJNmzHEO889bwLaW9nQPzKetdgCXFNx9gEhv2oI8TweYc/LvW9d9b6VTfFHHG+IHGywYmpAcRAscy4OJ9Ct+O2ne/7i/51zPguq1VurhCcnjGS62MVHgk/EkDH+NXD3MT0jvPP47LV2BElKXGSfo6wkD5r+dPufZW7hWDv5Ei2PXEMvNocYaUEqCVuBBUN99c29Vt8T8UczThReLFEX4U8tCTb3T1LUpohxlX2cQn7bqICS3xY4AsTUtPB+Qz/wCKhIVyq8dAKXmDvsQrmAPqAfKvQ9pdIo316h9Phlennw0Si1m7X3CCq5sexS3yt1ltaeUtAL5mecD95OkE/MVK7ZOTcrRHmpSUFxG1IPdCvNJ+h2KqzhJkcya3ecevMaRClW2YppAuEkOSpCCArxVJ0AkaUjWtjy30qdplIsdzddfVy2+YfEBCdht/XUf8QGwPUH1Gz2f1Hl756eXT6Gui2skj9Pn2rFa0IQVqUkAddk9Kq+9cXnkuPRscxO8zHUIUtTz8ZbLY5fTY2fkPP7Go+wzxI4hznW3JLlrgoISp2QFNDZ3rkbHVRA1veh6HvXVX6x1vZXBthRpFYt05pIsa+8Q8ZsSVpdmJlOpGy0yrZ+57aqsLrxfyO+rXGxe3POIHQrjJ2U/IuH3U1IYXCCxNXlEKZIdub7bSX3XpI02kKUQAhsdDspUSVc2tduoqxrZj1ptTaExITaVIGgojZH01oJ+wFZ/Lai/m6WF6I0LUaejimO5+rObY/AfKsjkuXp91ixyXFqkBcQltT6z10tZGj19EqHzqNXPEspw3I2LpdrQlqdHVtm4BKWndnzS71bUf7xB9BXZYGt6Hfvvz+9eb8diSwpiSy280oaUhxPMCPTW6tfhdO1Rxj6/MSPit6lu3ZXp8igMb46XaA8iFkkUStAA+In2eRr16+4vfrsfKrdsGfYzkIDUS4pakfvRpA8JY+x/x86jmScHLDcYzqrGU2x5QKvZ1th6KtX/ylfB9UFNVljnD0ZGq5223TXLFe7Q6Wn4DpMmKs9gULJ50An66pdmpo4hLcvR8P8jt6bULM47X6rlfg6WBB7HdHlvy9a54jZfnuAX5dhvJLxZaS+22VmQy8kkj3V65genY9ftVnYtxMg39SY0u2zIMoq5AFoUpBPToFa+Y71dRrFN7XFp/VGfUaN1rcpJr6MlV5mrgWZ59kBT5AQyjvzLUeVI+m/5A1oxI7VstjMfxOVthASXF/Ia5jvz3s7rAufmt99pQoKhQSUtnWw492Uv6JHuj581VfxQzezXnEbng1pU49ebkgRY8QoWkyEKdLRWlQHwpKVEkHWkmuQ9oNQ9XetPB8R7CmO1ZNfhlDl5BxZzPOALpCjKmt29tMwhReDAdStCdHo2FqRrXUlHXvUg4bpF+41cQczI5o7D0fHYivlGSpb3/AN15QP8AdrXbnwuFP4aWpceC+27CghLEZ39tIlL0EBQ2duLcWN/3vlUx4Y4o5hfCq02OUsO3ANmRcHR/72W6ouPr+7ilfatPs7R7zUT1GOI/Chb5YikS/euo1v59qpxCf6MuOz8BaS3jOZOqkRSfhi3IDbrZ9A8NKHqoKHc6q4zvlOu9R/NsQtuc4VMxu5c6G3wFMvtnTkd1J226k+S0kAgj01XTa/Rx1dLqn+xRCW15IPlWCS2rpDyDEEoTNSlUScy4/wAqZkRa1LKSog6KVK2D30SB5U+Ya7JumBez5AtT3K4uMmUpBZD6Qs8im0q2oAdEpKjs8u6auHWXXGTLlYNmPKzldpADpHuouDH7kpr1SrXUDsrYOq1OLMXIw5ZrhGlvnG2nkIvERhjxHUtc3N4ydEK93l0eXqnm5h2r59Gu6u33FvEl0zbxJZQ937iBIwuTEtN0xy83lx8HwZNtjeKHOXXRXosAjp9fU1Vmd8Z+L0qUlnBuGORQ2mnCTKlQiVPJI2Np8uu6uyxXGHl2KpmrUw9FePiMqaWSUoPVtaiQClWiCfQ+Z6it5Eq4WlHLN55sIdpKBtbY8yv1HzHp5V23hXi8cqNy5Rivpb4TOR5nEH8SUyQl9eFXpt1CeTnagqSSne9H/XnXh+nP4k/908h/6RVdpRpcWWyl2M+26k9ihVe+jrsR9a6Za+L6hH8GLyv9zOJ/05/En/unkX/SKo/Tn8Sf+6eRf9Iqu2Nj1/nR37f41Pnkv6a/AeW/uZxMc5/Enr/2TyIf/SK/9K8rJlv4g8elTpdtwG7pkTnfGkuuQVrK1eW9n5129vfbr9DXhKnRILRdlPoaSP6x6/wpZa5Llwiv2Dyr+U2UDiPGziUzDhwcr4R5K4obTJnRoxHQk6ITr0IHerGsOdSc7VMgW7Hr1Zm2FBEmRcGCz37pb77UfUdvroVJVuXG8e6jxLfBPdxQ066P7P8AVB9e9aku5W23T4+KwX24Vxlx3HYaVNlSPd6KPUdxvtvZ+Vct4t4rHmFC5fobqa8JJs8MjyGx4VixmzJcWIy2C1GS64EBbnKSlAUfM6/xpmwtELKbPZeINxxhFqvb8AtNpXpS2WlqKuUH0PRXqNkHW6jb3D+VnWWXD9M4hTa4F0RIZZCdsXApR+rWUkkp1sAkdFaOt07cQcruEZ2FgeEBDuV3hBRG7KRb2PhVKdA6BKRrQ8zoVx06ZXSVVXM32zXnasjetP8ASbx1Ygt/rMZwx4SZSh+zlXIjbbY/rBoErP8AaUn0q4j2FMGE4hbMGwmHjlq5ltsBSnZCztch1R5lurPmpSiTs+tP57V3+g0cdJRGlfuYpyc3kWjuCN63RRW37ikK4hYAjMI0W52qd+UZNbFFy23ZKQS0f9m4P3mldiny7jrTVhOfG9XB3Esqt4s2WxQRItrpJRISOnisKP7Rs7BPcjYGqsrrrQ19T/286i2bYBYc7trTVyQ7GnRj4kK5xD4cmIvR0ULHXXX4T0PnXl+JeFw1kdz4mvmWV2OJDrlwmbYvkqXi16kWe1XJtbd0trXwLSr4lsnf6pwpBSSOmjvoQKf8IypEm6qw+c/495gxhKklkczUdC1aba8QfEoJ0CfkfWoyjMcw4cLTb+JkJd1sg91rJ7a0VpCfL2lodUH1IHL9N1L4ULGb9hs5GIy4TMe6J/WTLcR7wV8SgR+9rm79jXNTptpey5fZmhyUuUP67Za5yzJjL8F4k7diOcpJHrroT9QaEw71H6xrhGlJPTlkI8Mn58yfiPT0FVVYMNyHhzfJa4U+6v4pGnOXFMFDIeefU4hSAhJSrZbSSk6I7pFaF6vvGB65CbKsd5tKRb1tR24BbfaVMUpXhLcT8XIQUcwOuUp+delRqJx4jLgrlBMubxMg/wDh8Q69Hz/2pC5f1DQgRB6Evk/5GmuBfrlAsNwkZK4xGUxLESK85+rQ4ClCUqI8tuKV9qa43ERaLZeLvPhBNvtkEO+M2dCQ8h19txLW+4/VJKfULHetPnrhfdok5hXmQQZFzZjA9OSK1zH/AJlH/wDGtR53GrHdorE6U2J8lXK0uSvxFqJOhrfQbOh08zqqsi5DnWW8TGo9ttuSR8cMsLMl9r2ZPhKbWlaClQ3yjnSR57R6GpvfsCVmWAWewZNdpSZER1l+TIhK5FSVNAjWz2BJCh6KAPlWPU6mXVkh1BGvlnE6x26NOh2x1N2uMWa3Bk26KSp7mWNqSjQ6rCdqHbsR08o1g+AZNcbnEyjN77dEmFI8S2WcrSlMVoJ5UeIpOyVd99d66EndTOFZ8K4c2J6W47FhJUS9JuM5xJefV7xK1uK6qPvK771sgdKiLmY5hxLJg8M4SrZZFHkdym4skJ12PszR6rOv3uietYo123/BTHh/MbKQ85vxCVaLo3iuKwvzrLpo1HtyFEJYT/tZCh+zbG99ep7DvTnw9wBGIxZdzus83fJ7oUuXO7LGlOnybQP3WkjoEj02etbuE4DYcGtzrdsQ9InSj4ky5y1+JJlK9Vr769EjoPKpT8/P/XSui8N8Lr0cfWb7ZROxyYUh7UtIe1eqVi0UUfPy9fWgAo8qD0JB8u/yo7De6H9QEWkOIU24lK0K3zBXZQ+Yqt7rwasZubl5w25TsOurh51vWlQDLqvVxk+6ftqrJ8+47670Uk64zWJrKBSwVV7Zxsxf3ZlmsuYxEno9bnfY5Oh6tubST9FVkjjVb4CvDyXDctsC/wB72i2rWnf95vYNWn3Tsdu+waRRT1Ss6HUaVr+e6wWeEUTeUsDq1lWTuNPBq72xy3XvIICoroAciz2lJSdHYBSoeRA7+daz3FrgcuzMWlN3tMuGxy+DDjxitCNHY0kD161ay4cNY/WRI6/q0CD/AK1QiFDb6txWEEH9xAH+VUfweH+pje9kVmrjVb5yQ3jOG5bflH4THtqkJPp7ywEj6786xMvjbk5UmBZ7PhsNR6u3B32uSAfRtHub+qqtQAJHQco/gBXk9IjxlIEh5touKCEBZCSonsBV9XhVMeXyL7wr21cGrELmi8ZlcZuY3VBC0vXZe2Glf2GEjkSPqCfnVjpSlKQlKdJA0B6AeX0pe+tdyNgeZor0IVRrWILAuWwoo8t15SJMeLHU/JfaabSNlTigkfxp0m3hCtpdnqSANkikPpUKVxXw5zIWbLap7l3mOOBrkt7ZeSgk6PMpIIAG/M1NToe6PI9vl5VMoOPYJp9GLrrTDKnnnEttoHMpajoAetRzHbrkN1mXlcyA1HtqXEi1SgdqeQdglST20pII3oEHdeV5Qm5Z3DhuqWqHbY5nS2U9QsnmQ0nl8+zh16orUtmZv5hw4/PcPgvtyFSPZPCmNBCmClYbcJSSAeUEnXy6VbGDS6Ecs8GOGxsusUS5zM+yViS0t3cVLjaWvCQB1KtHR6n18qSxZdc59jix7XaHrlOQ3yvyuYpjBQ6E+Idc/XrpO6SVYLfGciyro+9kM1UlpLjkkeI2wCd8waToAdCkE70SOtOyb7dVZ6cdbsS2Yrban/bXFbQ40AB7mv3wpWtHXQH600uOWgWWRr2nJ5/Fe94wL2IKxb7dcGFMo5ko5XXEvJTvuFcqR96ldyQjI0z7JHuL8FyG+wVvMqAWDtLuvoQAPv8AWo6pSWvxRJG9ePjHUeoRK/8A6G6dVRcl/pLQtcqOzZigyPFZQPEcWEpT4Lu+46qUCPShp8NL5CxfBFosnJXuPme2duc4bcuzxnWAtfvRn1IUkFCfQ6UfqBTdwzdYv2C4jc8nvLr+UKtqZkeEZ3Kh9KBpDhT5k6STv97v51JQ0IP4n1LHRN0xoJI77XHk/wD6yD/y1W1kvNlwXh3YMpuWKm5O2S7TbE7c2tBdvj+O4EqOz0QNpBPkCavS3Rwl6Fbk4yLGm5BeMp4OZbLis/lcpEKXHY8N7brbyG1pWDroCFpOj6cp8684+TIi2bEskdmSVKvFraS7EaBdLhLHiIcSjW9hRKSfPmG+1OeGQ7Cvh1LXZPZltXFyS+64yvnD6lrVtZJ81DX8RTNgFkjXLgZjMv2123z2LOmEzPbXpbSAQDrfT9xNI1GOVjnI+W+UO9uGd3C0xYraWbMy02lCpclPiPunXxBsHSSe/U7+VNuJv2o5FkDt5hSPaLNMTHZuNwd8bxdp5gtroEoO/JI2Ox7082m3XYWJizqvLLr7gU7cJ7TnOorWfeS2D8I+Z1oEDW+lOltEWK87bHISYrEV8Nwi4deLtAJUlR6qO1KG+/f71t44wT9SMynLm7mr17ZlTEh6AqHHtRPQknftLgJAb6eR6/5tDWbW7DbHarJecwOQXyM8pS2oDBfekp0oBBSj05h1+Valg3xPVkGOZVLTCesV4WmTHtDqmRKaIJbU4rodEb31PVNP2N4rLixlR8fhWbGIHOW1CGgPyVaOvfcI0Fdfn3qxqMVhirc3wN8zKeJd4Z8S22i3YfbyPdm3x0KeKfUNDr9iR2qLexYFJ4mQsXzfLL9ll8lcpbjlC0wveAUPdbHKBoj4idA9amUrGlROIcMXGTAmW1R8ZUu5uh11KkjRbKFe6OYqSQUjoEkedamZ5tb8W4kwYmO4Wb9kU6J7QHmnUpIZCuQJQpR6n3eyfQbp4pvKiuxc88skbpxrEsmhR4X5fb2EMFj2KIxyuKU6tIStISnqByq2fSpmdEdCPt/rtVEXvjAi1XCFf804S5JbVW8rWzPKG1Jb5kKSrZCtnort5ECrLwDiJYuJOOOXuwJliM254JMlooO+UE630PcdR6VTfTNLc0PXZHOEM9+xdybx7sdxjX2dBa9iW7Mhtfs5Yjuo8IE9xpT5J9e3nUKGSO4FlmQ37G8fky8ON1K75cHXyvlcPuuezt6+BCieYjz5uvSrRzHE5uRpiSrRf5NiuUULbRMYQFktOAc6CD80pIPkUg1hYcXnW63M2199lq1xmyy3CbTzmQNEFb6j8SlbJI11J600bI7cMhxeStm+IfDnDFSbviM6ZlMuQ225JERZfTFipUPfVoe6EJ0B3J1615Zp+J3GsfFvn2C1yb1aVy0x5lwSkoQ2CFKKUE/EvSST5fyqQYXiOe2XKGlP2fELZaHJEpE6Pb4/vSGyNsr3r7FJ8t9OtOmZ4BBzeyHFH8Xt0a0sSA+08tYRpadjnQhsHr10d66VYnQpptcfcRKzbx2VpcOJ78nifauKkXGr21i0aG5ZJEhyOfFCnVBwOpbHUoSUJG/nVRZmviBcb1Ny3Gr5mt4sbaUly4ONOQww4pXUpbG+dI0emt117drFkTuQWOXDlJciw2VtyGOcNMuqUU6UpGjsJHNoA9yKfLum8JjsxbLFhLCtodXJJCEJ6D4QDzb608NXCtpxREqJS4bKS4SXORkV7sM1d9uN8GPQJiZ92lxVMJX4vh8jKdgElPKTunfh++o4NcrtfUwodmnZDKnyGpiwhBjPNcyR16K6qT0+vpVl2rHJcYuLuN2XK50KbVGjspYYAV0PujqTroCTUGsn4f8AD7a8g3a4XfIIrCv/AAsO5SlLYYA7AIHQ9BobpJX1z3ProZVTSwuSG4CxYGeODdy4XfmkPEil0XZbvu291ZTpvweburmKeo6a3TJfkXOTgznCy8Y3mKLhaX324D1mBSzLQVktOLXsAAJ1sE+dW3buFsifLZlZddTIbYWFxrTb0eBGZAPu+6n4ugH86muSWl29YjOs8aV7M5JZ8JLqVEEb6HqOvb0oeohGaaBUt5yzj3BsMz/h1xLhS73YskW6y0hTLNoc540xR3v2hwq0nv16eVT7LOHfFHLeLUW9y8jgoNrXCnuxuZTYtyC4pSg2RoKGmzskbO6vQ43IkcPTjs6Sh74Ufq1KSnw0rSeTmB32BBPzOq1Mu4eQ8suzUxy7XG3hbIiy2YawlMtkKJDaye3Uq6jqOYj0p5a7dLdx+CI0NR7K8uWdZbBku56nF468EmOGNIREa55zrWuVMtQA95O+ye/KoHua0IPEtiz4+uTwtxW9Xq0sykTLxLktqBKVcqFBsK1zrAAUQO2jV5xbRGizVvoLimywiOhgq/VttoB0AjsN7Pl5CoJb+FEuFe49ydzi8P8AssyTJajpUG2vDeT+zUkdwlWiN+lVwsqlnesf9kyhKPRzrm2BZXxXyqTluC49kaYq23XnDfH+Rt5R30YRsa1s6HyHpTti2D5VeeHUbCkYbd2LozI8b9I76+Wjb3CkJIj6JUodNhO/M10ri+M3PGsOXZk3VtxwJ1HeU2VcqtdVq2r3iSd6Gtdfnv1tmJeFOaud8u8y8z21cyVurKGW1DXVLYOv47P8aseuWNuOF0Vx0uXlsoyyYPPscrLb5xtYl5aqzlp63KDynfGa6glLAOgRpPf1NdC2E21zGYMm0Q0RIUhlLzTSWvC0FJBG0+R0RWH5Cz+lyr+JLodWwI629JIUkb7nW/Mkj6elOugEgDoBoAAdBWS7UOxc9mmqrZ0LRRRWctE6DZOta677ff0qHqzSaiXcXhaVSbcl5uNBcYdBXIeUDzJIPRIB8zofOpPcpL8O0SZUVgvvtNKW20k6KyEk8o+Z7VSl7vlzjXSQ/BZtlst02QlxLNxiqYVFCgsJmlXKff5m1jRA1zI6jfW+mtT7KrJNE7t+X3VdycjTkQ1ynnGw3GjhS0sI5uVXO5r3yASdjoNd68IXEOS5cUM3K2hhtxuUhsgkkvsyvA5P+MKbOu/X51DozuXXjMrxMi35iRj/ALOiFHuQtyluc/hfrEoII2lSklRV22QBvdZIiybbb4Sb0yi7Q5Cn5UOUpCmxJcUlpttKh8SSeTxlH161o93FfcrUpE1/SvKGLXCtsqyxVZG62VLCllMcrSOYhBPvLOh+6D1869LdfL+hS2ZElme87AclEttlCmXtJ8NlKOpUdBez3BA6daZE/pxcvbOSyWy5gAsruHtSmESWwCCGRoltXvaKh093vTbbVZTKvVviQMatsCfGbLKbhIdXKUgaPOVKQOQqOyd76H7UuyOCd0h6smT3+6u+PcZLEFLUaLIQHFpQ1t5spKXCevR1Cxof5Vr3PLsof4Vrv8JbaZrTn66IyyoqCfaPD59dTyhIJ6JO+XpUSyuwyZVujWi+xHk2FwlqbdXGy0tZTIXISGm0kkK5vdSSOm/nWvcr9e13dq52WEI5jFTT1kWlReVHQ/4gVIWP2WlcxSkbJC/PeqsjVDsRyl0e9qye+y7SjPY+UuXN4OKaMdC0+CWkupLivCB90BkOHZO9kdB1FTG13bKZ8CUty4Fu6x485hmJpKUOSUOLDXn8QQEqV5EKB8qhiuH1ycj3HIGIS7dPuK2pkyJZkJQlyK82W3EBLo/abSCTpJ7+tbMfI572Rx7/AHfH3Lbbl3GRcYq1guvOvpYSyhhKRsp5k7JJ76PTVTKMWRFsf3r9eXLC09FmSPbJ8CQIi2yPCYfebDiPFJ/e2AEJ76Jr1iZHkt5d/JEXQxJEqUiYxcUtBSUMeC0/4ej3KwpwDt0SflUeThGaXSbYIlwDFrkRXU3OOluOHGUuI10fVzbUrRSAka6dj0NbNnt+XxL/ADrSxPVb59sbjsMqaaC0SwlxQQtQV1CAhw7SCD2G+mjDjDHDJTk2PM/ILw5jDmSych9hQuaiC214C2mWgtYStS9jnKhzFOzoJVryp9wqTIavc61qkypEXwlPMuy0EOOuCQ8HVHfkAWgPIjRGqg07h5nN9zm4ovFwcfhyIq4TjpUlEVLDiUkltkEqLgUlRCj56O6XHOH+V25bF/8A0tyOZOkoSyWByo2lKjsulzfU+fL9qWUYbH8QylNMu8EHsQaQ9qE83IAskqA0Tug9qwGhC0UUUEhsjqDqvF2JFkJKX4zLySnkIcQFbTveuoOxXtRUptdA4pmKG0NNJabQhCEjSUpGgB8gABQWmiz4XhoKB0CSkaA1rt5dPSsqKhN55YYSMUoQhPIlICQNaA0NelCG0NNhtlKG0J7JSnQ/9fvWVFTlIjCEI389dt/41gGGEurdSy3zr+JXKNq+vr9/SvSijP1DCE7dRs9Nfbqe/wBzSeGgJSgJSEpIIGug0elZUUZ+oYQdDvoQCPI/f0/zrFLbaVqWltAUo7JCdb9KyoqFwGEHX66+EE9qPI6J16E96KKnJIdjry8tUh7UtIe1QAtFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUh7UUUAf//Z';
+      const MUADH_LOGO_DATA_URL = './muadh-logo.png';
 
       function isAlSalamCenterName(name) {
         const s = String(name || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/[\u064B-\u0652]/g, '').trim();
@@ -8815,7 +9844,7 @@
         const savedKey = (db.settings && db.settings.geminiApiKey) ? String(db.settings.geminiApiKey).trim() : '';
         const resp = await fetch('/api/gemini', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: buildApiHeaders(),
           body: JSON.stringify({
             apiKey: savedKey || undefined,
             temperature: 0.1,
@@ -11731,11 +12760,16 @@
           btn.className = 'pw-eye-btn no-print';
           btn.title = 'إظهار / إخفاء كلمة المرور';
           btn.setAttribute('aria-label', 'إظهار أو إخفاء كلمة المرور');
-          btn.textContent = '👁️';
+          const eyeOpenSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+          const eyeClosedSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+          btn.style.display = 'inline-flex';
+          btn.style.alignItems = 'center';
+          btn.style.justifyContent = 'center';
+          btn.innerHTML = eyeOpenSvg;
           btn.addEventListener('click', () => {
             const show = inp.type === 'password';
             inp.type = show ? 'text' : 'password';
-            btn.textContent = show ? '🙈' : '👁️';
+            btn.innerHTML = show ? eyeClosedSvg : eyeOpenSvg;
           });
           wrap.appendChild(btn);
         });
@@ -19429,7 +20463,9 @@ window.addEventListener('resize', () => {
                 if (!att) return;
                 const w = window.open();
                 if (w) {
-                  w.document.write('<html dir="rtl"><head><title>' + escapeHtml(att.name) + '</title></head><body style="margin:0;text-align:center;background:#111;">' + (((att.type || '').startsWith('image/') || att.dataUrl.startsWith('data:image/')) ? '<img src="' + att.dataUrl + '" style="max-width:100%;max-height:100vh;" />' : '<iframe src="' + att.dataUrl + '" style="width:100%;height:100vh;border:none;"></iframe>') + '</body></html>');
+                  const safePreviewUrl = sanitizeImageUrl(att.dataUrl) || (String(att.dataUrl || '').startsWith('data:application/pdf;base64,') ? String(att.dataUrl) : '');
+                  if (!safePreviewUrl) { w.close(); downloadDataUrlFile(att.dataUrl, att.name); return; }
+                  w.document.write('<html dir="rtl"><head><title>' + escapeHtml(att.name) + '</title></head><body style="margin:0;text-align:center;background:#111;">' + (((att.type || '').startsWith('image/') || safePreviewUrl.startsWith('data:image/')) ? '<img src="' + escapeHtml(safePreviewUrl) + '" style="max-width:100%;max-height:100vh;" />' : '<iframe sandbox="" src="' + escapeHtml(safePreviewUrl) + '" style="width:100%;height:100vh;border:none;"></iframe>') + '</body></html>');
                   w.document.close();
                 } else {
                   downloadDataUrlFile(att.dataUrl, att.name);
@@ -20195,7 +21231,11 @@ window.addEventListener('resize', () => {
           scanValue(db[tbl], tbl);
         });
 
-        const weakUsers = (db.users || []).filter((u) => !u.password || u.password.length < 6 || u.password === u.username);
+        const weakUsers = (db.users || []).filter((u) => !u.password || (!isHashedPassword(u.password) && (u.password.length < 6 || u.password === u.username)));
+        const unhashedUsers = (db.users || []).filter((u) => u.password && !isHashedPassword(u.password));
+        if (unhashedUsers.length) {
+          issues.push({ severity: 'warning', title: 'حسابات بكلمات مرور غير مشفرة بعد (' + unhashedUsers.length + ')', detail: 'ستُرقَّى تلقائياً إلى SHA-256 المملّح فور تسجيل دخول أصحابها: ' + unhashedUsers.map((u) => u.username).join('، ') });
+        }
         if (weakUsers.length) {
           issues.push({ severity: 'warning', title: 'كلمات مرور ضعيفة (' + weakUsers.length + ')', detail: weakUsers.map((u) => u.username).join('، ') });
         }
@@ -20749,7 +21789,7 @@ window.addEventListener('resize', () => {
             <div class="card">
               <div class="card-header">
                 <div class="card-title">الربط والتحديث المباشر مع GitHub (بدون فك ضغط أو رفع يدوي)</div>
-                <span class="badge ${localStorage.getItem('rafiq_gh_token') ? 'badge-success' : 'badge-warning'}">${localStorage.getItem('rafiq_gh_token') ? 'مربوط محلياً' : 'غير مربوط'}</span>
+                <span class="badge ${sessionStorage.getItem('rafiq_gh_token') ? 'badge-success' : 'badge-warning'}">${sessionStorage.getItem('rafiq_gh_token') ? 'مربوط بالجلسة' : 'غير مربوط'}</span>
               </div>
               <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:10px;">
                 اربط مستودع GitHub مرة واحدة لرفع التحديثات مباشرة من داخل التطبيق. يُحفظ رمز الوصول (Token) في هذا الجهاز فقط ولا يُرسل للسحابة.
@@ -20772,7 +21812,7 @@ window.addEventListener('resize', () => {
                 <div class="grid-2">
                   <div class="form-group">
                     <label class="form-label">رمز الوصول الشخصي (GitHub Token — صلاحية Contents: Read &amp; Write)</label>
-                    <input type="password" id="gh-token" class="form-control" placeholder="ghp_... أو github_pat_..." value="${escapeHtml(localStorage.getItem('rafiq_gh_token') || '')}" required />
+                    <input type="password" id="gh-token" class="form-control" placeholder="ghp_... أو github_pat_..." value="${escapeHtml(sessionStorage.getItem('rafiq_gh_token') || '')}" required />
                   </div>
                   <div class="form-group" style="display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap;">
                     <button type="submit" class="btn btn-primary">حفظ وفحص الاتصال</button>
@@ -20855,7 +21895,7 @@ window.addEventListener('resize', () => {
                 </div>
                 <div class="form-group">
                   <label class="form-label">رمز بوت تليجرام الاحتياطي (اختياري — للإرسال المباشر عند تعذر البوابة)</label>
-                  <input type="password" id="set-tg-bot-token" class="form-control" placeholder="مثال: 8935578186:AA..." value="${escapeHtml(db.settings.telegramBotToken || localStorage.getItem('rafiq_tg_bot_token') || '')}" />
+                  <input type="password" id="set-tg-bot-token" class="form-control" placeholder="مثال: 123456789:AA... (يُحفظ محلياً فقط أو في Render)" value="${escapeHtml(localStorage.getItem('rafiq_tg_bot_token') || '' || localStorage.getItem('rafiq_tg_bot_token') || '')}" />
                   <small style="color:var(--text-muted); font-size:0.78rem;">يُستخدم تلقائياً كبديل مباشر لإرسال تليجرام إذا تعذر الوصول لرابط Cloudflare Workers من شبكة الإنترنت.</small>
                 </div>
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
@@ -21291,16 +22331,16 @@ window.addEventListener('resize', () => {
         }
         const gmCredsForm = document.getElementById('gm-creds-update-form');
         if (gmCredsForm) {
-          gmCredsForm.addEventListener('submit', function (ev) {
+          gmCredsForm.addEventListener('submit', async function (ev) {
             ev.preventDefault();
             const newU = (document.getElementById('gm-new-uname').value || '').trim();
             const newP = (document.getElementById('gm-new-pass').value || '');
-            if (!newU || newP.length < 6) return showToast('يرجى إدخال اسم مستخدم وكلمة مرور لا تقل عن 6 أحرف', true);
+            if (!newU || newP.length < 8) return showToast('يرجى إدخال اسم مستخدم وكلمة مرور لا تقل عن 8 أحرف', true);
             if (db.users.some((u) => u.id !== currentUser.id && u.username === newU)) return showToast('اسم المستخدم مستخدم لحساب آخر', true);
             const gmUser = db.users.find((u) => u.id === currentUser.id);
             if (gmUser) {
               gmUser.username = newU;
-              gmUser.password = newP;
+              gmUser.password = await hashPasswordSecure(newP);
               gmUser.permissions = defaultPermsForRole('general_manager');
               gmUser.active = true;
               currentUser = gmUser;
@@ -21317,17 +22357,20 @@ window.addEventListener('resize', () => {
           });
         }
 
-        document.getElementById('own-pass-form').addEventListener('submit', function (e) {
+        document.getElementById('own-pass-form').addEventListener('submit', async function (e) {
           e.preventDefault();
           const oldP = document.getElementById('own-old-pass').value;
           const newP = document.getElementById('own-new-pass').value;
           const confP = document.getElementById('own-confirm-pass').value;
-          if (oldP !== currentUser.password) return showToast('كلمة المرور القديمة غير صحيحة', true);
+          const oldCheck = await verifyPasswordSecure(oldP, currentUser.password);
+          if (!oldCheck.ok) return showToast('كلمة المرور القديمة غير صحيحة', true);
+          if (newP.length < 6) return showToast('يجب ألا تقل كلمة المرور الجديدة عن 6 أحرف', true);
           if (newP !== confP) return showToast('كلمتا المرور غير متطابقتين', true);
+          const hashedNew = await hashPasswordSecure(newP);
           const target = db.users.find((u) => u.id === currentUser.id);
           if (target) {
-            target.password = newP;
-            currentUser.password = newP;
+            target.password = hashedNew;
+            currentUser.password = hashedNew;
             saveDB();
             logOperation('تغيير كلمة المرور', 'تحديث كلمة المرور الشخصية');
             this.reset();
@@ -21585,8 +22628,10 @@ window.addEventListener('resize', () => {
               db.settings.whatsappWebhookUrl = normalizeWebhookUrl(document.getElementById('set-wa-webhook')?.value || '');
               const tgTokInp = document.getElementById('set-tg-bot-token');
               if (tgTokInp) {
-                db.settings.telegramBotToken = tgTokInp.value.trim();
-                localStorage.setItem('rafiq_tg_bot_token', db.settings.telegramBotToken);
+                const _tgLocalVal = tgTokInp.value.trim();
+                if (_tgLocalVal) localStorage.setItem('rafiq_tg_bot_token', _tgLocalVal);
+                else localStorage.removeItem('rafiq_tg_bot_token');
+                delete db.settings.telegramBotToken;
               }
               db.settings.whatsappLastAutoRun = '';
               try { localStorage.removeItem('rafiq_last_auto_run'); } catch (e) {}
@@ -21703,7 +22748,7 @@ window.addEventListener('resize', () => {
               localStorage.setItem('rafiq_gh_owner', owner);
               localStorage.setItem('rafiq_gh_repo', repo);
               localStorage.setItem('rafiq_gh_branch', branch);
-              localStorage.setItem('rafiq_gh_token', token);
+              sessionStorage.setItem('rafiq_gh_token', token);
               const stEl = document.getElementById('gh-conn-status');
               stEl.innerHTML = '<span style="color:var(--emerald);">جاري فحص الاتصال بالمستودع...</span>';
               try {
@@ -21723,7 +22768,7 @@ window.addEventListener('resize', () => {
               }
             });
             document.getElementById('gh-clear-cfg').addEventListener('click', () => {
-              localStorage.removeItem('rafiq_gh_token');
+              sessionStorage.removeItem('rafiq_gh_token');
               document.getElementById('gh-token').value = '';
               document.getElementById('gh-conn-status').innerHTML = '<span style="color:var(--text-muted);">تم مسح رمز الوصول من هذا الجهاز.</span>';
             });
@@ -21791,7 +22836,7 @@ window.addEventListener('resize', () => {
               const owner = (document.getElementById('gh-owner').value.trim() || localStorage.getItem('rafiq_gh_owner') || '');
               const repo = (document.getElementById('gh-repo').value.trim() || localStorage.getItem('rafiq_gh_repo') || '');
               const branch = (document.getElementById('gh-branch').value.trim() || localStorage.getItem('rafiq_gh_branch') || 'main');
-              const token = (document.getElementById('gh-token').value.trim() || localStorage.getItem('rafiq_gh_token') || '');
+              const token = (document.getElementById('gh-token').value.trim() || sessionStorage.getItem('rafiq_gh_token') || '');
               const selectedFiles = Array.from(document.getElementById('gh-upload-files').files || []);
               const logEl = document.getElementById('gh-push-log');
               if (!owner || !repo || !token) { showToast('يرجى حفظ بيانات الربط والرمز أولاً', true); return; }
@@ -22124,7 +23169,7 @@ window.addEventListener('resize', () => {
             });
           }
 
-          document.getElementById('add-user-form').addEventListener('submit', function (e) {
+          document.getElementById('add-user-form').addEventListener('submit', async function (e) {
             e.preventDefault();
             const username = document.getElementById('nu-username').value.trim();
             if (db.users.some((u) => u.username === username)) return showToast('اسم المستخدم موجود مسبقاً', true);
@@ -22144,7 +23189,7 @@ window.addEventListener('resize', () => {
               id: 'u_' + Date.now(),
               fullName,
               username,
-              password: document.getElementById('nu-password').value,
+              password: await hashPasswordSecure(document.getElementById('nu-password').value),
               role,
               secretaryType: secType,
               centerId: (role === 'secretary' && secType === 'general_manager') ? '' : chosenCenter,
@@ -22254,7 +23299,7 @@ window.addEventListener('resize', () => {
                 <div class="grid-2">
                   <div class="form-group"><label class="form-label">الاسم الكامل</label><input type="text" id="mu-fullname" class="form-control" value="${escapeHtml(u.fullName)}" required /></div>
                   <div class="form-group"><label class="form-label">اسم المستخدم</label><input type="text" id="mu-username" class="form-control" value="${escapeHtml(u.username)}" required /></div>
-                  <div class="form-group"><label class="form-label">كلمة المرور</label><input type="text" id="mu-password" class="form-control" value="${escapeHtml(u.password)}" required /></div>
+                  <div class="form-group"><label class="form-label">كلمة مرور جديدة (اتركها فارغة للإبقاء على الحالية)</label><input type="password" id="mu-password" class="form-control" value="" placeholder="••••••••" autocomplete="new-password" /></div>
                   <div class="form-group">
                     <label class="form-label">الوظيفة / الدور</label>
                     <select id="mu-role" class="form-control">
@@ -22348,7 +23393,7 @@ window.addEventListener('resize', () => {
               document.querySelectorAll('.mu-perm-cb').forEach((cb) => { cb.checked = !!rp[cb.value]; });
             });
             document.getElementById('mu-cancel').addEventListener('click', closeModal);
-            document.getElementById('modal-edit-user-form').addEventListener('submit', function (ev) {
+            document.getElementById('modal-edit-user-form').addEventListener('submit', async function (ev) {
               ev.preventDefault();
               const newUname = document.getElementById('mu-username').value.trim();
               if (db.users.some((other) => other.id !== u.id && other.username === newUname)) {
@@ -22359,7 +23404,8 @@ window.addEventListener('resize', () => {
               const codeVal = document.getElementById('mu-code').value.trim();
               u.fullName = document.getElementById('mu-fullname').value.trim();
               u.username = newUname;
-              u.password = document.getElementById('mu-password').value;
+              const newMuPass = document.getElementById('mu-password').value;
+              if (newMuPass) { if (newMuPass.length < 6) return showToast('يجب ألا تقل كلمة المرور عن 6 أحرف', true); u.password = await hashPasswordSecure(newMuPass); }
               u.role = newRole;
               u.secretaryType = newRole === 'secretary' ? (document.getElementById('mu-sec-type')?.value || 'general_manager') : '';
               u.centerId = muCenter.value;
@@ -22827,8 +23873,158 @@ window.addEventListener('resize', () => {
       } else {
         restoreSessionOnLoad();
       }
+
+      // === v6.0.0 UI & SECURITY INITIALIZATION ===
+      initThemeMode();
+      applyGlobalBrandUI();
+
+      // Password visibility toggles are handled globally by enhancePasswordInputs() with monochrome SVG icons.
+
+      // First-time secure GM setup check (only when DB has ZERO users)
+      function refreshFirstTimeSetupVisibility() {
+        const hasUsers = Array.isArray(db && db.users) && db.users.length > 0;
+        const loginFormEl = document.getElementById('login-form');
+        const setupBoxEl = document.getElementById('first-time-setup-box');
+        const fpWrapEl = document.getElementById('webauthn-login-wrap');
+        if (loginFormEl) loginFormEl.classList.toggle('hidden', !hasUsers);
+        if (fpWrapEl) fpWrapEl.classList.toggle('hidden', !hasUsers);
+        if (setupBoxEl) setupBoxEl.classList.toggle('hidden', hasUsers);
+      }
+      refreshFirstTimeSetupVisibility();
+
+      const firstSetupForm = document.getElementById('first-setup-form');
+      if (firstSetupForm) {
+        firstSetupForm.addEventListener('submit', async function (ev) {
+          ev.preventDefault();
+          if (db.users && db.users.length > 0) { refreshFirstTimeSetupVisibility(); return; }
+          const fullName = document.getElementById('setup-gm-name').value.trim();
+          const uname = document.getElementById('setup-gm-user').value.trim();
+          const p1 = document.getElementById('setup-gm-pass').value;
+          const p2 = document.getElementById('setup-gm-pass2').value;
+          if (!fullName || !uname || p1.length < 8) return showToast('يرجى إدخال جميع الحقول وكلمة مرور من 8 أحرف على الأقل', true);
+          if (p1 !== p2) return showToast('كلمتا المرور غير متطابقتين', true);
+          const hashed = await hashPasswordSecure(p1);
+          const gm = {
+            id: 'u_gm_1',
+            username: uname,
+            password: hashed,
+            fullName,
+            role: 'general_manager',
+            centerId: '',
+            circleName: '',
+            studentId: '',
+            permissions: defaultPermsForRole('general_manager'),
+            active: true
+          };
+          db.users.push(gm);
+          db.settings.gmTrustedDeviceIds = [getOrCreateDeviceId()];
+          db.settings.gmDeviceLockEnabled = true;
+          saveDB();
+          logSecurityEvent('info', 'إنشاء حساب المدير العام لأول مرة عبر الإعداد الآمن', uname);
+          refreshFirstTimeSetupVisibility();
+          enterApp(gm, 'dashboard');
+          showToast('تم إنشاء حساب المدير العام وحفظه بتشفير SHA-256 ✓');
+        });
+      }
+
+      // Theme toggle button
+      const themeToggleBtn = document.getElementById('btn-theme-toggle');
+      if (themeToggleBtn) {
+        themeToggleBtn.addEventListener('click', () => {
+          const cur = document.body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+          applyThemeMode(cur);
+        });
+      }
+
+      // Global Quick Command Search (Ctrl+K)
+      const qBackdrop = document.getElementById('quick-cmd-backdrop');
+      const qInput = document.getElementById('quick-cmd-input');
+      const qResults = document.getElementById('quick-cmd-results');
+      function renderQuickCmdResults(query) {
+        if (!qResults || !currentUser) return;
+        const q = String(query || '').trim().toLowerCase();
+        const items = [];
+        getVisibleNavItems().forEach((n) => {
+          if (!q || arabicSearchMatch(n.label + ' ' + n.group, q)) {
+            items.push({ badge: 'قسم', label: n.label, sub: n.group, go: () => navigateToTab(n.id) });
+          }
+        });
+        if (q) {
+          getScopedStudents().forEach((s) => {
+            if (arabicSearchMatch((s.fullName || '') + ' ' + (s.id || '') + ' ' + (s.circleName || ''), q)) {
+              items.push({ badge: 'طالب', label: s.fullName, sub: (s.circleName || '') + ' • ' + s.id, go: () => { window._khatmaStuId = s.id; navigateToTab('khatma_planner'); } });
+            }
+          });
+          (db.circleDetails || []).forEach((cd) => {
+            if (!cd || cd.deleted) return;
+            if (arabicSearchMatch((cd.name || '') + ' ' + (cd.teacherName || ''), q)) {
+              items.push({ badge: 'حلقة', label: cd.name, sub: 'المعلم: ' + (cd.teacherName || 'غير محدد'), go: () => navigateToTab('circles_teachers') });
+            }
+          });
+        }
+        const shown = items.slice(0, 18);
+        if (!shown.length) {
+          qResults.innerHTML = '<div style="padding:18px; text-align:center; color:var(--text-muted); font-size:0.86rem;">لا توجد نتائج مطابقة</div>';
+          return;
+        }
+        qResults.innerHTML = shown.map((it, idx) => `
+          <button type="button" class="quick-cmd-item" data-qidx="${idx}">
+            <span><strong>${escapeHtml(it.label)}</strong><br/><small style="color:var(--text-muted);">${escapeHtml(it.sub)}</small></span>
+            <span class="badge badge-gold">${escapeHtml(it.badge)}</span>
+          </button>
+        `).join('');
+        qResults.querySelectorAll('.quick-cmd-item').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.getAttribute('data-qidx'));
+            closeQuickCmd();
+            if (shown[idx] && shown[idx].go) shown[idx].go();
+          });
+        });
+      }
+      function openQuickCmd() {
+        if (!currentUser || !qBackdrop) return;
+        qBackdrop.classList.remove('hidden');
+        if (qInput) { qInput.value = ''; renderQuickCmdResults(''); setTimeout(() => qInput.focus(), 40); }
+      }
+      function closeQuickCmd() {
+        if (qBackdrop) qBackdrop.classList.add('hidden');
+      }
+      const qBtn = document.getElementById('btn-quick-cmd');
+      if (qBtn) qBtn.addEventListener('click', openQuickCmd);
+      if (qBackdrop) qBackdrop.addEventListener('click', (ev) => { if (ev.target === qBackdrop) closeQuickCmd(); });
+      if (qInput) qInput.addEventListener('input', function () { renderQuickCmdResults(this.value); });
+      document.addEventListener('keydown', (ev) => {
+        if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k' && currentUser) {
+          ev.preventDefault();
+          openQuickCmd();
+        } else if (ev.key === 'Escape' && qBackdrop && !qBackdrop.classList.contains('hidden')) {
+          closeQuickCmd();
+        }
+      });
+
+      // Listen for cross-tab real-time updates
+      if (_rafiqChannel) {
+        _rafiqChannel.addEventListener('message', (ev) => {
+          if (ev && ev.data && ev.data.type === 'db_updated') {
+            _isApplyingBroadcast = true;
+            try {
+              const raw = localStorage.getItem(STORAGE_KEY);
+              if (raw) {
+                const parsed = JSON.parse(raw);
+                db = normalizeDB(parsed);
+                refreshFirstTimeSetupVisibility();
+                refreshLinkedUiAfterSave();
+                if (currentUser && activeTab) renderActiveView();
+              }
+            } catch (e) {} finally {
+              _isApplyingBroadcast = false;
+            }
+          }
+        });
+      }
+
       if (getFirebaseUrl() && navigator.onLine) {
-        pullFromFirebase(true);
+        pullFromFirebase(true).then(() => { refreshFirstTimeSetupVisibility(); applyGlobalBrandUI(); });
       }
       document.addEventListener('visibilitychange', () => {
         if (!currentUser) return;

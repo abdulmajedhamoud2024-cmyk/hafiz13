@@ -1,7 +1,7 @@
 {
-  "name": "رفيق الحافظ V4",
+  "name": "رفيق الحافظ",
   "short_name": "رفيق الحافظ",
-  "description": "نظام إدارة مراكز وحلقات تحفيظ القرآن الكريم - تعز، اليمن",
+  "description": "النظام المؤسسي لإدارة مراكز وحلقات تحفيظ القرآن الكريم — تعز، الجمهورية اليمنية",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -9,7 +9,7 @@
   "dir": "rtl",
   "lang": "ar",
   "theme_color": "#0B3D2E",
-  "background_color": "#0B3D2E",
+  "background_color": "#072A1F",
   "icons": [
     {
       "src": "./icon-192.png",

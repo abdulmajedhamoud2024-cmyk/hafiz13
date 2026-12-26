@@ -8,10 +8,20 @@ services:
     envVars:
       - key: FIREBASE_URL
         value: https://hafiz4-cb215-default-rtdb.firebaseio.com
+      - key: FIREBASE_AUTH_SECRET
+        sync: false
+      - key: DATA_SOURCE_URL
+        sync: false
+      - key: API_ACCESS_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
       - key: TG_TOKEN
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
       - key: WA_PHONE_ID
         sync: false
       - key: WA_TOKEN
