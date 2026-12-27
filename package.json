@@ -1,6 +1,6 @@
 {
-  "name": "rafiq-al-hafiz-v4",
-  "version": "5.40.0",
+  "name": "rafiq-al-hafiz-v5",
+  "version": "5.41.0",
   "description": "منصة رفيق الحافظ V4 لإدارة مراكز وحلقات تحفيظ القرآن الكريم مع خادم الإرسال التلقائي وبوابة Gemini وتليجرام",
   "main": "server.js",
   "scripts": {
